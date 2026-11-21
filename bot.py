@@ -1,587 +1,430 @@
 
+import discord
+from discord.ext import commands
+from discord import app_commands
 import os
 import re
-import time
 import sqlite3
-from datetime import timedelta
+import asyncio
 from collections import defaultdict, deque
-
-import discord
-from discord import app_commands
-from discord.ext import commands
-
-# ======================================
-# RSS LEAGUE BOT - MODERATION SYSTEM
-# ======================================
+from datetime import timedelta
+from io import BytesIO
 
 TOKEN = os.getenv("BOT_TOKEN")
-DATABASE = "rss_moderation.db"
-
-if not TOKEN:
-    raise RuntimeError("BOT_TOKEN is missing from Render.")
-
-SPAM_LIMIT = 5
-SPAM_WINDOW = 6
-DUPLICATE_LIMIT = 3
-DUPLICATE_WINDOW = 30
-MENTION_LIMIT = 5
-
 BLOCKED_WORDS = [
     word.strip().lower()
     for word in os.getenv("BLOCKED_WORDS", "").split(",")
     if word.strip()
 ]
 
-# ======================================
-# DATABASE
-# ======================================
-
-def connect():
-    return sqlite3.connect(DATABASE)
-
-def setup_database():
-    with connect() as con:
-        con.execute("""
-        CREATE TABLE IF NOT EXISTS warnings (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            guild_id INTEGER NOT NULL,
-            user_id INTEGER NOT NULL,
-            moderator_id INTEGER NOT NULL,
-            reason TEXT NOT NULL,
-            created INTEGER NOT NULL
-        )
-        """)
-
-        con.execute("""
-        CREATE TABLE IF NOT EXISTS settings (
-            guild_id INTEGER PRIMARY KEY,
-            modlog_channel INTEGER
-        )
-        """)
-
-setup_database()
-
-def add_warning(guild_id, user_id, moderator_id, reason):
-    with connect() as con:
-        con.execute("""
-        INSERT INTO warnings
-        (guild_id, user_id, moderator_id, reason, created)
-        VALUES (?, ?, ?, ?, ?)
-        """, (
-            guild_id,
-            user_id,
-            moderator_id,
-            reason,
-            int(time.time())
-        ))
-
-def count_warnings(guild_id, user_id):
-    with connect() as con:
-        result = con.execute("""
-        SELECT COUNT(*) FROM warnings
-        WHERE guild_id=? AND user_id=?
-        """, (guild_id, user_id)).fetchone()
-    return result[0]
-
-def fetch_warnings(guild_id, user_id):
-    with connect() as con:
-        return con.execute("""
-        SELECT reason, moderator_id, created
-        FROM warnings
-        WHERE guild_id=? AND user_id=?
-        ORDER BY id DESC LIMIT 15
-        """, (guild_id, user_id)).fetchall()
-
-def get_log_channel(guild_id):
-    with connect() as con:
-        result = con.execute("""
-        SELECT modlog_channel FROM settings
-        WHERE guild_id=?
-        """, (guild_id,)).fetchone()
-    return result[0] if result else None
-
-# ======================================
-# BOT SETUP
-# ======================================
+SPAM_LIMIT = 5
+SPAM_SECONDS = 6
+MENTION_LIMIT = 5
 
 intents = discord.Intents.default()
+intents.guilds = True
 intents.members = True
 intents.message_content = True
 intents.messages = True
 
-bot = commands.Bot(
-    command_prefix="!",
-    intents=intents
+bot = commands.Bot(command_prefix="!", intents=intents)
+
+db = sqlite3.connect("rss_moderation.db")
+db.execute("""
+CREATE TABLE IF NOT EXISTS warnings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER,
+    user_id INTEGER,
+    moderator_id INTEGER,
+    reason TEXT
 )
+""")
+db.execute("""
+CREATE TABLE IF NOT EXISTS settings (
+    guild_id INTEGER PRIMARY KEY,
+    modlog_id INTEGER
+)
+""")
+db.commit()
 
-# ======================================
-# MODERATION LOGS
-# ======================================
+recent_messages = defaultdict(deque)
+duplicate_messages = defaultdict(deque)
+open_tickets = set()
 
-async def send_log(guild, message):
-    channel_id = get_log_channel(guild.id)
 
-    if not channel_id:
-        return
+def get_modlog(guild_id):
+    row = db.execute(
+        "SELECT modlog_id FROM settings WHERE guild_id=?",
+        (guild_id,)
+    ).fetchone()
+    return row[0] if row else None
 
-    channel = guild.get_channel(channel_id)
 
-    if channel:
-        try:
-            await channel.send(message)
-        except discord.HTTPException:
-            print("Could not send moderation log.")
+async def log_action(guild, message):
+    channel_id = get_modlog(guild.id)
+    if channel_id:
+        channel = guild.get_channel(channel_id)
+        if channel:
+            try:
+                await channel.send(message)
+            except discord.HTTPException:
+                pass
 
-# ======================================
-# AUTOMATIC WARNINGS
-# ======================================
 
-async def automatic_warning(member, reason):
-    add_warning(
-        member.guild.id,
-        member.id,
-        bot.user.id,
-        reason
+async def add_warning(guild, member, reason, moderator_id):
+    db.execute(
+        "INSERT INTO warnings (guild_id,user_id,moderator_id,reason) VALUES (?,?,?,?)",
+        (guild.id, member.id, moderator_id, reason)
     )
+    db.commit()
 
-    total = count_warnings(member.guild.id, member.id)
+    await log_action(
+        guild,
+        f"⚠️ **Warning:** {member.mention}\nReason: {reason}"
+    )
 
     try:
         await member.send(
-            f"⚠️ You received an automatic warning in "
-            f"**{member.guild.name}**.\nReason: {reason}"
+            f"You received a warning in **{guild.name}**.\nReason: {reason}"
         )
     except discord.HTTPException:
         pass
 
-    await send_log(
-        member.guild,
-        f"⚠️ **AUTOMOD WARNING**\n"
-        f"Member: {member} ({member.id})\n"
-        f"Reason: {reason}\n"
-        f"Total warnings: {total}"
-    )
 
-async def delete_and_warn(message, reason):
-    try:
-        await message.delete()
-    except discord.Forbidden:
-        print("Missing Manage Messages permission.")
-        return
-    except discord.HTTPException:
-        return
+def can_moderate(interaction, member):
+    if member.id == interaction.guild.owner_id:
+        return False
+    if member.top_role >= interaction.user.top_role:
+        return False
+    bot_member = interaction.guild.get_member(bot.user.id)
+    if not bot_member or member.top_role >= bot_member.top_role:
+        return False
+    return True
 
-    await automatic_warning(message.author, reason)
 
-    try:
-        notice = await message.channel.send(
-            f"⚠️ {message.author.mention}, your message was deleted. "
-            f"Reason: {reason}. You received a warning."
-        )
-        await notice.delete(delay=6)
-    except discord.HTTPException:
-        pass
-
-# ======================================
-# AUTOMOD DETECTION
-# ======================================
-
-spam_history = defaultdict(deque)
-duplicate_history = defaultdict(deque)
-
-invite_regex = re.compile(
-    r"(discord\.gg/|discord(?:app)?\.com/invite/)",
-    re.IGNORECASE
-)
+# ---------------- AUTOMOD ----------------
 
 @bot.event
 async def on_message(message):
     if message.author.bot or not message.guild:
         return
 
-    member = message.author
-
-    # Staff with Manage Messages are exempt.
-    if member.guild_permissions.manage_messages:
+    if message.author.guild_permissions.manage_messages:
+        await bot.process_commands(message)
         return
 
-    now = time.time()
-    key = (message.guild.id, member.id)
-    content = message.content.strip().lower()
+    now = asyncio.get_running_loop().time()
+    key = (message.guild.id, message.author.id)
 
-    # Excessive mentions
-    if len(message.mentions) > MENTION_LIMIT:
-        await delete_and_warn(message, "Excessive mentions")
-        return
+    recent_messages[key].append(now)
+    while recent_messages[key] and now - recent_messages[key][0] > SPAM_SECONDS:
+        recent_messages[key].popleft()
 
-    # Discord invite links
-    if invite_regex.search(message.content):
-        await delete_and_warn(message, "Unauthorized Discord invite")
-        return
+    reason = None
 
-    # Configured blocked words
-    if any(
-        re.search(rf"(?<!\w){re.escape(word)}(?!\w)", content)
-        for word in BLOCKED_WORDS
-    ):
-        await delete_and_warn(message, "Inappropriate language")
-        return
+    if len(recent_messages[key]) >= SPAM_LIMIT:
+        reason = "Message spam"
 
-    # Repeated messages
-    duplicates = duplicate_history[key]
-    duplicates.append((now, content))
+    text_content = message.content.lower().strip()
+    if text_content:
+        duplicate_messages[key].append((now, text_content))
+        while duplicate_messages[key] and now - duplicate_messages[key][0][0] > 30:
+            duplicate_messages[key].popleft()
 
-    while duplicates and now - duplicates[0][0] > DUPLICATE_WINDOW:
-        duplicates.popleft()
+        if sum(1 for _, text in duplicate_messages[key] if text == text_content) >= 3:
+            reason = "Repeated messages"
 
-    repeated = sum(
-        1 for timestamp, text in duplicates
-        if text == content
-    )
+    if len(message.mentions) >= MENTION_LIMIT:
+        reason = "Excessive mentions"
 
-    if content and repeated >= DUPLICATE_LIMIT:
-        duplicates.clear()
-        await delete_and_warn(message, "Repeated messages")
-        return
+    if re.search(r"(discord\.gg/|discord\.com/invite/|discordapp\.com/invite/)", text_content):
+        reason = "Discord invite links are not allowed"
 
-    # Message flooding
-    history = spam_history[key]
-    history.append(now)
+    if any(word in text_content.split() for word in BLOCKED_WORDS):
+        reason = "Blocked language"
 
-    while history and now - history[0] > SPAM_WINDOW:
-        history.popleft()
+    if reason:
+        try:
+            await message.delete()
+        except discord.Forbidden:
+            return
 
-    if len(history) >= SPAM_LIMIT:
-        history.clear()
-        await delete_and_warn(message, "Message flooding / spam")
-        return
+        await add_warning(
+            message.guild,
+            message.author,
+            f"AutoMod: {reason}",
+            bot.user.id
+        )
+
+        try:
+            await message.channel.send(
+                f"{message.author.mention}, your message was removed. "
+                f"Reason: **{reason}**. You have received a warning.",
+                delete_after=8
+            )
+        except discord.HTTPException:
+            pass
 
     await bot.process_commands(message)
 
-# ======================================
-# ROLE HIERARCHY CHECK
-# ======================================
 
-def check_hierarchy(interaction, member):
-    if member.id == interaction.user.id:
-        return "You cannot moderate yourself."
-
-    if member.id == interaction.guild.owner_id:
-        return "You cannot moderate the server owner."
-
-    if member.top_role >= interaction.user.top_role:
-        return "That member has an equal or higher role than yours."
-
-    if member.top_role >= interaction.guild.me.top_role:
-        return "My bot role must be higher than that member's role."
-
-    return None
-
-# ======================================
-# BAN COMMAND
-# ======================================
-
-@bot.tree.command(name="ban", description="Ban a member")
-@app_commands.checks.has_permissions(ban_members=True)
-async def ban(
-    interaction: discord.Interaction,
-    member: discord.Member,
-    reason: str = "No reason provided"
-):
-    problem = check_hierarchy(interaction, member)
-
-    if problem:
-        await interaction.response.send_message(problem, ephemeral=True)
-        return
-
-    try:
-        await member.ban(reason=reason)
-
-        await interaction.response.send_message(
-            f"🔨 **{member}** has been banned.\nReason: {reason}"
-        )
-
-        await send_log(
-            interaction.guild,
-            f"🔨 **BAN** | {member} | By: {interaction.user} | {reason}"
-        )
-
-    except discord.Forbidden:
-        await interaction.response.send_message(
-            "I don't have permission to ban this member.",
-            ephemeral=True
-        )
-
-# ======================================
-# KICK COMMAND
-# ======================================
-
-@bot.tree.command(name="kick", description="Kick a member")
-@app_commands.checks.has_permissions(kick_members=True)
-async def kick(
-    interaction: discord.Interaction,
-    member: discord.Member,
-    reason: str = "No reason provided"
-):
-    problem = check_hierarchy(interaction, member)
-
-    if problem:
-        await interaction.response.send_message(problem, ephemeral=True)
-        return
-
-    try:
-        await member.kick(reason=reason)
-
-        await interaction.response.send_message(
-            f"👢 **{member}** has been kicked.\nReason: {reason}"
-        )
-
-        await send_log(
-            interaction.guild,
-            f"👢 **KICK** | {member} | By: {interaction.user} | {reason}"
-        )
-
-    except discord.Forbidden:
-        await interaction.response.send_message(
-            "I don't have permission to kick this member.",
-            ephemeral=True
-        )
-
-# ======================================
-# TIMEOUT COMMAND
-# ======================================
-
-@bot.tree.command(name="timeout", description="Timeout a member")
-@app_commands.checks.has_permissions(moderate_members=True)
-async def timeout(
-    interaction: discord.Interaction,
-    member: discord.Member,
-    minutes: app_commands.Range[int, 1, 40320],
-    reason: str = "No reason provided"
-):
-    problem = check_hierarchy(interaction, member)
-
-    if problem:
-        await interaction.response.send_message(problem, ephemeral=True)
-        return
-
-    try:
-        await member.timeout(
-            timedelta(minutes=minutes),
-            reason=reason
-        )
-
-        await interaction.response.send_message(
-            f"⏳ **{member}** timed out for {minutes} minutes."
-        )
-
-        await send_log(
-            interaction.guild,
-            f"⏳ **TIMEOUT** | {member} | {minutes} minutes | "
-            f"By: {interaction.user} | {reason}"
-        )
-
-    except discord.Forbidden:
-        await interaction.response.send_message(
-            "I cannot timeout this member.",
-            ephemeral=True
-        )
-
-# ======================================
-# WARN COMMAND
-# ======================================
+# ---------------- MODERATION COMMANDS ----------------
 
 @bot.tree.command(name="warn", description="Warn a member")
-@app_commands.checks.has_permissions(manage_messages=True)
-async def warn(
-    interaction: discord.Interaction,
-    member: discord.Member,
-    reason: str
-):
-    problem = check_hierarchy(interaction, member)
+@app_commands.describe(member="Member to warn", reason="Reason")
+async def warn(interaction: discord.Interaction, member: discord.Member, reason: str):
+    if not interaction.user.guild_permissions.manage_messages:
+        return await interaction.response.send_message("You cannot use this command.", ephemeral=True)
+    await add_warning(interaction.guild, member, reason, interaction.user.id)
+    await interaction.response.send_message(f"⚠️ Warned {member.mention}.", ephemeral=True)
 
-    if problem:
-        await interaction.response.send_message(problem, ephemeral=True)
-        return
-
-    add_warning(
-        interaction.guild.id,
-        member.id,
-        interaction.user.id,
-        reason
-    )
-
-    total = count_warnings(interaction.guild.id, member.id)
-
-    await interaction.response.send_message(
-        f"⚠️ {member.mention} has been warned.\n"
-        f"Reason: {reason}\nTotal warnings: {total}"
-    )
-
-    await send_log(
-        interaction.guild,
-        f"⚠️ **WARNING** | {member} | By: {interaction.user} | "
-        f"{reason} | Total: {total}"
-    )
-
-# ======================================
-# WARNINGS COMMAND
-# ======================================
 
 @bot.tree.command(name="warnings", description="View a member's warnings")
-@app_commands.checks.has_permissions(manage_messages=True)
-async def warnings(
-    interaction: discord.Interaction,
-    member: discord.Member
-):
-    rows = fetch_warnings(interaction.guild.id, member.id)
-
+async def warnings(interaction: discord.Interaction, member: discord.Member):
+    if not interaction.user.guild_permissions.manage_messages:
+        return await interaction.response.send_message("No permission.", ephemeral=True)
+    rows = db.execute(
+        "SELECT reason FROM warnings WHERE guild_id=? AND user_id=?",
+        (interaction.guild.id, member.id)
+    ).fetchall()
     if not rows:
-        await interaction.response.send_message(
-            f"{member.mention} has no warnings.",
-            ephemeral=True
-        )
-        return
-
-    lines = []
-
-    for reason, moderator_id, created in rows:
-        lines.append(
-            f"• {reason} | <@{moderator_id}> | <t:{created}:R>"
-        )
-
+        return await interaction.response.send_message("No warnings found.", ephemeral=True)
     await interaction.response.send_message(
-        f"**Warnings for {member}:**\n" + "\n".join(lines),
+        "\n".join(f"• {row[0]}" for row in rows),
         ephemeral=True
     )
 
-# ======================================
-# CLEAR COMMAND
-# ======================================
+
+@bot.tree.command(name="ban", description="Ban a member")
+async def ban(interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided"):
+    if not interaction.user.guild_permissions.ban_members or not can_moderate(interaction, member):
+        return await interaction.response.send_message("You cannot ban this member.", ephemeral=True)
+    await member.ban(reason=reason)
+    await log_action(interaction.guild, f"🔨 {member} was banned. Reason: {reason}")
+    await interaction.response.send_message(f"Banned {member}.", ephemeral=True)
+
+
+@bot.tree.command(name="kick", description="Kick a member")
+async def kick(interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided"):
+    if not interaction.user.guild_permissions.kick_members or not can_moderate(interaction, member):
+        return await interaction.response.send_message("You cannot kick this member.", ephemeral=True)
+    await member.kick(reason=reason)
+    await log_action(interaction.guild, f"👢 {member} was kicked. Reason: {reason}")
+    await interaction.response.send_message(f"Kicked {member}.", ephemeral=True)
+
+
+@bot.tree.command(name="timeout", description="Timeout a member")
+async def timeout(interaction: discord.Interaction, member: discord.Member, minutes: app_commands.Range[int, 1, 40320], reason: str = "No reason provided"):
+    if not interaction.user.guild_permissions.moderate_members or not can_moderate(interaction, member):
+        return await interaction.response.send_message("You cannot timeout this member.", ephemeral=True)
+    await member.timeout(timedelta(minutes=minutes), reason=reason)
+    await log_action(interaction.guild, f"⏳ {member} timed out for {minutes} minutes. Reason: {reason}")
+    await interaction.response.send_message(f"Timed out {member}.", ephemeral=True)
+
 
 @bot.tree.command(name="clear", description="Delete messages")
-@app_commands.checks.has_permissions(manage_messages=True)
-async def clear(
-    interaction: discord.Interaction,
-    amount: app_commands.Range[int, 1, 100]
-):
+async def clear(interaction: discord.Interaction, amount: app_commands.Range[int, 1, 100]):
+    if not interaction.user.guild_permissions.manage_messages:
+        return await interaction.response.send_message("No permission.", ephemeral=True)
     await interaction.response.defer(ephemeral=True)
+    deleted = await interaction.channel.purge(limit=amount)
+    await interaction.followup.send(f"Deleted {len(deleted)} messages.", ephemeral=True)
 
-    try:
-        deleted = await interaction.channel.purge(limit=amount)
 
-        await interaction.followup.send(
-            f"🧹 Deleted {len(deleted)} messages."
-        )
-
-        await send_log(
-            interaction.guild,
-            f"🧹 {interaction.user} deleted {len(deleted)} messages."
-        )
-
-    except discord.Forbidden:
-        await interaction.followup.send(
-            "I don't have permission to delete messages."
-        )
-
-# ======================================
-# SET MODERATION LOG CHANNEL
-# ======================================
-
-@bot.tree.command(
-    name="setmodlog",
-    description="Set the moderation log channel"
-)
-@app_commands.checks.has_permissions(manage_guild=True)
-async def setmodlog(
-    interaction: discord.Interaction,
-    channel: discord.TextChannel
-):
-    with connect() as con:
-        con.execute("""
-        INSERT INTO settings (guild_id, modlog_channel)
-        VALUES (?, ?)
-        ON CONFLICT(guild_id)
-        DO UPDATE SET modlog_channel=excluded.modlog_channel
-        """, (interaction.guild.id, channel.id))
-
-    await interaction.response.send_message(
-        f"✅ Moderation logs will be sent to {channel.mention}."
+@bot.tree.command(name="setmodlog", description="Set the moderation log channel")
+async def setmodlog(interaction: discord.Interaction, channel: discord.TextChannel):
+    if not interaction.user.guild_permissions.administrator:
+        return await interaction.response.send_message("Administrator permission required.", ephemeral=True)
+    db.execute(
+        "INSERT OR REPLACE INTO settings (guild_id,modlog_id) VALUES (?,?)",
+        (interaction.guild.id, channel.id)
     )
+    db.commit()
+    await interaction.response.send_message(f"Mod logs set to {channel.mention}.", ephemeral=True)
 
-# ======================================
-# AUTOMOD STATUS
-# ======================================
 
-@bot.tree.command(
-    name="automod",
-    description="View the AutoMod protection settings"
-)
-@app_commands.checks.has_permissions(manage_guild=True)
+@bot.tree.command(name="automod", description="View AutoMod status")
 async def automod(interaction: discord.Interaction):
-    embed = discord.Embed(
-        title="🛡️ RSS LEAGUE BOT | AUTOMOD",
-        description="Automatic moderation protection is enabled.",
-        color=discord.Color.blue()
-    )
-
-    embed.add_field(
-        name="Spam detection",
-        value=f"{SPAM_LIMIT} messages in {SPAM_WINDOW} seconds",
-        inline=False
-    )
-
-    embed.add_field(
-        name="Repeated messages",
-        value=f"{DUPLICATE_LIMIT} repeats in {DUPLICATE_WINDOW} seconds",
-        inline=False
-    )
-
-    embed.add_field(
-        name="Mention protection",
-        value=f"Maximum {MENTION_LIMIT} mentions per message",
-        inline=False
-    )
-
-    embed.add_field(
-        name="Invite protection",
-        value="Discord invite links detected",
-        inline=False
-    )
-
-    embed.add_field(
-        name="Punishment",
-        value="Delete message + automatic warning",
-        inline=False
-    )
-
-    embed.add_field(
-        name="Blocked words",
-        value=str(len(BLOCKED_WORDS)) + " configured",
-        inline=False
-    )
-
     await interaction.response.send_message(
-        embed=embed,
+        "🛡️ **RSS AutoMod is active**\n"
+        "• Spam detection\n• Repeated messages\n• Excessive mentions\n"
+        "• Discord invite links\n• Configured blocked words\n"
+        "• Action: Delete + Warn",
         ephemeral=True
     )
 
-# ======================================
-# BOT STARTUP
-# ======================================
+
+# ---------------- TICKET SYSTEM ----------------
+
+class TicketView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(
+        label="Create Ticket",
+        emoji="🎫",
+        style=discord.ButtonStyle.green,
+        custom_id="rss_create_ticket"
+    )
+    async def create_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
+        guild = interaction.guild
+        if not guild:
+            return await interaction.response.send_message("Use this in a server.", ephemeral=True)
+
+        existing = discord.utils.get(
+            guild.text_channels,
+            topic=f"RSS ticket owner: {interaction.user.id}"
+        )
+        if existing:
+            return await interaction.response.send_message(
+                f"You already have a ticket: {existing.mention}",
+                ephemeral=True
+            )
+
+        category = discord.utils.get(guild.categories, name="🎫 SUPPORT TICKETS")
+        if category is None:
+            category = await guild.create_category("🎫 SUPPORT TICKETS")
+
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(view_channel=False),
+            interaction.user: discord.PermissionOverwrite(
+                view_channel=True,
+                send_messages=True,
+                read_message_history=True,
+                attach_files=True
+            ),
+            guild.me: discord.PermissionOverwrite(
+                view_channel=True,
+                send_messages=True,
+                read_message_history=True,
+                manage_channels=True
+            )
+        }
+
+        staff_role = discord.utils.get(guild.roles, name="Support Team")
+        if staff_role:
+            overwrites[staff_role] = discord.PermissionOverwrite(
+                view_channel=True,
+                send_messages=True,
+                read_message_history=True
+            )
+
+        channel = await guild.create_text_channel(
+            name=f"ticket-{interaction.user.name.lower()[:15]}",
+            category=category,
+            overwrites=overwrites,
+            topic=f"RSS ticket owner: {interaction.user.id}"
+        )
+
+        await channel.send(
+            f"Welcome {interaction.user.mention}!\n"
+            "Please explain your issue. A staff member will assist you.",
+            view=CloseTicketView()
+        )
+
+        await interaction.response.send_message(
+            f"Your ticket has been created: {channel.mention}",
+            ephemeral=True
+        )
+
+
+class CloseTicketView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(
+        label="Close Ticket",
+        emoji="🔒",
+        style=discord.ButtonStyle.red,
+        custom_id="rss_close_ticket"
+    )
+    async def close_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
+        channel = interaction.channel
+        topic = channel.topic or ""
+        owner_text = topic.replace("RSS ticket owner: ", "")
+        is_owner = str(interaction.user.id) == owner_text
+        is_staff = (
+            interaction.user.guild_permissions.manage_channels
+            or interaction.user.guild_permissions.manage_guild
+        )
+
+        if not is_owner and not is_staff:
+            return await interaction.response.send_message(
+                "Only the ticket owner or staff can close this ticket.",
+                ephemeral=True
+            )
+
+        await interaction.response.defer()
+        transcript = []
+        async for message in channel.history(limit=None, oldest_first=True):
+            content = message.content or ""
+            transcript.append(
+                f"[{message.created_at:%Y-%m-%d %H:%M UTC}] "
+                f"{message.author}: {content}"
+            )
+
+        file = discord.File(
+            BytesIO("\n".join(transcript).encode("utf-8")),
+            filename=f"{channel.name}-transcript.txt"
+        )
+
+        await log_action(
+            interaction.guild,
+            f"🔒 Ticket **{channel.name}** closed by {interaction.user.mention}"
+        )
+
+        log_id = get_modlog(interaction.guild.id)
+        log_channel = interaction.guild.get_channel(log_id) if log_id else None
+        if log_channel:
+            try:
+                await log_channel.send(
+                    f"📄 Transcript for **{channel.name}**",
+                    file=file
+                )
+            except discord.HTTPException:
+                pass
+
+        await channel.send("🔒 Ticket closed. This channel will be deleted in 5 seconds.")
+        await asyncio.sleep(5)
+        await channel.delete(reason=f"Ticket closed by {interaction.user}")
+
+
+@bot.tree.command(name="ticketpanel", description="Post the support ticket panel")
+async def ticketpanel(interaction: discord.Interaction):
+    if not interaction.user.guild_permissions.administrator:
+        return await interaction.response.send_message("Administrator permission required.", ephemeral=True)
+
+    embed = discord.Embed(
+        title="🎫 RSS LEAGUE SUPPORT",
+        description=(
+            "Need help? Open a support ticket using the button below.\n\n"
+            "Our staff team will assist you as soon as possible.\n"
+            "Please do not open unnecessary tickets."
+        ),
+        color=discord.Color.blue()
+    )
+    embed.set_footer(text="RSS League | Support Centre")
+
+    await interaction.channel.send(embed=embed, view=TicketView())
+    await interaction.response.send_message("Ticket panel posted!", ephemeral=True)
+
+
+# ---------------- STARTUP ----------------
 
 @bot.event
 async def on_ready():
-    print(f"RSS League Bot online as {bot.user}")
-
+    bot.add_view(TicketView())
+    bot.add_view(CloseTicketView())
     try:
         synced = await bot.tree.sync()
-        print(f"Synced {len(synced)} commands.")
+        print(f"Synced {len(synced)} slash commands.")
     except Exception as error:
-        print("Command sync error:", repr(error))
+        print(f"Command sync error: {error}")
 
-    await bot.change_presence(
-        activity=discord.Game(name="RSS League | Moderation")
-    )
+    print(f"RSS League Bot online as {bot.user}")
+
+
+if not TOKEN:
+    raise RuntimeError("BOT_TOKEN environment variable is missing.")
 
 bot.run(TOKEN)
