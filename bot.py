@@ -1,106 +1,75 @@
 
+import os
+import re
+import time
+import asyncio
 import discord
 from discord.ext import commands
 from discord import app_commands
-import os
-import re
-import sqlite3
-import asyncio
-from collections import defaultdict, deque
-from datetime import timedelta
-from io import BytesIO
 
 TOKEN = os.getenv("BOT_TOKEN")
-BLOCKED_WORDS = [
-    word.strip().lower()
-    for word in os.getenv("BLOCKED_WORDS", "").split(",")
-    if word.strip()
-]
-
-SPAM_LIMIT = 5
-SPAM_SECONDS = 6
-MENTION_LIMIT = 5
 
 intents = discord.Intents.default()
 intents.guilds = True
 intents.members = True
-intents.message_content = True
 intents.messages = True
+intents.message_content = True
+intents.moderation = True
 
 bot = commands.Bot(command_prefix="!", intents=intents)
 
-db = sqlite3.connect("rss_moderation.db")
-db.execute("""
-CREATE TABLE IF NOT EXISTS warnings (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    guild_id INTEGER,
-    user_id INTEGER,
-    moderator_id INTEGER,
-    reason TEXT
+# Starter blocked-word list. Add more words here if needed.
+BAD_WORDS = {
+    "fuck", "fucking", "shit", "bitch", "bastard",
+    "asshole", "motherfucker", "cunt"
+}
+
+LINK_PATTERN = re.compile(
+    r"(https?://|www\.|discord\.gg/|discord\.com/invite/|"
+    r"\b[a-z0-9-]+\.(com|net|org|gg|io|tv|co|uk|me|xyz|"
+    r"youtube|tiktok|instagram|facebook)\b)",
+    re.IGNORECASE
 )
-""")
-db.execute("""
-CREATE TABLE IF NOT EXISTS settings (
-    guild_id INTEGER PRIMARY KEY,
-    modlog_id INTEGER
-)
-""")
-db.commit()
 
-recent_messages = defaultdict(deque)
-duplicate_messages = defaultdict(deque)
-open_tickets = set()
+message_history = {}
+nuke_history = {}
+guild_settings = {}
+warnings = {}
 
+# ---------------- BASIC HELPERS ----------------
 
-def get_modlog(guild_id):
-    row = db.execute(
-        "SELECT modlog_id FROM settings WHERE guild_id=?",
-        (guild_id,)
-    ).fetchone()
-    return row[0] if row else None
-
-
-async def log_action(guild, message):
-    channel_id = get_modlog(guild.id)
-    if channel_id:
-        channel = guild.get_channel(channel_id)
-        if channel:
-            try:
-                await channel.send(message)
-            except discord.HTTPException:
-                pass
-
-
-async def add_warning(guild, member, reason, moderator_id):
-    db.execute(
-        "INSERT INTO warnings (guild_id,user_id,moderator_id,reason) VALUES (?,?,?,?)",
-        (guild.id, member.id, moderator_id, reason)
-    )
-    db.commit()
-
-    await log_action(
-        guild,
-        f"⚠️ **Warning:** {member.mention}\nReason: {reason}"
+def is_staff(member):
+    return (
+        member.guild_permissions.administrator
+        or member.guild_permissions.manage_messages
     )
 
-    try:
-        await member.send(
-            f"You received a warning in **{guild.name}**.\nReason: {reason}"
-        )
-    except discord.HTTPException:
-        pass
+async def send_log(guild, message):
+    channel_id = guild_settings.get(guild.id, {}).get("log_channel")
+    if not channel_id:
+        return
+    channel = guild.get_channel(channel_id)
+    if channel:
+        try:
+            await channel.send(message)
+        except discord.HTTPException:
+            pass
 
+# ---------------- WELCOME DM ----------------
 
-def can_moderate(interaction, member):
-    if member.id == interaction.guild.owner_id:
-        return False
-    if member.top_role >= interaction.user.top_role:
-        return False
-    bot_member = interaction.guild.get_member(bot.user.id)
-    if not bot_member or member.top_role >= bot_member.top_role:
-        return False
-    return True
-
+@bot.event
+async def on_guild_join(guild):
+    owner = guild.owner
+    if owner:
+        try:
+            await owner.send(
+                f"Hello! Thank you for adding **RSS League Bot** "
+                f"to **{guild.name}**! ❤️\n\n"
+                "I'm ready to help protect your server.\n"
+                "Start setup by using `/setup` in your server."
+            )
+        except discord.Forbidden:
+            pass
 
 # ---------------- AUTOMOD ----------------
 
@@ -109,322 +78,425 @@ async def on_message(message):
     if message.author.bot or not message.guild:
         return
 
-    if message.author.guild_permissions.manage_messages:
+    if isinstance(message.author, discord.Member) and is_staff(message.author):
         await bot.process_commands(message)
         return
 
-    now = asyncio.get_running_loop().time()
-    key = (message.guild.id, message.author.id)
-
-    recent_messages[key].append(now)
-    while recent_messages[key] and now - recent_messages[key][0] > SPAM_SECONDS:
-        recent_messages[key].popleft()
-
+    content = message.content.lower()
     reason = None
 
-    if len(recent_messages[key]) >= SPAM_LIMIT:
-        reason = "Message spam"
+    if LINK_PATTERN.search(content):
+        reason = "Links are not allowed in this server."
 
-    text_content = message.content.lower().strip()
-    if text_content:
-        duplicate_messages[key].append((now, text_content))
-        while duplicate_messages[key] and now - duplicate_messages[key][0][0] > 30:
-            duplicate_messages[key].popleft()
+    elif any(
+        re.search(r"\b" + re.escape(word) + r"\b", content)
+        for word in BAD_WORDS
+    ):
+        reason = "Swearing is not allowed in this server."
 
-        if sum(1 for _, text in duplicate_messages[key] if text == text_content) >= 3:
-            reason = "Repeated messages"
+    else:
+        now = time.time()
+        key = (message.guild.id, message.author.id)
+        history = message_history.setdefault(key, [])
+        history.append(now)
+        message_history[key] = [
+            stamp for stamp in history if now - stamp < 6
+        ]
 
-    if len(message.mentions) >= MENTION_LIMIT:
-        reason = "Excessive mentions"
-
-    if re.search(r"(discord\.gg/|discord\.com/invite/|discordapp\.com/invite/)", text_content):
-        reason = "Discord invite links are not allowed"
-
-    if any(word in text_content.split() for word in BLOCKED_WORDS):
-        reason = "Blocked language"
+        if len(message_history[key]) >= 5:
+            reason = "Please do not spam messages."
 
     if reason:
         try:
             await message.delete()
         except discord.Forbidden:
-            return
+            pass
 
-        await add_warning(
-            message.guild,
-            message.author,
-            f"AutoMod: {reason}",
-            bot.user.id
-        )
+        key = (message.guild.id, message.author.id)
+        warnings.setdefault(key, []).append(reason)
 
         try:
             await message.channel.send(
-                f"{message.author.mention}, your message was removed. "
-                f"Reason: **{reason}**. You have received a warning.",
-                delete_after=8
+                f"{message.author.mention}, {reason}",
+                delete_after=6
             )
         except discord.HTTPException:
             pass
 
+        await send_log(
+            message.guild,
+            f"⚠️ AutoMod: {message.author.mention} — {reason}"
+        )
+
     await bot.process_commands(message)
 
+# ---------------- ANTI-NUKE ----------------
+# Detects rapid channel/role deletions and mass bans/kicks.
+# Requires the View Audit Log permission.
+
+async def check_nuke(guild, action):
+    try:
+        async for entry in guild.audit_logs(limit=5, action=action):
+            if time.time() - entry.created_at.timestamp() > 8:
+                continue
+
+            actor = entry.user
+            if not isinstance(actor, discord.Member):
+                continue
+
+            if actor.id == guild.owner_id or actor.bot:
+                return
+
+            key = (guild.id, actor.id)
+            now = time.time()
+            history = nuke_history.setdefault(key, [])
+            history.append(now)
+            nuke_history[key] = [
+                stamp for stamp in history if now - stamp < 10
+            ]
+
+            if len(nuke_history[key]) >= 3:
+                nuke_history[key].clear()
+
+                try:
+                    await actor.timeout(
+                        discord.utils.utcnow() + discord.timedelta(hours=1),
+                        reason="RSS League Bot anti-nuke protection"
+                    )
+                except Exception:
+                    pass
+
+                await send_log(
+                    guild,
+                    f"🚨 **ANTI-NUKE ALERT**\n"
+                    f"Member: {actor.mention}\n"
+                    f"Action: {action.name}\n"
+                    f"Three destructive actions detected in 10 seconds."
+                )
+            return
+    except (discord.Forbidden, discord.HTTPException):
+        pass
+
+@bot.event
+async def on_guild_channel_delete(channel):
+    await check_nuke(
+        channel.guild,
+        discord.AuditLogAction.channel_delete
+    )
+
+@bot.event
+async def on_guild_role_delete(role):
+    await check_nuke(
+        role.guild,
+        discord.AuditLogAction.role_delete
+    )
+
+@bot.event
+async def on_member_ban(guild, user):
+    await check_nuke(guild, discord.AuditLogAction.ban)
+
+@bot.event
+async def on_member_remove(member):
+    await check_nuke(member.guild, discord.AuditLogAction.kick)
+
+# ---------------- SETUP WIZARD ----------------
+
+class SetupWizard(discord.ui.View):
+    def __init__(self, owner_id):
+        super().__init__(timeout=180)
+        self.owner_id = owner_id
+        self.step = 0
+        self.steps = [
+            ("Welcome", "This setup will prepare your moderation and security channels."),
+            ("Moderation logs", "A private #mod-logs channel will be created for moderation reports."),
+            ("Verification", "A #verify channel and a Verified role will be created."),
+            ("Security", "Anti-swearing, anti-link, spam detection and anti-nuke monitoring will be enabled."),
+            ("Complete", "Your basic RSS League Bot setup is ready.")
+        ]
+
+    async def interaction_check(self, interaction):
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message(
+                "Only the person who started setup can use this wizard.",
+                ephemeral=True
+            )
+            return False
+        return True
+
+    @discord.ui.button(label="Next", style=discord.ButtonStyle.primary)
+    async def next_step(self, interaction, button):
+        self.step += 1
+
+        if self.step >= len(self.steps) - 1:
+            guild = interaction.guild
+            settings = guild_settings.setdefault(guild.id, {})
+
+            log_channel = discord.utils.get(guild.text_channels, name="mod-logs")
+            if not log_channel:
+                log_channel = await guild.create_text_channel("mod-logs")
+
+            verify_channel = discord.utils.get(guild.text_channels, name="verify")
+            if not verify_channel:
+                verify_channel = await guild.create_text_channel("verify")
+
+            verified_role = discord.utils.get(guild.roles, name="Verified")
+            if not verified_role:
+                verified_role = await guild.create_role(name="Verified")
+
+            settings["log_channel"] = log_channel.id
+            settings["verified_role"] = verified_role.id
+            settings["verify_channel"] = verify_channel.id
+
+            await verify_channel.send(
+                "**Server verification**\n"
+                "Click the button below to receive the Verified role.",
+                view=VerifyView()
+            )
+
+            self.clear_items()
+            await interaction.response.edit_message(
+                content=(
+                    "✅ **Setup complete!**\n\n"
+                    f"Moderation logs: {log_channel.mention}\n"
+                    f"Verification: {verify_channel.mention}\n"
+                    f"Verified role: {verified_role.mention}\n\n"
+                    "Remember to configure your other channels so only "
+                    "verified members can access them."
+                ),
+                view=self
+            )
+            return
+
+        title, description = self.steps[self.step]
+        await interaction.response.edit_message(
+            content=f"**Setup — {title}**\n{description}",
+            view=self
+        )
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction, button):
+        self.stop()
+        await interaction.response.edit_message(
+            content="Setup cancelled.",
+            view=None
+        )
+
+@bot.tree.command(name="setup", description="Start the one-by-one server setup")
+@app_commands.checks.has_permissions(administrator=True)
+async def setup(interaction):
+    title, description = SetupWizard(interaction.user.id).steps[0]
+    await interaction.response.send_message(
+        f"**RSS League Bot — {title}**\n{description}",
+        view=SetupWizard(interaction.user.id),
+        ephemeral=True
+    )
+
+# ---------------- VERIFICATION ----------------
+
+class VerifyView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(
+        label="Verify",
+        style=discord.ButtonStyle.success,
+        custom_id="rss_verify_button"
+    )
+    async def verify(self, interaction, button):
+        settings = guild_settings.get(interaction.guild.id, {})
+        role_id = settings.get("verified_role")
+        role = interaction.guild.get_role(role_id) if role_id else None
+
+        if not role:
+            await interaction.response.send_message(
+                "Verification is not configured. Ask an administrator to run /setup.",
+                ephemeral=True
+            )
+            return
+
+        try:
+            await interaction.user.add_roles(role, reason="Member verification")
+            await interaction.response.send_message(
+                "✅ You are now verified!",
+                ephemeral=True
+            )
+        except discord.Forbidden:
+            await interaction.response.send_message(
+                "I cannot give you the Verified role. Please tell an administrator.",
+                ephemeral=True
+            )
 
 # ---------------- MODERATION COMMANDS ----------------
 
 @bot.tree.command(name="warn", description="Warn a member")
-@app_commands.describe(member="Member to warn", reason="Reason")
-async def warn(interaction: discord.Interaction, member: discord.Member, reason: str):
-    if not interaction.user.guild_permissions.manage_messages:
-        return await interaction.response.send_message("You cannot use this command.", ephemeral=True)
-    await add_warning(interaction.guild, member, reason, interaction.user.id)
-    await interaction.response.send_message(f"⚠️ Warned {member.mention}.", ephemeral=True)
-
+@app_commands.checks.has_permissions(moderate_members=True)
+async def warn(interaction, member: discord.Member, reason: str):
+    key = (interaction.guild.id, member.id)
+    warnings.setdefault(key, []).append(reason)
+    await interaction.response.send_message(
+        f"⚠️ {member.mention} has been warned. Reason: {reason}"
+    )
+    await send_log(
+        interaction.guild,
+        f"⚠️ {member.mention} was warned by {interaction.user.mention}: {reason}"
+    )
 
 @bot.tree.command(name="warnings", description="View a member's warnings")
-async def warnings(interaction: discord.Interaction, member: discord.Member):
-    if not interaction.user.guild_permissions.manage_messages:
-        return await interaction.response.send_message("No permission.", ephemeral=True)
-    rows = db.execute(
-        "SELECT reason FROM warnings WHERE guild_id=? AND user_id=?",
-        (interaction.guild.id, member.id)
-    ).fetchall()
-    if not rows:
-        return await interaction.response.send_message("No warnings found.", ephemeral=True)
+@app_commands.checks.has_permissions(moderate_members=True)
+async def view_warnings(interaction, member: discord.Member):
+    items = warnings.get((interaction.guild.id, member.id), [])
+    result = "\n".join(f"• {item}" for item in items) or "No warnings."
     await interaction.response.send_message(
-        "\n".join(f"• {row[0]}" for row in rows),
+        f"Warnings for {member.mention}:\n{result}",
         ephemeral=True
     )
-
 
 @bot.tree.command(name="ban", description="Ban a member")
-async def ban(interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided"):
-    if not interaction.user.guild_permissions.ban_members or not can_moderate(interaction, member):
-        return await interaction.response.send_message("You cannot ban this member.", ephemeral=True)
+@app_commands.checks.has_permissions(ban_members=True)
+async def ban(interaction, member: discord.Member, reason: str = "No reason provided"):
     await member.ban(reason=reason)
-    await log_action(interaction.guild, f"🔨 {member} was banned. Reason: {reason}")
-    await interaction.response.send_message(f"Banned {member}.", ephemeral=True)
-
+    await interaction.response.send_message(f"🔨 Banned {member}.")
+    await send_log(interaction.guild, f"🔨 {member} banned by {interaction.user}: {reason}")
 
 @bot.tree.command(name="kick", description="Kick a member")
-async def kick(interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided"):
-    if not interaction.user.guild_permissions.kick_members or not can_moderate(interaction, member):
-        return await interaction.response.send_message("You cannot kick this member.", ephemeral=True)
+@app_commands.checks.has_permissions(kick_members=True)
+async def kick(interaction, member: discord.Member, reason: str = "No reason provided"):
     await member.kick(reason=reason)
-    await log_action(interaction.guild, f"👢 {member} was kicked. Reason: {reason}")
-    await interaction.response.send_message(f"Kicked {member}.", ephemeral=True)
-
+    await interaction.response.send_message(f"👢 Kicked {member}.")
+    await send_log(interaction.guild, f"👢 {member} kicked by {interaction.user}: {reason}")
 
 @bot.tree.command(name="timeout", description="Timeout a member")
-async def timeout(interaction: discord.Interaction, member: discord.Member, minutes: app_commands.Range[int, 1, 40320], reason: str = "No reason provided"):
-    if not interaction.user.guild_permissions.moderate_members or not can_moderate(interaction, member):
-        return await interaction.response.send_message("You cannot timeout this member.", ephemeral=True)
-    await member.timeout(timedelta(minutes=minutes), reason=reason)
-    await log_action(interaction.guild, f"⏳ {member} timed out for {minutes} minutes. Reason: {reason}")
-    await interaction.response.send_message(f"Timed out {member}.", ephemeral=True)
+@app_commands.checks.has_permissions(moderate_members=True)
+async def timeout(interaction, member: discord.Member, minutes: app_commands.Range[int, 1, 40320], reason: str = "No reason provided"):
+    await member.timeout(
+        discord.utils.utcnow() + discord.timedelta(minutes=minutes),
+        reason=reason
+    )
+    await interaction.response.send_message(
+        f"⏳ {member.mention} timed out for {minutes} minutes."
+    )
 
-
-@bot.tree.command(name="clear", description="Delete messages")
-async def clear(interaction: discord.Interaction, amount: app_commands.Range[int, 1, 100]):
-    if not interaction.user.guild_permissions.manage_messages:
-        return await interaction.response.send_message("No permission.", ephemeral=True)
+@bot.tree.command(name="clear", description="Delete recent messages")
+@app_commands.checks.has_permissions(manage_messages=True)
+async def clear(interaction, amount: app_commands.Range[int, 1, 100]):
     await interaction.response.defer(ephemeral=True)
     deleted = await interaction.channel.purge(limit=amount)
-    await interaction.followup.send(f"Deleted {len(deleted)} messages.", ephemeral=True)
-
+    await interaction.followup.send(f"Deleted {len(deleted)} messages.")
 
 @bot.tree.command(name="setmodlog", description="Set the moderation log channel")
-async def setmodlog(interaction: discord.Interaction, channel: discord.TextChannel):
-    if not interaction.user.guild_permissions.administrator:
-        return await interaction.response.send_message("Administrator permission required.", ephemeral=True)
-    db.execute(
-        "INSERT OR REPLACE INTO settings (guild_id,modlog_id) VALUES (?,?)",
-        (interaction.guild.id, channel.id)
-    )
-    db.commit()
-    await interaction.response.send_message(f"Mod logs set to {channel.mention}.", ephemeral=True)
-
-
-@bot.tree.command(name="automod", description="View AutoMod status")
-async def automod(interaction: discord.Interaction):
+@app_commands.checks.has_permissions(administrator=True)
+async def setmodlog(interaction, channel: discord.TextChannel):
+    guild_settings.setdefault(interaction.guild.id, {})["log_channel"] = channel.id
     await interaction.response.send_message(
-        "🛡️ **RSS AutoMod is active**\n"
-        "• Spam detection\n• Repeated messages\n• Excessive mentions\n"
-        "• Discord invite links\n• Configured blocked words\n"
-        "• Action: Delete + Warn",
-        ephemeral=True
+        f"✅ Moderation logs will be sent to {channel.mention}."
     )
-
 
 # ---------------- TICKET SYSTEM ----------------
 
-class TicketView(discord.ui.View):
+class TicketCloseView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(
+        label="Close Ticket",
+        style=discord.ButtonStyle.danger,
+        custom_id="rss_close_ticket"
+    )
+    async def close_ticket(self, interaction, button):
+        if not interaction.user.guild_permissions.manage_channels:
+            if interaction.channel.topic != f"ticket-owner:{interaction.user.id}":
+                await interaction.response.send_message(
+                    "Only the ticket owner or staff can close this ticket.",
+                    ephemeral=True
+                )
+                return
+
+        await interaction.response.send_message("Closing ticket...")
+        await interaction.channel.delete(reason="Ticket closed")
+
+class TicketPanelView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
 
     @discord.ui.button(
         label="Create Ticket",
-        emoji="🎫",
-        style=discord.ButtonStyle.green,
+        style=discord.ButtonStyle.success,
         custom_id="rss_create_ticket"
     )
-    async def create_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
+    async def create_ticket(self, interaction, button):
         guild = interaction.guild
-        if not guild:
-            return await interaction.response.send_message("Use this in a server.", ephemeral=True)
-
         existing = discord.utils.get(
             guild.text_channels,
-            topic=f"RSS ticket owner: {interaction.user.id}"
+            name=f"ticket-{interaction.user.id}"
         )
         if existing:
-            return await interaction.response.send_message(
+            await interaction.response.send_message(
                 f"You already have a ticket: {existing.mention}",
                 ephemeral=True
             )
-
-        category = discord.utils.get(guild.categories, name="🎫 SUPPORT TICKETS")
-        if category is None:
-            category = await guild.create_category("🎫 SUPPORT TICKETS")
+            return
 
         overwrites = {
             guild.default_role: discord.PermissionOverwrite(view_channel=False),
             interaction.user: discord.PermissionOverwrite(
                 view_channel=True,
                 send_messages=True,
-                read_message_history=True,
-                attach_files=True
+                read_message_history=True
             ),
             guild.me: discord.PermissionOverwrite(
                 view_channel=True,
                 send_messages=True,
-                read_message_history=True,
                 manage_channels=True
             )
         }
 
-        staff_role = discord.utils.get(guild.roles, name="Support Team")
-        if staff_role:
-            overwrites[staff_role] = discord.PermissionOverwrite(
+        support = discord.utils.get(guild.roles, name="Support Team")
+        if support:
+            overwrites[support] = discord.PermissionOverwrite(
                 view_channel=True,
                 send_messages=True,
                 read_message_history=True
             )
 
         channel = await guild.create_text_channel(
-            name=f"ticket-{interaction.user.name.lower()[:15]}",
-            category=category,
+            f"ticket-{interaction.user.id}",
             overwrites=overwrites,
-            topic=f"RSS ticket owner: {interaction.user.id}"
+            topic=f"ticket-owner:{interaction.user.id}"
         )
-
         await channel.send(
-            f"Welcome {interaction.user.mention}!\n"
-            "Please explain your issue. A staff member will assist you.",
-            view=CloseTicketView()
+            f"{interaction.user.mention}, tell our support team how we can help.",
+            view=TicketCloseView()
         )
-
         await interaction.response.send_message(
-            f"Your ticket has been created: {channel.mention}",
+            f"Your ticket is ready: {channel.mention}",
             ephemeral=True
         )
 
-
-class CloseTicketView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-
-    @discord.ui.button(
-        label="Close Ticket",
-        emoji="🔒",
-        style=discord.ButtonStyle.red,
-        custom_id="rss_close_ticket"
-    )
-    async def close_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
-        channel = interaction.channel
-        topic = channel.topic or ""
-        owner_text = topic.replace("RSS ticket owner: ", "")
-        is_owner = str(interaction.user.id) == owner_text
-        is_staff = (
-            interaction.user.guild_permissions.manage_channels
-            or interaction.user.guild_permissions.manage_guild
-        )
-
-        if not is_owner and not is_staff:
-            return await interaction.response.send_message(
-                "Only the ticket owner or staff can close this ticket.",
-                ephemeral=True
-            )
-
-        await interaction.response.defer()
-        transcript = []
-        async for message in channel.history(limit=None, oldest_first=True):
-            content = message.content or ""
-            transcript.append(
-                f"[{message.created_at:%Y-%m-%d %H:%M UTC}] "
-                f"{message.author}: {content}"
-            )
-
-        file = discord.File(
-            BytesIO("\n".join(transcript).encode("utf-8")),
-            filename=f"{channel.name}-transcript.txt"
-        )
-
-        await log_action(
-            interaction.guild,
-            f"🔒 Ticket **{channel.name}** closed by {interaction.user.mention}"
-        )
-
-        log_id = get_modlog(interaction.guild.id)
-        log_channel = interaction.guild.get_channel(log_id) if log_id else None
-        if log_channel:
-            try:
-                await log_channel.send(
-                    f"📄 Transcript for **{channel.name}**",
-                    file=file
-                )
-            except discord.HTTPException:
-                pass
-
-        await channel.send("🔒 Ticket closed. This channel will be deleted in 5 seconds.")
-        await asyncio.sleep(5)
-        await channel.delete(reason=f"Ticket closed by {interaction.user}")
-
-
 @bot.tree.command(name="ticketpanel", description="Post the support ticket panel")
-async def ticketpanel(interaction: discord.Interaction):
-    if not interaction.user.guild_permissions.administrator:
-        return await interaction.response.send_message("Administrator permission required.", ephemeral=True)
-
-    embed = discord.Embed(
-        title="🎫 RSS LEAGUE SUPPORT",
-        description=(
-            "Need help? Open a support ticket using the button below.\n\n"
-            "Our staff team will assist you as soon as possible.\n"
-            "Please do not open unnecessary tickets."
-        ),
-        color=discord.Color.blue()
+@app_commands.checks.has_permissions(administrator=True)
+async def ticketpanel(interaction):
+    await interaction.channel.send(
+        "**RSS League Bot Support**\nClick below to create a private support ticket.",
+        view=TicketPanelView()
     )
-    embed.set_footer(text="RSS League | Support Centre")
-
-    await interaction.channel.send(embed=embed, view=TicketView())
-    await interaction.response.send_message("Ticket panel posted!", ephemeral=True)
-
+    await interaction.response.send_message("Ticket panel posted.", ephemeral=True)
 
 # ---------------- STARTUP ----------------
 
 @bot.event
 async def on_ready():
-    bot.add_view(TicketView())
-    bot.add_view(CloseTicketView())
+    bot.add_view(VerifyView())
+    bot.add_view(TicketPanelView())
+    bot.add_view(TicketCloseView())
+
     try:
-        synced = await bot.tree.sync()
-        print(f"Synced {len(synced)} slash commands.")
+        await bot.tree.sync()
     except Exception as error:
-        print(f"Command sync error: {error}")
+        print("Slash command sync error:", error)
 
     print(f"RSS League Bot online as {bot.user}")
 
-
 if not TOKEN:
-    raise RuntimeError("BOT_TOKEN environment variable is missing.")
+    raise RuntimeError("BOT_TOKEN is missing from hosting environment variables.")
 
 bot.run(TOKEN)
