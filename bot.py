@@ -1,456 +1,392 @@
 
-
 import os
+import time
+import random
 import sqlite3
+import asyncio
+from collections import defaultdict, deque
+from datetime import datetime, timedelta, timezone
+
 import discord
-from discord import app_commands
 from discord.ext import commands
+from discord import app_commands
+from groq import Groq
 
-# RSS LEAGUE BOT
-# Version 1.0
+# ================= CONFIG =================
 
-db = sqlite3.connect("rss_league.db")
-db.row_factory = sqlite3.Row
+TOKEN = os.getenv("BOT_TOKEN")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+AI_MODEL = "openai/gpt-oss-20b"
 
-db.executescript("""
-CREATE TABLE IF NOT EXISTS clubs (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL UNIQUE COLLATE NOCASE
-);
+if not TOKEN:
+    raise RuntimeError("Missing BOT_TOKEN in Render.")
 
-CREATE TABLE IF NOT EXISTS matches (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    home TEXT NOT NULL,
-    away TEXT NOT NULL,
-    hg INTEGER NOT NULL,
-    ag INTEGER NOT NULL,
-    kickoff TEXT DEFAULT '',
-    played INTEGER DEFAULT 1
-);
+if not GROQ_API_KEY:
+    raise RuntimeError("Missing GROQ_API_KEY in Render.")
 
-CREATE TABLE IF NOT EXISTS players (
-    player TEXT NOT NULL COLLATE NOCASE,
-    club TEXT NOT NULL COLLATE NOCASE,
-    goals INTEGER DEFAULT 0,
-    assists INTEGER DEFAULT 0,
-    PRIMARY KEY(player, club)
-);
-""")
-db.commit()
+ai = Groq(api_key=GROQ_API_KEY)
 
 intents = discord.Intents.default()
+intents.members = True
+intents.message_content = True
+
 bot = commands.Bot(command_prefix="!", intents=intents)
 
+# ================= DATABASE =================
 
-def get_club(name):
+db = sqlite3.connect("rss_league.db")
+
+db.execute("""
+CREATE TABLE IF NOT EXISTS users (
+guild_id INTEGER,
+user_id INTEGER,
+xp INTEGER DEFAULT 0,
+coins INTEGER DEFAULT 0,
+last_daily TEXT DEFAULT '',
+PRIMARY KEY(guild_id,user_id))
+""")
+
+db.execute("""
+CREATE TABLE IF NOT EXISTS warnings (
+id INTEGER PRIMARY KEY AUTOINCREMENT,
+guild_id INTEGER,
+user_id INTEGER,
+moderator_id INTEGER,
+reason TEXT)
+""")
+
+db.execute("""
+CREATE TABLE IF NOT EXISTS settings (
+guild_id INTEGER PRIMARY KEY,
+modlog_channel INTEGER)
+""")
+
+db.commit()
+
+def get_user(guild, user):
+    db.execute(
+        "INSERT OR IGNORE INTO users (guild_id,user_id) VALUES (?,?)",
+        (guild,user)
+    )
+    db.commit()
     return db.execute(
-        "SELECT * FROM clubs WHERE name = ?",
-        (name,)
+        "SELECT xp,coins,last_daily FROM users WHERE guild_id=? AND user_id=?",
+        (guild,user)
     ).fetchone()
 
+def add_xp(guild, user, amount):
+    get_user(guild,user)
+    db.execute(
+        "UPDATE users SET xp=xp+? WHERE guild_id=? AND user_id=?",
+        (amount,guild,user)
+    )
+    db.commit()
 
-def admin_only():
-    return app_commands.checks.has_permissions(administrator=True)
+async def modlog(guild, message):
+    row = db.execute(
+        "SELECT modlog_channel FROM settings WHERE guild_id=?",
+        (guild.id,)
+    ).fetchone()
 
+    if row and row[0]:
+        channel = guild.get_channel(row[0])
+        if channel:
+            await channel.send(message)
+
+# ================= AI =================
+
+SYSTEM = """
+You are RSS League Bot AI.
+Your personality is intelligent, friendly and funny.
+You are the assistant for a football and gaming community.
+Answer naturally, clearly and helpfully.
+You can discuss football, gaming, Discord and general topics.
+Never claim you performed moderation actions.
+"""
+
+def ai_reply(prompt, instruction=None):
+    messages = [{"role":"system","content":SYSTEM}]
+
+    if instruction:
+        messages.append({"role":"system","content":instruction})
+
+    messages.append({"role":"user","content":prompt})
+
+    result = ai.chat.completions.create(
+        model=AI_MODEL,
+        messages=messages,
+        temperature=0.8,
+        max_completion_tokens=700
+    )
+    return result.choices[0].message.content or "I couldn't answer that."
+
+# ================= STARTUP =================
 
 @bot.event
 async def on_ready():
-    await bot.tree.sync()
-    print(f"RSS League Bot online as {bot.user}")
-    await bot.change_presence(
-        activity=discord.Game(name="RSS League | Football")
-    )
-
-
-# REGISTER CLUB
-@bot.tree.command(name="registerclub", description="Register a new league club")
-@admin_only()
-async def registerclub(interaction: discord.Interaction, name: str):
     try:
-        db.execute("INSERT INTO clubs (name) VALUES (?)", (name,))
-        db.commit()
-        await interaction.response.send_message(
-            f"✅ **{name}** has joined the RSS League!"
-        )
-    except sqlite3.IntegrityError:
-        await interaction.response.send_message(
-            "❌ That club is already registered.",
-            ephemeral=True
-        )
+        synced = await bot.tree.sync()
+        print(f"Synced {len(synced)} commands.")
+    except Exception as error:
+        print("Sync error:", error)
 
+    print(f"RSS League Bot online: {bot.user}")
 
-# REMOVE CLUB
-@bot.tree.command(name="removeclub", description="Remove a club from the league")
-@admin_only()
-async def removeclub(interaction: discord.Interaction, name: str):
-    club = get_club(name)
-    if not club:
-        await interaction.response.send_message(
-            "❌ Club not found.", ephemeral=True
-        )
+# ================= XP AND SPAM =================
+
+cooldowns = {}
+messages = defaultdict(deque)
+
+@bot.event
+async def on_message(message):
+    if message.author.bot or not message.guild:
         return
 
-    db.execute("DELETE FROM clubs WHERE name = ?", (name,))
+    key = (message.guild.id,message.author.id)
+    now = time.time()
+
+    if now-cooldowns.get(key,0) >= 60:
+        old_xp = get_user(*key)[0]
+        amount = random.randint(5,15)
+        add_xp(*key,amount)
+        new_xp = old_xp+amount
+        cooldowns[key] = now
+
+        if old_xp//100 < new_xp//100:
+            await message.channel.send(
+                f"🎉 {message.author.mention} reached level {new_xp//100}!"
+            )
+
+    recent = messages[key]
+    recent.append(now)
+
+    while recent and now-recent[0] > 8:
+        recent.popleft()
+
+    if len(recent) >= 6:
+        recent.clear()
+        try:
+            await message.author.timeout(
+                timedelta(minutes=1),
+                reason="Automatic spam protection"
+            )
+            await modlog(
+                message.guild,
+                f"🛡️ {message.author} timed out for spam."
+            )
+        except discord.HTTPException:
+            pass
+
+    await bot.process_commands(message)
+
+# ================= MODERATION =================
+
+@bot.tree.command(name="ban",description="Ban a member")
+@app_commands.checks.has_permissions(ban_members=True)
+async def ban(interaction: discord.Interaction, member: discord.Member, reason: str="No reason provided"):
+    await interaction.response.defer(ephemeral=True)
+    await member.ban(reason=reason)
+    await interaction.followup.send(f"🔨 Banned {member}. Reason: {reason}")
+    await modlog(interaction.guild,f"🔨 {member} banned by {interaction.user}. Reason: {reason}")
+
+@bot.tree.command(name="kick",description="Kick a member")
+@app_commands.checks.has_permissions(kick_members=True)
+async def kick(interaction: discord.Interaction, member: discord.Member, reason: str="No reason provided"):
+    await member.kick(reason=reason)
+    await interaction.response.send_message(f"👢 Kicked {member}. Reason: {reason}",ephemeral=True)
+    await modlog(interaction.guild,f"👢 {member} kicked by {interaction.user}. Reason: {reason}")
+
+@bot.tree.command(name="timeout",description="Timeout a member")
+@app_commands.checks.has_permissions(moderate_members=True)
+async def timeout(interaction: discord.Interaction, member: discord.Member, minutes: app_commands.Range[int,1,10080], reason: str="No reason provided"):
+    await member.timeout(timedelta(minutes=minutes),reason=reason)
+    await interaction.response.send_message(f"⏳ {member.mention} timed out for {minutes} minutes.",ephemeral=True)
+    await modlog(interaction.guild,f"⏳ {member} timed out by {interaction.user}. Reason: {reason}")
+
+@bot.tree.command(name="warn",description="Warn a member")
+@app_commands.checks.has_permissions(moderate_members=True)
+async def warn(interaction: discord.Interaction, member: discord.Member, reason: str):
     db.execute(
-        "DELETE FROM matches WHERE home = ? OR away = ?",
-        (name, name)
+        "INSERT INTO warnings (guild_id,user_id,moderator_id,reason) VALUES (?,?,?,?)",
+        (interaction.guild.id,member.id,interaction.user.id,reason)
     )
-    db.execute("DELETE FROM players WHERE club = ?", (name,))
     db.commit()
+    await interaction.response.send_message(f"⚠️ {member.mention} warned. Reason: {reason}",ephemeral=True)
+    await modlog(interaction.guild,f"⚠️ {member} warned by {interaction.user}: {reason}")
 
-    await interaction.response.send_message(
-        f"🗑️ **{name}** has been removed from the league."
-    )
-
-
-# CLUB LIST
-@bot.tree.command(name="clubs", description="View all registered clubs")
-async def clubs(interaction: discord.Interaction):
-    rows = db.execute("SELECT name FROM clubs ORDER BY name").fetchall()
-
-    if not rows:
-        await interaction.response.send_message("No clubs registered yet.")
-        return
-
-    embed = discord.Embed(
-        title="🏆 RSS LEAGUE | REGISTERED CLUBS",
-        color=discord.Color.blue()
-    )
-    embed.description = "\n".join(
-        f"⚽ {i}. {row['name']}"
-        for i, row in enumerate(rows, 1)
-    )
-    await interaction.response.send_message(embed=embed)
-
-
-# LEAGUE TABLE
-@bot.tree.command(name="table", description="Display the official league table")
-async def table(interaction: discord.Interaction):
-    clubs_list = db.execute(
-        "SELECT name FROM clubs"
+@bot.tree.command(name="warnings",description="View a member's warnings")
+@app_commands.checks.has_permissions(moderate_members=True)
+async def warnings(interaction: discord.Interaction, member: discord.Member):
+    rows = db.execute(
+        "SELECT reason FROM warnings WHERE guild_id=? AND user_id=?",
+        (interaction.guild.id,member.id)
     ).fetchall()
 
-    if not clubs_list:
-        await interaction.response.send_message("No clubs registered yet.")
-        return
+    if not rows:
+        return await interaction.response.send_message("No warnings found.",ephemeral=True)
 
-    standings = []
+    result = "\n".join(f"{i}. {row[0]}" for i,row in enumerate(rows,1))
+    await interaction.response.send_message(f"⚠️ Warnings for {member}:\n{result[:1800]}",ephemeral=True)
 
-    for club in clubs_list:
-        name = club["name"]
-        played = won = drawn = lost = gf = ga = points = 0
+@bot.tree.command(name="clear",description="Delete messages")
+@app_commands.checks.has_permissions(manage_messages=True)
+async def clear(interaction: discord.Interaction, amount: app_commands.Range[int,1,100]):
+    await interaction.response.defer(ephemeral=True)
+    deleted = await interaction.channel.purge(limit=amount)
+    await interaction.followup.send(f"🧹 Deleted {len(deleted)} messages.",ephemeral=True)
+    await modlog(interaction.guild,f"🧹 {interaction.user} deleted {len(deleted)} messages.")
 
-        matches = db.execute("""
-            SELECT * FROM matches
-            WHERE played = 1 AND (home = ? OR away = ?)
-        """, (name, name)).fetchall()
+@bot.tree.command(name="setmodlog",description="Set moderation log channel")
+@app_commands.checks.has_permissions(manage_guild=True)
+async def setmodlog(interaction: discord.Interaction, channel: discord.TextChannel):
+    db.execute(
+        "INSERT OR REPLACE INTO settings VALUES (?,?)",
+        (interaction.guild.id,channel.id)
+    )
+    db.commit()
+    await interaction.response.send_message(f"✅ Mod logs set to {channel.mention}.",ephemeral=True)
 
-        for match in matches:
-            played += 1
+# ================= AI COMMANDS =================
 
-            if match["home"].lower() == name.lower():
-                scored, conceded = match["hg"], match["ag"]
-            else:
-                scored, conceded = match["ag"], match["hg"]
+@bot.tree.command(name="ask",description="Chat with RSS League AI")
+async def ask(interaction: discord.Interaction, question: str):
+    await interaction.response.defer(thinking=True)
+    try:
+        answer = await asyncio.to_thread(ai_reply,question)
+        await interaction.followup.send(answer[:1900])
+    except Exception as error:
+        print("AI error:",error)
+        await interaction.followup.send("⚠️ AI unavailable. Check your Groq API key and usage limits.")
 
-            gf += scored
-            ga += conceded
-
-            if scored > conceded:
-                won += 1
-                points += 3
-            elif scored == conceded:
-                drawn += 1
-                points += 1
-            else:
-                lost += 1
-
-        standings.append({
-            "name": name,
-            "P": played,
-            "W": won,
-            "D": drawn,
-            "L": lost,
-            "GF": gf,
-            "GA": ga,
-            "GD": gf - ga,
-            "PTS": points
-        })
-
-    standings.sort(
-        key=lambda x: (
-            -x["PTS"], -x["GD"], -x["GF"], x["name"].lower()
+@bot.tree.command(name="translate",description="Translate text")
+async def translate(interaction: discord.Interaction, language: str, text: str):
+    await interaction.response.defer(thinking=True)
+    try:
+        answer = await asyncio.to_thread(
+            ai_reply,text,f"Translate into {language}. Return only the translation."
         )
+        await interaction.followup.send(answer[:1900])
+    except Exception as error:
+        print("Translation error:",error)
+        await interaction.followup.send("Translation unavailable.")
+
+@bot.tree.command(name="summarize",description="Summarize text")
+async def summarize(interaction: discord.Interaction, text: str):
+    await interaction.response.defer(thinking=True)
+    try:
+        answer = await asyncio.to_thread(
+            ai_reply,text,"Summarize this clearly and briefly."
+        )
+        await interaction.followup.send(answer[:1900])
+    except Exception as error:
+        print("Summary error:",error)
+        await interaction.followup.send("Summary unavailable.")
+
+@bot.tree.command(name="joke",description="Get a joke from RSS League AI")
+async def joke(interaction: discord.Interaction):
+    await interaction.response.defer(thinking=True)
+    try:
+        answer = await asyncio.to_thread(
+            ai_reply,"Tell me one funny, clean joke."
+        )
+        await interaction.followup.send(answer[:1900])
+    except Exception as error:
+        print("Joke error:",error)
+        await interaction.followup.send("I couldn't think of a joke.")
+
+# ================= FUN COMMANDS =================
+
+@bot.tree.command(name="coinflip",description="Flip a coin")
+async def coinflip(interaction: discord.Interaction):
+    await interaction.response.send_message(
+        f"🪙 {random.choice(['Heads','Tails'])}!"
     )
 
-    lines = [
-        f"`{i:02}` **{c['name']}** | "
-        f"{c['P']}P {c['W']}W {c['D']}D {c['L']}L | "
-        f"{c['GF']}:{c['GA']} | GD {c['GD']:+} | "
-        f"**{c['PTS']} pts**"
-        for i, c in enumerate(standings, 1)
+@bot.tree.command(name="8ball",description="Ask the magic 8-ball")
+async def eightball(interaction: discord.Interaction, question: str):
+    answers = [
+        "Absolutely! ✅","No doubt! 🔥","Maybe... 👀",
+        "Ask again later. ⏳","Not looking good. 😬",
+        "Definitely not. ❌"
     ]
-
-    embed = discord.Embed(
-        title="🏆 RSS LEAGUE | OFFICIAL STANDINGS",
-        description="\n".join(lines),
-        color=discord.Color.gold()
+    await interaction.response.send_message(
+        f"🎱 **{question}**\n{random.choice(answers)}"
     )
-    embed.set_footer(text="3 points for a win • 1 point for a draw")
-    await interaction.response.send_message(embed=embed)
 
+@bot.tree.command(name="daily",description="Collect daily coins")
+async def daily(interaction: discord.Interaction):
+    xp,coins,last = get_user(interaction.guild.id,interaction.user.id)
+    today = datetime.now(timezone.utc).date().isoformat()
 
-# RECORD MATCH RESULT
-@bot.tree.command(name="result", description="Publish an official match result")
-@admin_only()
-async def result(
-    interaction: discord.Interaction,
-    home: str,
-    away: str,
-    home_goals: app_commands.Range[int, 0, 99],
-    away_goals: app_commands.Range[int, 0, 99]
-):
-    if not get_club(home) or not get_club(away):
-        await interaction.response.send_message(
-            "❌ Both clubs must be registered first.",
-            ephemeral=True
+    if last == today:
+        return await interaction.response.send_message(
+            "⏳ You already claimed today's reward.",ephemeral=True
         )
-        return
 
-    if home.lower() == away.lower():
-        await interaction.response.send_message(
-            "❌ A club cannot play against itself.",
-            ephemeral=True
-        )
-        return
-
-    db.execute("""
-        INSERT INTO matches (home, away, hg, ag, played)
-        VALUES (?, ?, ?, ?, 1)
-    """, (home, away, home_goals, away_goals))
-    db.commit()
-
-    embed = discord.Embed(
-        title="⚽ OFFICIAL MATCH RESULT",
-        description=(
-            f"**{home}**  {home_goals} - {away_goals}  **{away}**"
-        ),
-        color=discord.Color.green()
+    reward = random.randint(50,150)
+    db.execute(
+        "UPDATE users SET coins=coins+?,last_daily=? WHERE guild_id=? AND user_id=?",
+        (reward,today,interaction.guild.id,interaction.user.id)
     )
-    embed.set_footer(text="RSS League | Official Results")
-    await interaction.response.send_message(embed=embed)
-
-
-# ADD FIXTURE
-@bot.tree.command(name="fixture", description="Schedule a league fixture")
-@admin_only()
-async def fixture(
-    interaction: discord.Interaction,
-    home: str,
-    away: str,
-    kickoff: str
-):
-    if not get_club(home) or not get_club(away):
-        await interaction.response.send_message(
-            "❌ Both clubs must be registered first.",
-            ephemeral=True
-        )
-        return
-
-    if home.lower() == away.lower():
-        await interaction.response.send_message(
-            "❌ A club cannot play against itself.",
-            ephemeral=True
-        )
-        return
-
-    db.execute("""
-        INSERT INTO matches (home, away, hg, ag, kickoff, played)
-        VALUES (?, ?, 0, 0, ?, 0)
-    """, (home, away, kickoff))
     db.commit()
+    await interaction.response.send_message(f"🎁 You received **{reward} coins**!")
+
+@bot.tree.command(name="rank",description="View XP and level")
+async def rank(interaction: discord.Interaction, member: discord.Member=None):
+    member = member or interaction.user
+    xp,coins,last = get_user(interaction.guild.id,member.id)
+    level = xp//100
+    progress = xp%100
+    bar = "🟦"*(progress//10)+"⬜"*(10-progress//10)
 
     await interaction.response.send_message(
-        f"📅 **NEW FIXTURE**\n{home} vs {away}\nKickoff: {kickoff}"
+        f"🏅 **{member.display_name}'s Profile**\n"
+        f"Level: **{level}**\nXP: **{xp}**\n"
+        f"{bar} {progress}/100\nCoins: **{coins}**"
     )
 
-
-# VIEW FIXTURES
-@bot.tree.command(name="fixtures", description="View upcoming fixtures")
-async def fixtures(interaction: discord.Interaction):
-    rows = db.execute("""
-        SELECT * FROM matches
-        WHERE played = 0
-        ORDER BY id
-    """).fetchall()
+@bot.tree.command(name="leaderboard",description="View XP leaderboard")
+async def leaderboard(interaction: discord.Interaction):
+    rows = db.execute(
+        "SELECT user_id,xp FROM users WHERE guild_id=? ORDER BY xp DESC LIMIT 10",
+        (interaction.guild.id,)
+    ).fetchall()
 
     if not rows:
-        await interaction.response.send_message(
-            "No upcoming fixtures scheduled."
-        )
-        return
+        return await interaction.response.send_message("No leaderboard entries yet!")
 
-    embed = discord.Embed(
-        title="📅 RSS LEAGUE | UPCOMING FIXTURES",
-        color=discord.Color.blue()
-    )
-
-    for match in rows[:25]:
-        embed.add_field(
-            name=f"{match['home']} vs {match['away']}",
-            value=f"Kickoff: {match['kickoff'] or 'TBC'}",
-            inline=False
-        )
-
-    await interaction.response.send_message(embed=embed)
-
-
-# RECORD PLAYER SEASON TOTALS
-@bot.tree.command(name="recordplayer", description="Update a player's season statistics")
-@admin_only()
-async def recordplayer(
-    interaction: discord.Interaction,
-    player: str,
-    club: str,
-    goals: app_commands.Range[int, 0, 999],
-    assists: app_commands.Range[int, 0, 999]
-):
-    if not get_club(club):
-        await interaction.response.send_message(
-            "❌ Club not found.", ephemeral=True
-        )
-        return
-
-    db.execute("""
-        INSERT INTO players (player, club, goals, assists)
-        VALUES (?, ?, ?, ?)
-        ON CONFLICT(player, club) DO UPDATE SET
-        goals = excluded.goals,
-        assists = excluded.assists
-    """, (player, club, goals, assists))
-    db.commit()
+    lines = []
+    for position,(user_id,xp) in enumerate(rows,1):
+        member = interaction.guild.get_member(user_id)
+        name = member.display_name if member else f"User {user_id}"
+        lines.append(f"**{position}.** {name} — Level {xp//100} ({xp} XP)")
 
     await interaction.response.send_message(
-        f"✅ **{player}** ({club}) statistics updated.\n"
-        f"Goals: {goals} | Assists: {assists}"
+        "🏆 **RSS Community Leaderboard**\n"+"\n".join(lines)
     )
 
+# ================= ERROR HANDLING =================
 
-# TOP SCORERS
-@bot.tree.command(name="topscorers", description="View the Golden Boot standings")
-async def topscorers(interaction: discord.Interaction):
-    rows = db.execute("""
-        SELECT player, club, SUM(goals) AS total
-        FROM players
-        GROUP BY player, club
-        ORDER BY total DESC, player
-        LIMIT 15
-    """).fetchall()
-
-    if not rows:
-        await interaction.response.send_message(
-            "No player statistics recorded yet."
-        )
-        return
-
-    embed = discord.Embed(
-        title="🥇 RSS LEAGUE | GOLDEN BOOT",
-        color=discord.Color.gold()
-    )
-    embed.description = "\n".join(
-        f"**{i}. {r['player']}** — {r['club']} — "
-        f"**{r['total']} goals**"
-        for i, r in enumerate(rows, 1)
-    )
-    await interaction.response.send_message(embed=embed)
-
-
-# TOP ASSISTS
-@bot.tree.command(name="assists", description="View the assist leaderboard")
-async def assists(interaction: discord.Interaction):
-    rows = db.execute("""
-        SELECT player, club, SUM(assists) AS total
-        FROM players
-        GROUP BY player, club
-        ORDER BY total DESC, player
-        LIMIT 15
-    """).fetchall()
-
-    if not rows:
-        await interaction.response.send_message(
-            "No player statistics recorded yet."
-        )
-        return
-
-    embed = discord.Embed(
-        title="🎯 RSS LEAGUE | ASSIST LEADERS",
-        color=discord.Color.blue()
-    )
-    embed.description = "\n".join(
-        f"**{i}. {r['player']}** — {r['club']} — "
-        f"**{r['total']} assists**"
-        for i, r in enumerate(rows, 1)
-    )
-    await interaction.response.send_message(embed=embed)
-
-
-# HELP
-@bot.tree.command(name="help", description="View RSS League Bot commands")
-async def help_command(interaction: discord.Interaction):
-    embed = discord.Embed(
-        title="🤖 RSS LEAGUE BOT | COMMAND CENTRE",
-        description="Official league management commands",
-        color=discord.Color.gold()
-    )
-    embed.add_field(
-        name="⚽ PUBLIC COMMANDS",
-        value=(
-            "`/table` — League standings\n"
-            "`/clubs` — Registered clubs\n"
-            "`/fixtures` — Upcoming fixtures\n"
-            "`/topscorers` — Golden Boot\n"
-            "`/assists` — Assist leaderboard"
-        ),
-        inline=False
-    )
-    embed.add_field(
-        name="🛡️ ADMIN COMMANDS",
-        value=(
-            "`/registerclub` — Register club\n"
-            "`/removeclub` — Remove club\n"
-            "`/result` — Publish result\n"
-            "`/fixture` — Schedule match\n"
-            "`/recordplayer` — Update player stats"
-        ),
-        inline=False
-    )
-    await interaction.response.send_message(embed=embed)
-
-
-# ERROR HANDLING
 @bot.tree.error
-async def on_command_error(
-    interaction: discord.Interaction,
-    error: app_commands.AppCommandError
-):
-    if isinstance(error, app_commands.errors.MissingPermissions):
-        message = "❌ Only server administrators can use this command."
+async def command_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
+    original = getattr(error,"original",error)
+
+    if isinstance(original,app_commands.MissingPermissions):
+        message = "❌ You don't have permission to use this command."
+    elif isinstance(original,discord.Forbidden):
+        message = "❌ I don't have permission. Check my role permissions."
     else:
-        print(f"Command error: {error}")
-        message = "Something went wrong. Please try again."
+        print("Command error:",original)
+        message = "⚠️ Something went wrong."
 
-    if interaction.response.is_done():
-        await interaction.followup.send(message, ephemeral=True)
-    else:
-        await interaction.response.send_message(
-            message, ephemeral=True
-        )
+    try:
+        if interaction.response.is_done():
+            await interaction.followup.send(message,ephemeral=True)
+        else:
+            await interaction.response.send_message(message,ephemeral=True)
+    except discord.HTTPException:
+        pass
 
-
-# START BOT
-TOKEN = os.getenv("BOT_TOKEN")
-
-if not TOKEN:
-    raise RuntimeError("BOT_TOKEN environment variable is missing!")
+# ================= RUN =================
 
 bot.run(TOKEN)
