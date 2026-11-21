@@ -1,77 +1,54 @@
 
 import os
+import re
 import time
-import random
-import asyncio
 import sqlite3
+from datetime import timedelta
 from collections import defaultdict, deque
 
 import discord
 from discord import app_commands
 from discord.ext import commands
-from openai import OpenAI
 
-# =========================
-# CONFIGURATION
-# =========================
+# ======================================
+# RSS LEAGUE BOT - MODERATION SYSTEM
+# ======================================
 
-BOT_TOKEN = os.getenv("BOT_TOKEN")
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+TOKEN = os.getenv("BOT_TOKEN")
+DATABASE = "rss_moderation.db"
 
-AI_MODEL = "openrouter/free"
-AI_URL = "https://openrouter.ai/api/v1"
+if not TOKEN:
+    raise RuntimeError("BOT_TOKEN is missing from Render.")
 
-if not BOT_TOKEN:
-    raise RuntimeError("Missing BOT_TOKEN environment variable")
+SPAM_LIMIT = 5
+SPAM_WINDOW = 6
+DUPLICATE_LIMIT = 3
+DUPLICATE_WINDOW = 30
+MENTION_LIMIT = 5
 
-ai = None
+BLOCKED_WORDS = [
+    word.strip().lower()
+    for word in os.getenv("BLOCKED_WORDS", "").split(",")
+    if word.strip()
+]
 
-if OPENROUTER_API_KEY:
-    ai = OpenAI(
-        api_key=OPENROUTER_API_KEY,
-        base_url=AI_URL,
-        timeout=40.0
-    )
-
-SYSTEM_PROMPT = """
-You are RSS League Bot, a friendly Discord community AI.
-Your personality is mixed: funny, intelligent, helpful,
-confident and friendly.
-
-You can discuss football, gaming, Discord, technology,
-general knowledge and everyday topics.
-
-Be natural, clear and respectful.
-Do not pretend to have information you do not have.
-"""
-
-# =========================
+# ======================================
 # DATABASE
-# =========================
+# ======================================
 
-def db():
-    return sqlite3.connect("rss_bot.db")
+def connect():
+    return sqlite3.connect(DATABASE)
 
 def setup_database():
-    with db() as con:
-        con.execute("""
-        CREATE TABLE IF NOT EXISTS users (
-            user_id INTEGER PRIMARY KEY,
-            guild_id INTEGER,
-            xp INTEGER DEFAULT 0,
-            coins INTEGER DEFAULT 0,
-            last_daily INTEGER DEFAULT 0
-        )
-        """)
-
+    with connect() as con:
         con.execute("""
         CREATE TABLE IF NOT EXISTS warnings (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            guild_id INTEGER,
-            user_id INTEGER,
-            moderator_id INTEGER,
-            reason TEXT,
-            created INTEGER
+            guild_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            moderator_id INTEGER NOT NULL,
+            reason TEXT NOT NULL,
+            created INTEGER NOT NULL
         )
         """)
 
@@ -84,35 +61,48 @@ def setup_database():
 
 setup_database()
 
-def get_user(guild_id, user_id):
-    with db() as con:
-        con.execute(
-            "INSERT OR IGNORE INTO users (user_id, guild_id) VALUES (?, ?)",
-            (user_id, guild_id)
-        )
-        return con.execute(
-            "SELECT xp, coins, last_daily FROM users WHERE user_id=? AND guild_id=?",
-            (user_id, guild_id)
-        ).fetchone()
+def add_warning(guild_id, user_id, moderator_id, reason):
+    with connect() as con:
+        con.execute("""
+        INSERT INTO warnings
+        (guild_id, user_id, moderator_id, reason, created)
+        VALUES (?, ?, ?, ?, ?)
+        """, (
+            guild_id,
+            user_id,
+            moderator_id,
+            reason,
+            int(time.time())
+        ))
 
-def update_user(guild_id, user_id, xp=0, coins=0, daily=None):
-    get_user(guild_id, user_id)
+def count_warnings(guild_id, user_id):
+    with connect() as con:
+        result = con.execute("""
+        SELECT COUNT(*) FROM warnings
+        WHERE guild_id=? AND user_id=?
+        """, (guild_id, user_id)).fetchone()
+    return result[0]
 
-    with db() as con:
-        if daily is None:
-            con.execute("""
-            UPDATE users SET xp=xp+?, coins=coins+?
-            WHERE user_id=? AND guild_id=?
-            """, (xp, coins, user_id, guild_id))
-        else:
-            con.execute("""
-            UPDATE users SET xp=xp+?, coins=coins+?, last_daily=?
-            WHERE user_id=? AND guild_id=?
-            """, (xp, coins, daily, user_id, guild_id))
+def fetch_warnings(guild_id, user_id):
+    with connect() as con:
+        return con.execute("""
+        SELECT reason, moderator_id, created
+        FROM warnings
+        WHERE guild_id=? AND user_id=?
+        ORDER BY id DESC LIMIT 15
+        """, (guild_id, user_id)).fetchall()
 
-# =========================
-# DISCORD BOT
-# =========================
+def get_log_channel(guild_id):
+    with connect() as con:
+        result = con.execute("""
+        SELECT modlog_channel FROM settings
+        WHERE guild_id=?
+        """, (guild_id,)).fetchone()
+    return result[0] if result else None
+
+# ======================================
+# BOT SETUP
+# ======================================
 
 intents = discord.Intents.default()
 intents.members = True
@@ -124,273 +114,327 @@ bot = commands.Bot(
     intents=intents
 )
 
-# =========================
+# ======================================
 # MODERATION LOGS
-# =========================
+# ======================================
 
-async def send_modlog(guild, message):
-    if guild is None:
+async def send_log(guild, message):
+    channel_id = get_log_channel(guild.id)
+
+    if not channel_id:
         return
 
-    with db() as con:
-        result = con.execute(
-            "SELECT modlog_channel FROM settings WHERE guild_id=?",
-            (guild.id,)
-        ).fetchone()
-
-    if not result or not result[0]:
-        return
-
-    channel = guild.get_channel(result[0])
+    channel = guild.get_channel(channel_id)
 
     if channel:
         try:
             await channel.send(message)
         except discord.HTTPException:
-            pass
+            print("Could not send moderation log.")
 
-async def is_moderator(interaction):
-    if not interaction.user.guild_permissions.manage_messages:
-        await interaction.response.send_message(
-            "You need Manage Messages permission to use this command.",
-            ephemeral=True
-        )
-        return False
+# ======================================
+# AUTOMATIC WARNINGS
+# ======================================
 
-    return True
-
-# =========================
-# AI SYSTEM
-# =========================
-
-def ai_reply(prompt, instruction=None):
-    if ai is None:
-        raise RuntimeError("OPENROUTER_API_KEY is missing")
-
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT}
-    ]
-
-    if instruction:
-        messages.append({
-            "role": "system",
-            "content": instruction
-        })
-
-    messages.append({
-        "role": "user",
-        "content": prompt
-    })
-
-    response = ai.chat.completions.create(
-        model=AI_MODEL,
-        messages=messages,
-        temperature=0.7,
-        max_tokens=700
+async def automatic_warning(member, reason):
+    add_warning(
+        member.guild.id,
+        member.id,
+        bot.user.id,
+        reason
     )
 
-    answer = response.choices[0].message.content
-
-    if not answer:
-        raise RuntimeError("The AI returned an empty response")
-
-    return answer.strip()
-
-async def run_ai(interaction, prompt, instruction=None):
-    await interaction.response.defer()
+    total = count_warnings(member.guild.id, member.id)
 
     try:
-        answer = await asyncio.wait_for(
-            asyncio.to_thread(ai_reply, prompt, instruction),
-            timeout=50
+        await member.send(
+            f"⚠️ You received an automatic warning in "
+            f"**{member.guild.name}**.\nReason: {reason}"
         )
+    except discord.HTTPException:
+        pass
 
-        if len(answer) > 1900:
-            answer = answer[:1900] + "..."
-
-        await interaction.followup.send(answer)
-
-    except asyncio.TimeoutError:
-        await interaction.followup.send(
-            "The AI took too long to respond. Please try again."
-        )
-
-    except Exception as error:
-        print("OPENROUTER AI ERROR:", repr(error))
-
-        await interaction.followup.send(
-            "The AI couldn't respond. Please try again later. "
-            "The error has been saved in the Render logs."
-        )
-
-# =========================
-# AI COMMANDS
-# =========================
-
-@bot.tree.command(name="ask", description="Chat with RSS League AI")
-@app_commands.describe(question="What do you want to ask?")
-async def ask(interaction: discord.Interaction, question: str):
-    await run_ai(interaction, question)
-
-@bot.tree.command(name="joke", description="Get a funny joke")
-async def joke(interaction: discord.Interaction):
-    await run_ai(
-        interaction,
-        "Tell me one original, funny and short joke."
+    await send_log(
+        member.guild,
+        f"⚠️ **AUTOMOD WARNING**\n"
+        f"Member: {member} ({member.id})\n"
+        f"Reason: {reason}\n"
+        f"Total warnings: {total}"
     )
 
-@bot.tree.command(name="translate", description="Translate text")
-@app_commands.describe(
-    language="Language to translate into",
-    text="Text to translate"
+async def delete_and_warn(message, reason):
+    try:
+        await message.delete()
+    except discord.Forbidden:
+        print("Missing Manage Messages permission.")
+        return
+    except discord.HTTPException:
+        return
+
+    await automatic_warning(message.author, reason)
+
+    try:
+        notice = await message.channel.send(
+            f"⚠️ {message.author.mention}, your message was deleted. "
+            f"Reason: {reason}. You received a warning."
+        )
+        await notice.delete(delay=6)
+    except discord.HTTPException:
+        pass
+
+# ======================================
+# AUTOMOD DETECTION
+# ======================================
+
+spam_history = defaultdict(deque)
+duplicate_history = defaultdict(deque)
+
+invite_regex = re.compile(
+    r"(discord\.gg/|discord(?:app)?\.com/invite/)",
+    re.IGNORECASE
 )
-async def translate(
-    interaction: discord.Interaction,
-    language: str,
-    text: str
-):
-    await run_ai(
-        interaction,
-        text,
-        f"Translate the user's text into {language}. "
-        "Return the translation only."
+
+@bot.event
+async def on_message(message):
+    if message.author.bot or not message.guild:
+        return
+
+    member = message.author
+
+    # Staff with Manage Messages are exempt.
+    if member.guild_permissions.manage_messages:
+        return
+
+    now = time.time()
+    key = (message.guild.id, member.id)
+    content = message.content.strip().lower()
+
+    # Excessive mentions
+    if len(message.mentions) > MENTION_LIMIT:
+        await delete_and_warn(message, "Excessive mentions")
+        return
+
+    # Discord invite links
+    if invite_regex.search(message.content):
+        await delete_and_warn(message, "Unauthorized Discord invite")
+        return
+
+    # Configured blocked words
+    if any(
+        re.search(rf"(?<!\w){re.escape(word)}(?!\w)", content)
+        for word in BLOCKED_WORDS
+    ):
+        await delete_and_warn(message, "Inappropriate language")
+        return
+
+    # Repeated messages
+    duplicates = duplicate_history[key]
+    duplicates.append((now, content))
+
+    while duplicates and now - duplicates[0][0] > DUPLICATE_WINDOW:
+        duplicates.popleft()
+
+    repeated = sum(
+        1 for timestamp, text in duplicates
+        if text == content
     )
 
-@bot.tree.command(name="summarize", description="Summarize text")
-@app_commands.describe(text="Text to summarize")
-async def summarize(interaction: discord.Interaction, text: str):
-    await run_ai(
-        interaction,
-        text,
-        "Summarize the text clearly using short bullet points."
-    )
+    if content and repeated >= DUPLICATE_LIMIT:
+        duplicates.clear()
+        await delete_and_warn(message, "Repeated messages")
+        return
 
-# =========================
-# MODERATION COMMANDS
-# =========================
+    # Message flooding
+    history = spam_history[key]
+    history.append(now)
+
+    while history and now - history[0] > SPAM_WINDOW:
+        history.popleft()
+
+    if len(history) >= SPAM_LIMIT:
+        history.clear()
+        await delete_and_warn(message, "Message flooding / spam")
+        return
+
+    await bot.process_commands(message)
+
+# ======================================
+# ROLE HIERARCHY CHECK
+# ======================================
+
+def check_hierarchy(interaction, member):
+    if member.id == interaction.user.id:
+        return "You cannot moderate yourself."
+
+    if member.id == interaction.guild.owner_id:
+        return "You cannot moderate the server owner."
+
+    if member.top_role >= interaction.user.top_role:
+        return "That member has an equal or higher role than yours."
+
+    if member.top_role >= interaction.guild.me.top_role:
+        return "My bot role must be higher than that member's role."
+
+    return None
+
+# ======================================
+# BAN COMMAND
+# ======================================
 
 @bot.tree.command(name="ban", description="Ban a member")
+@app_commands.checks.has_permissions(ban_members=True)
 async def ban(
     interaction: discord.Interaction,
     member: discord.Member,
     reason: str = "No reason provided"
 ):
-    if not await is_moderator(interaction):
+    problem = check_hierarchy(interaction, member)
+
+    if problem:
+        await interaction.response.send_message(problem, ephemeral=True)
         return
 
     try:
         await member.ban(reason=reason)
+
         await interaction.response.send_message(
-            f"🔨 {member} has been banned. Reason: {reason}"
+            f"🔨 **{member}** has been banned.\nReason: {reason}"
         )
-        await send_modlog(
+
+        await send_log(
             interaction.guild,
-            f"🔨 {member} was banned by {interaction.user}. Reason: {reason}"
+            f"🔨 **BAN** | {member} | By: {interaction.user} | {reason}"
         )
-    except discord.HTTPException:
+
+    except discord.Forbidden:
         await interaction.response.send_message(
-            "I couldn't ban that member. Check my permissions.",
+            "I don't have permission to ban this member.",
             ephemeral=True
         )
 
+# ======================================
+# KICK COMMAND
+# ======================================
+
 @bot.tree.command(name="kick", description="Kick a member")
+@app_commands.checks.has_permissions(kick_members=True)
 async def kick(
     interaction: discord.Interaction,
     member: discord.Member,
     reason: str = "No reason provided"
 ):
-    if not await is_moderator(interaction):
+    problem = check_hierarchy(interaction, member)
+
+    if problem:
+        await interaction.response.send_message(problem, ephemeral=True)
         return
 
     try:
         await member.kick(reason=reason)
+
         await interaction.response.send_message(
-            f"👢 {member} has been kicked. Reason: {reason}"
+            f"👢 **{member}** has been kicked.\nReason: {reason}"
         )
-        await send_modlog(
+
+        await send_log(
             interaction.guild,
-            f"👢 {member} was kicked by {interaction.user}. Reason: {reason}"
+            f"👢 **KICK** | {member} | By: {interaction.user} | {reason}"
         )
-    except discord.HTTPException:
+
+    except discord.Forbidden:
         await interaction.response.send_message(
-            "I couldn't kick that member.",
+            "I don't have permission to kick this member.",
             ephemeral=True
         )
 
+# ======================================
+# TIMEOUT COMMAND
+# ======================================
+
 @bot.tree.command(name="timeout", description="Timeout a member")
-@app_commands.describe(minutes="Duration in minutes")
+@app_commands.checks.has_permissions(moderate_members=True)
 async def timeout(
     interaction: discord.Interaction,
     member: discord.Member,
     minutes: app_commands.Range[int, 1, 40320],
     reason: str = "No reason provided"
 ):
-    if not await is_moderator(interaction):
+    problem = check_hierarchy(interaction, member)
+
+    if problem:
+        await interaction.response.send_message(problem, ephemeral=True)
         return
 
     try:
         await member.timeout(
-            discord.utils.utcnow() + discord.timedelta(minutes=minutes),
+            timedelta(minutes=minutes),
             reason=reason
         )
+
         await interaction.response.send_message(
-            f"⏳ {member.mention} timed out for {minutes} minutes."
+            f"⏳ **{member}** timed out for {minutes} minutes."
         )
-        await send_modlog(
+
+        await send_log(
             interaction.guild,
-            f"⏳ {member} timed out by {interaction.user} for {minutes} minutes. Reason: {reason}"
+            f"⏳ **TIMEOUT** | {member} | {minutes} minutes | "
+            f"By: {interaction.user} | {reason}"
         )
-    except discord.HTTPException:
+
+    except discord.Forbidden:
         await interaction.response.send_message(
-            "I couldn't timeout that member.",
+            "I cannot timeout this member.",
             ephemeral=True
         )
 
+# ======================================
+# WARN COMMAND
+# ======================================
+
 @bot.tree.command(name="warn", description="Warn a member")
+@app_commands.checks.has_permissions(manage_messages=True)
 async def warn(
     interaction: discord.Interaction,
     member: discord.Member,
     reason: str
 ):
-    if not await is_moderator(interaction):
+    problem = check_hierarchy(interaction, member)
+
+    if problem:
+        await interaction.response.send_message(problem, ephemeral=True)
         return
 
-    with db() as con:
-        con.execute("""
-        INSERT INTO warnings
-        (guild_id, user_id, moderator_id, reason, created)
-        VALUES (?, ?, ?, ?, ?)
-        """, (
-            interaction.guild.id,
-            member.id,
-            interaction.user.id,
-            reason,
-            int(time.time())
-        ))
+    add_warning(
+        interaction.guild.id,
+        member.id,
+        interaction.user.id,
+        reason
+    )
+
+    total = count_warnings(interaction.guild.id, member.id)
 
     await interaction.response.send_message(
-        f"⚠️ {member.mention} has received a warning. Reason: {reason}"
+        f"⚠️ {member.mention} has been warned.\n"
+        f"Reason: {reason}\nTotal warnings: {total}"
     )
 
-    await send_modlog(
+    await send_log(
         interaction.guild,
-        f"⚠️ {member} warned by {interaction.user}. Reason: {reason}"
+        f"⚠️ **WARNING** | {member} | By: {interaction.user} | "
+        f"{reason} | Total: {total}"
     )
 
-@bot.tree.command(name="warnings", description="View member warnings")
+# ======================================
+# WARNINGS COMMAND
+# ======================================
+
+@bot.tree.command(name="warnings", description="View a member's warnings")
+@app_commands.checks.has_permissions(manage_messages=True)
 async def warnings(
     interaction: discord.Interaction,
     member: discord.Member
 ):
-    if not await is_moderator(interaction):
-        return
-
-    with db() as con:
-        rows = con.execute("""
-        SELECT reason, created FROM warnings
-        WHERE guild_id=? AND user_id=?
-        ORDER BY id DESC LIMIT 10
-        """, (interaction.guild.id, member.id)).fetchall()
+    rows = fetch_warnings(interaction.guild.id, member.id)
 
     if not rows:
         await interaction.response.send_message(
@@ -399,25 +443,28 @@ async def warnings(
         )
         return
 
-    result = "\n".join(
-        f"• {reason} — <t:{created}:R>"
-        for reason, created in rows
-    )
+    lines = []
+
+    for reason, moderator_id, created in rows:
+        lines.append(
+            f"• {reason} | <@{moderator_id}> | <t:{created}:R>"
+        )
 
     await interaction.response.send_message(
-        f"**Warnings for {member}:**\n{result}",
+        f"**Warnings for {member}:**\n" + "\n".join(lines),
         ephemeral=True
     )
 
+# ======================================
+# CLEAR COMMAND
+# ======================================
+
 @bot.tree.command(name="clear", description="Delete messages")
-@app_commands.describe(amount="Number of messages to delete")
+@app_commands.checks.has_permissions(manage_messages=True)
 async def clear(
     interaction: discord.Interaction,
     amount: app_commands.Range[int, 1, 100]
 ):
-    if not await is_moderator(interaction):
-        return
-
     await interaction.response.defer(ephemeral=True)
 
     try:
@@ -427,24 +474,30 @@ async def clear(
             f"🧹 Deleted {len(deleted)} messages."
         )
 
-        await send_modlog(
+        await send_log(
             interaction.guild,
             f"🧹 {interaction.user} deleted {len(deleted)} messages."
         )
-    except discord.HTTPException:
+
+    except discord.Forbidden:
         await interaction.followup.send(
-            "I couldn't delete the messages."
+            "I don't have permission to delete messages."
         )
 
-@bot.tree.command(name="setmodlog", description="Set the moderation log channel")
+# ======================================
+# SET MODERATION LOG CHANNEL
+# ======================================
+
+@bot.tree.command(
+    name="setmodlog",
+    description="Set the moderation log channel"
+)
+@app_commands.checks.has_permissions(manage_guild=True)
 async def setmodlog(
     interaction: discord.Interaction,
     channel: discord.TextChannel
 ):
-    if not await is_moderator(interaction):
-        return
-
-    with db() as con:
+    with connect() as con:
         con.execute("""
         INSERT INTO settings (guild_id, modlog_channel)
         VALUES (?, ?)
@@ -456,186 +509,79 @@ async def setmodlog(
         f"✅ Moderation logs will be sent to {channel.mention}."
     )
 
-# =========================
-# FUN COMMANDS
-# =========================
+# ======================================
+# AUTOMOD STATUS
+# ======================================
 
-@bot.tree.command(name="coinflip", description="Flip a coin")
-async def coinflip(interaction: discord.Interaction):
-    result = random.choice(["Heads", "Tails"])
-    await interaction.response.send_message(
-        f"🪙 The coin landed on **{result}**!"
+@bot.tree.command(
+    name="automod",
+    description="View the AutoMod protection settings"
+)
+@app_commands.checks.has_permissions(manage_guild=True)
+async def automod(interaction: discord.Interaction):
+    embed = discord.Embed(
+        title="🛡️ RSS LEAGUE BOT | AUTOMOD",
+        description="Automatic moderation protection is enabled.",
+        color=discord.Color.blue()
     )
 
-@bot.tree.command(name="8ball", description="Ask the magic 8-ball")
-async def eightball(
-    interaction: discord.Interaction,
-    question: str
-):
-    answers = [
-        "Yes!",
-        "Definitely!",
-        "No!",
-        "Probably not.",
-        "Ask again later.",
-        "The future is unclear.",
-        "Absolutely!",
-        "I don't think so."
-    ]
-
-    await interaction.response.send_message(
-        f"🎱 {random.choice(answers)}"
+    embed.add_field(
+        name="Spam detection",
+        value=f"{SPAM_LIMIT} messages in {SPAM_WINDOW} seconds",
+        inline=False
     )
 
-@bot.tree.command(name="daily", description="Collect daily coins")
-async def daily(interaction: discord.Interaction):
-    user = get_user(interaction.guild.id, interaction.user.id)
-    now = int(time.time())
-    last_daily = user[2]
+    embed.add_field(
+        name="Repeated messages",
+        value=f"{DUPLICATE_LIMIT} repeats in {DUPLICATE_WINDOW} seconds",
+        inline=False
+    )
 
-    if now - last_daily < 86400:
-        remaining = 86400 - (now - last_daily)
-        hours = remaining // 3600
-        minutes = (remaining % 3600) // 60
+    embed.add_field(
+        name="Mention protection",
+        value=f"Maximum {MENTION_LIMIT} mentions per message",
+        inline=False
+    )
 
-        await interaction.response.send_message(
-            f"⏰ Come back in {hours}h {minutes}m.",
-            ephemeral=True
-        )
-        return
+    embed.add_field(
+        name="Invite protection",
+        value="Discord invite links detected",
+        inline=False
+    )
 
-    reward = random.randint(50, 150)
+    embed.add_field(
+        name="Punishment",
+        value="Delete message + automatic warning",
+        inline=False
+    )
 
-    update_user(
-        interaction.guild.id,
-        interaction.user.id,
-        coins=reward,
-        daily=now
+    embed.add_field(
+        name="Blocked words",
+        value=str(len(BLOCKED_WORDS)) + " configured",
+        inline=False
     )
 
     await interaction.response.send_message(
-        f"💰 You collected **{reward} coins**!"
+        embed=embed,
+        ephemeral=True
     )
 
-# =========================
-# XP AND LEVELS
-# =========================
-
-xp_cooldowns = {}
-spam_tracker = defaultdict(deque)
-
-def calculate_level(xp):
-    return int((xp / 100) ** 0.5)
-
-@bot.tree.command(name="rank", description="Check your level and XP")
-async def rank(
-    interaction: discord.Interaction,
-    member: discord.Member = None
-):
-    member = member or interaction.user
-    data = get_user(interaction.guild.id, member.id)
-
-    xp = data[0]
-    level = calculate_level(xp)
-    next_level_xp = ((level + 1) ** 2) * 100
-
-    await interaction.response.send_message(
-        f"🏆 **{member.display_name}'s Rank**\n"
-        f"Level: **{level}**\n"
-        f"XP: **{xp} / {next_level_xp}**\n"
-        f"Coins: **{data[1]}**"
-    )
-
-@bot.tree.command(name="leaderboard", description="View the XP leaderboard")
-async def leaderboard(interaction: discord.Interaction):
-    with db() as con:
-        rows = con.execute("""
-        SELECT user_id, xp FROM users
-        WHERE guild_id=?
-        ORDER BY xp DESC LIMIT 10
-        """, (interaction.guild.id,)).fetchall()
-
-    if not rows:
-        await interaction.response.send_message(
-            "The leaderboard is empty."
-        )
-        return
-
-    lines = []
-
-    for position, (user_id, xp) in enumerate(rows, start=1):
-        member = interaction.guild.get_member(user_id)
-        name = member.display_name if member else f"User {user_id}"
-        lines.append(
-            f"**{position}.** {name} — Level {calculate_level(xp)} ({xp} XP)"
-        )
-
-    await interaction.response.send_message(
-        "🏆 **RSS LEAGUE LEADERBOARD**\n\n" + "\n".join(lines)
-    )
-
-# =========================
-# ANTI-SPAM AND XP SYSTEM
-# =========================
-
-@bot.event
-async def on_message(message):
-    if message.author.bot or not message.guild:
-        return
-
-    now = time.time()
-    user_key = (message.guild.id, message.author.id)
-
-    recent = spam_tracker[user_key]
-    recent.append(now)
-
-    while recent and now - recent[0] > 7:
-        recent.popleft()
-
-    if len(recent) >= 6:
-        try:
-            await message.delete()
-            await message.channel.send(
-                f"⚠️ {message.author.mention}, slow down! Anti-spam activated.",
-                delete_after=5
-            )
-            await send_modlog(
-                message.guild,
-                f"🚨 Anti-spam triggered for {message.author}."
-            )
-        except discord.HTTPException:
-            pass
-
-        recent.clear()
-        return
-
-    if now - xp_cooldowns.get(user_key, 0) >= 60:
-        xp_gain = random.randint(5, 15)
-
-        update_user(
-            message.guild.id,
-            message.author.id,
-            xp=xp_gain
-        )
-
-        xp_cooldowns[user_key] = now
-
-# =========================
-# STARTUP
-# =========================
+# ======================================
+# BOT STARTUP
+# ======================================
 
 @bot.event
 async def on_ready():
-    print(f"Logged in as {bot.user}")
+    print(f"RSS League Bot online as {bot.user}")
 
     try:
         synced = await bot.tree.sync()
-        print(f"Synced {len(synced)} slash commands.")
+        print(f"Synced {len(synced)} commands.")
     except Exception as error:
-        print("COMMAND SYNC ERROR:", repr(error))
+        print("Command sync error:", repr(error))
 
     await bot.change_presence(
-        activity=discord.Game(name="RSS League | Football")
+        activity=discord.Game(name="RSS League | Moderation")
     )
 
-bot.run(BOT_TOKEN)
+bot.run(TOKEN)
