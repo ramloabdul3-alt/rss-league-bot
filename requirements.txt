@@ -1,4 +1,3 @@
-
 discord.py>=2.4,<3.0
-groq
+openai
 
