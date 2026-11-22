@@ -1,26 +1,17 @@
-# RSS LEAGUE BOT
-# Python 3.10+ | discord.py 2.4+
-# Install: pip install -U discord.py
 
 import os
 import re
-import io
 import time
 import sqlite3
 import logging
 from datetime import timedelta, datetime, timezone
 
 import discord
-from discord import app_commands
 from discord.ext import commands
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 DB_PATH = os.getenv("RSS_DB_PATH", "rss_league.sqlite3")
-GREEN = discord.Color.green()
 LOGO_URL = os.getenv("RSS_LOGO_URL", "")
-
-OWNER_ROLE_NAMES = {"owner", "owners", "head management"}
-LINK_RE = re.compile(r"(https?://|www\.|discord\.gg/)", re.I)
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("rss-league")
@@ -70,12 +61,6 @@ def init_db():
             PRIMARY KEY(guild_id, role_id)
         );
 
-        CREATE TABLE IF NOT EXISTS blocked_words (
-            guild_id INTEGER NOT NULL,
-            word TEXT NOT NULL,
-            PRIMARY KEY(guild_id, word)
-        );
-
         CREATE TABLE IF NOT EXISTS thread_allowed_channels (
             guild_id INTEGER NOT NULL,
             channel_id INTEGER NOT NULL,
@@ -108,91 +93,55 @@ def get_setting(guild_id, key, default=None):
     return row["value"] if row else default
 
 
-def set_setting(guild_id, key, value):
-    with db() as con:
-        con.execute(
-            "INSERT INTO settings(guild_id,key,value) VALUES(?,?,?) "
-            "ON CONFLICT(guild_id,key) DO UPDATE SET value=excluded.value",
-            (guild_id, key, str(value))
-        )
-        con.commit()
-
-
-def authorized(interaction):
-    if not interaction.guild:
-        return False
-
-    if not isinstance(interaction.user, discord.Member):
-        return False
-
-    if interaction.guild.owner_id == interaction.user.id:
-        return True
-
-    return any(
-        role.name.casefold() in OWNER_ROLE_NAMES
-        for role in interaction.user.roles
-    )
-
-
-def management_only():
-    async def predicate(interaction):
-        if not authorized(interaction):
-            raise app_commands.CheckFailure(
-                "Only the server owner or Owner, Owners, or Head Management can use this command."
-            )
-        return True
-
-    return app_commands.check(predicate)
-
-
-def staff_or_mod(member):
-    return (
-        member.guild_permissions.manage_threads
-        or member.guild_permissions.manage_messages
-    )
-
-
-def make_embed(title, description="", color=GREEN):
+def make_embed(title, description="", color=discord.Color.green()):
     embed = discord.Embed(
         title=title,
         description=description,
         color=color,
         timestamp=datetime.now(timezone.utc)
     )
-
     if LOGO_URL:
         embed.set_thumbnail(url=LOGO_URL)
-
     embed.set_footer(text="RSS League Security")
     return embed
 
 
-async def send_log(guild, title, description, color=GREEN):
+async def send_log(guild, title, description,
+                   color=discord.Color.green()):
     channel_id = get_setting(guild.id, "modlog_channel")
-    channel = guild.get_channel(int(channel_id)) if channel_id else None
+    if not channel_id:
+        return
 
-    if channel and isinstance(channel, discord.TextChannel):
-        try:
-            await channel.send(
-                embed=make_embed(title, description, color)
-            )
-        except discord.HTTPException:
-            pass
+    channel = guild.get_channel(int(channel_id))
+    if not isinstance(channel, discord.TextChannel):
+        return
+
+    try:
+        await channel.send(
+            embed=make_embed(title, description, color)
+        )
+    except discord.HTTPException:
+        log.exception("Could not send moderation log.")
 
 
 async def safe_timeout(member, minutes, reason):
-    until = discord.utils.utcnow() + timedelta(minutes=minutes)
-    await member.timeout(until, reason=reason)
+    await member.timeout(
+        timedelta(minutes=minutes),
+        reason=reason
+    )
 
 
 class RSSBot(commands.Bot):
-
     async def setup_hook(self):
         init_db()
+
+        # Load the separate management command extension.
+        await self.load_extension("staff_tools")
+
+        # Register slash commands with Discord.
         await self.tree.sync()
 
-        self.add_view(TicketPanelView())
-        self.add_view(TicketControlView())
+        log.info("RSS League Bot setup completed.")
 
 
 intents = discord.Intents.default()
@@ -210,51 +159,58 @@ bot = RSSBot(
 @bot.event
 async def on_ready():
     log.info("Logged in as %s (%s)", bot.user, bot.user.id)
-    log.info("Connected to %s guilds", len(bot.guilds))
+    log.info("Connected to %s servers.", len(bot.guilds))
 
 
 @bot.event
 async def on_guild_join(guild):
     owner = guild.owner
+    if not owner:
+        return
 
-    if owner:
-        message = (
+    recruitment_message = """🏆 UEFA CONFERENCE LEAGUE | RSS 4v4
+
+🌍 OFFICIAL RECRUITMENT & CLUB REGISTRATION
+
+Are you looking for a competitive league to represent your club? Or are you a player searching for a club to join?
+
+The UEFA Conference League is officially welcoming new clubs, club owners, presidents, management teams and individual players to become part of our growing RSS 4v4 football community.
+
+⚽ FOR CLUBS
+- Register your existing club to compete in the league.
+- Bring your organisation into a competitive European football environment.
+- Give your players an opportunity to represent your club.
+- Connect with other clubs and organisations.
+
+👤 FOR INDIVIDUAL PLAYERS
+- Looking for a club? Join our community and explore opportunities to find a team.
+- Connect with club representatives and management.
+- Become part of a competitive football environment.
+
+🏆 WHAT WE OFFER
+- Competitive RSS 4v4 football.
+- Organised league administration.
+- European-style competition.
+- A growing network of football clubs.
+- Opportunities for clubs and players to establish themselves.
+
+📩 JOIN US TODAY
+
+Whether you want to register your club or find a club to represent, the UEFA Conference League welcomes you.
+
+🔗 OFFICIAL DISCORD SERVER:
+https://discord.gg/68ZC9u7btY
+
+🏆 UEFA CONFERENCE LEAGUE
+Your club. Your players. Your European ambition."""
+
+    try:
+        await owner.send(
             f"Thanks for adding RSS League Bot to {guild.name}!\n\n"
-            "🏆 UEFA CONFERENCE LEAGUE | RSS 4v4\n\n"
-            "🌍 OFFICIAL RECRUITMENT & CLUB REGISTRATION\n\n"
-            "Are you looking for a competitive league to represent your club? "
-            "Or are you a player searching for a club to join?\n\n"
-            "The UEFA Conference League is officially welcoming new clubs, "
-            "club owners, presidents, management teams and individual players "
-            "to become part of our growing RSS 4v4 football community.\n\n"
-            "⚽ FOR CLUBS\n"
-            "- Register your existing club to compete in the league.\n"
-            "- Bring your organisation into a competitive European football environment.\n"
-            "- Give your players an opportunity to represent your club.\n"
-            "- Connect with other clubs and organisations.\n\n"
-            "👤 FOR INDIVIDUAL PLAYERS\n"
-            "- Looking for a club? Join our community and explore opportunities to find a team.\n"
-            "- Connect with club representatives and management.\n"
-            "- Become part of a competitive football environment.\n\n"
-            "🏆 WHAT WE OFFER\n"
-            "- Competitive RSS 4v4 football.\n"
-            "- Organised league administration.\n"
-            "- European-style competition.\n"
-            "- A growing network of football clubs.\n"
-            "- Opportunities for clubs and players to establish themselves.\n\n"
-            "📩 JOIN US TODAY\n"
-            "Whether you want to register your club or find a club to represent, "
-            "the UEFA Conference League welcomes you.\n\n"
-            "🔗 OFFICIAL DISCORD SERVER:\n"
-            "https://discord.gg/68ZC9u7btY\n\n"
-            "🏆 UEFA CONFERENCE LEAGUE\n"
-            "Your club. Your players. Your European ambition."
+            + recruitment_message
         )
-
-        try:
-            await owner.send(message)
-        except discord.Forbidden:
-            log.info("Could not DM guild owner.")
+    except (discord.Forbidden, discord.HTTPException):
+        log.info("Could not DM the server owner.")
 
 
 @bot.event
@@ -270,10 +226,9 @@ async def on_member_join(member):
     recent.setdefault(member.guild.id, [])
 
     recent[member.guild.id] = [
-        t for t in recent[member.guild.id]
-        if now - t < 20
+        stamp for stamp in recent[member.guild.id]
+        if now - stamp < 20
     ]
-
     recent[member.guild.id].append(now)
     bot._recent_joins = recent
 
@@ -298,15 +253,14 @@ async def on_member_remove(member):
 @bot.event
 async def on_thread_create(thread):
     guild = thread.guild
-
     if not guild:
         return
 
     parent = guild.get_channel(thread.parent_id)
-
     if not isinstance(parent, discord.TextChannel):
         return
 
+    # Channels must be explicitly allowed to create threads.
     with db() as con:
         allowed = con.execute(
             "SELECT 1 FROM thread_allowed_channels "
@@ -314,7 +268,10 @@ async def on_thread_create(thread):
             (guild.id, parent.id)
         ).fetchone() is not None
 
-    creator = guild.get_member(thread.owner_id) if thread.owner_id else None
+    creator = (
+        guild.get_member(thread.owner_id)
+        if thread.owner_id else None
+    )
 
     if allowed:
         return
@@ -324,26 +281,27 @@ async def on_thread_create(thread):
 
     try:
         await thread.delete(
-            reason="Unauthorised thread creation"
+            reason="Thread creation is not allowed in this channel."
         )
     except (discord.Forbidden, discord.HTTPException):
-        pass
+        log.exception("Could not delete unauthorised thread.")
 
     punishment = get_setting(
-        guild.id,
-        "thread_punishment",
-        "timeout"
+        guild.id, "thread_punishment", "timeout"
     )
 
     if creator:
         try:
             if punishment == "mute":
                 role_id = get_setting(guild.id, "mute_role")
-                role = guild.get_role(int(role_id)) if role_id else None
+                mute_role = (
+                    guild.get_role(int(role_id))
+                    if role_id else None
+                )
 
-                if role:
+                if mute_role:
                     await creator.add_roles(
-                        role,
+                        mute_role,
                         reason="Unauthorised thread creation"
                     )
                 else:
@@ -356,9 +314,8 @@ async def on_thread_create(thread):
                     creator, 1440,
                     "Unauthorised thread creation"
                 )
-
         except (discord.Forbidden, discord.HTTPException):
-            pass
+            log.exception("Could not punish thread creator.")
 
     await send_log(
         guild,
@@ -368,353 +325,16 @@ async def on_thread_create(thread):
         f"Creator: {creator.mention if creator else 'Unknown'}\n"
         f"Action: {punishment}",
         discord.Color.orange()
-        )ponse.send_message(
-                f"You already have a ticket: {existing.mention}",
-                ephemeral=True
-            )
-
-        bot_member = guild.me
-        overwrites = {
-            guild.default_role: discord.PermissionOverwrite(
-                view_channel=False
-            ),
-            interaction.user: discord.PermissionOverwrite(
-                view_channel=True,
-                send_messages=True,
-                read_message_history=True
-            ),
-            bot_member: discord.PermissionOverwrite(
-                view_channel=True,
-                send_messages=True,
-                manage_channels=True,
-                read_message_history=True
-            )
-        }
-
-        try:
-            channel = await guild.create_text_channel(
-                channel_name,
-                overwrites=overwrites,
-                reason="Support ticket"
-            )
-            embed = make_embed(
-                "Support Ticket",
-                f"Welcome {interaction.user.mention}.\n"
-                "Explain your issue and staff will assist you."
-            )
-            await channel.send(embed=embed, view=TicketCloseView())
-            await interaction.response.send_message(
-                f"Ticket created: {channel.mention}",
-                ephemeral=True
-            )
-        except discord.Forbidden:
-            await interaction.response.send_message(
-                "I need Manage Channels permission.",
-                ephemeral=True
-            )
-
-
-# =====================================================
-# MESSAGE AUTOMOD
-# =====================================================
-
-@bot.event
-async def on_message(message):
-    if message.guild and not message.author.bot:
-        guild = message.guild
-        member = message.author
-
-        if settings(guild.id)[3]:
-            reason = None
-
-            if bad_language(message.content):
-                reason = "Bypassing the inappropriate-language filter"
-
-            elif has_link(message.content):
-                reason = "Posting an unapproved link"
-
-            elif len(message.mentions) >= 5:
-                reason = "Mention spam"
-
-            else:
-                key = (guild.id, member.id)
-                now = time.time()
-                history = message_history[key]
-                history.append((message.content.lower(), now))
-
-                recent = [
-                    item for item in history
-                    if now - item[1] <= 8
-                ]
-
-                if len(recent) >= 5 and len({
-                    item[0] for item in recent
-                }) == 1:
-                    reason = "Repeated-message spam"
-
-                elif len(recent) >= 7:
-                    reason = "Rapid-message spam"
-
-            if reason:
-                try:
-                    await message.delete()
-                except discord.HTTPException:
-                    pass
-
-                await punish(member, reason)
-
-    await bot.process_commands(message)
-
-
-# =====================================================
-# THREAD PROTECTION
-# =====================================================
-
-@bot.event
-async def on_thread_create(thread):
-    guild = thread.guild
-    if not guild:
-        return
-
-    await asyncio.sleep(1)
-
-    creator = None
-
-    try:
-        async for entry in guild.audit_logs(
-            limit=8,
-            action=discord.AuditLogAction.thread_create
-        ):
-            if entry.target and entry.target.id == thread.id:
-                if (datetime.now(timezone.utc) - entry.created_at).total_seconds() < 15:
-                    creator = guild.get_member(entry.user.id)
-                    break
-    except discord.Forbidden:
-        return
-
-    if not creator or creator.bot:
-        return
-
-    if creator.guild_permissions.manage_threads or creator.guild_permissions.administrator:
-        return
-
-    parent = thread.parent
-    if not parent:
-        return
-
-    permissions = parent.permissions_for(creator)
-
-    if permissions.create_public_threads or permissions.create_private_threads:
-        return
-
-    try:
-        await thread.delete(reason="Unauthorized thread creation")
-    except discord.Forbidden:
-        pass
-
-    await punish(
-        creator,
-        f"Creating a thread without permission in #{parent.name}",
-        "Thread Protection"
     )
 
 
-# =====================================================
-# MEMBER JOIN SECURITY AND WELCOME
-# =====================================================
-
-@bot.event
-async def on_member_join(member):
-    guild = member.guild
-    log_id, welcome_id, _, _ = settings(guild.id)
-
-    age = datetime.now(timezone.utc) - member.created_at
-    days = age.days
-
-    embed = make_embed(
-        "New Member Joined",
-        f"**Member:** {member.mention}\n"
-        f"**ID:** `{member.id}`\n"
-        f"**Account age:** {days} days\n"
-        f"**Account type:** {'Bot' if member.bot else 'Human'}",
-        BLUE
+if not TOKEN:
+    raise RuntimeError(
+        "DISCORD_TOKEN is missing. Set it in your hosting environment."
     )
 
-    if member.bot:
-        verified = getattr(
-            member.public_flags,
-            "verified_bot",
-            False
-        )
-        embed.add_field(
-            name="Discord verified bot",
-            value="Yes" if verified else "Not verified / unavailable",
-            inline=False
-        )
-
-        if not verified:
-            embed.add_field(
-                name="Review required",
-                value="Check this bot before granting it permissions.",
-                inline=False
-            )
-
-    if days < 7:
-        embed.add_field(
-            name="New account notice",
-            value="This account is less than seven days old.",
-            inline=False
-        )
-
-    await log_action(guild, embed)
-
-    if welcome_id:
-        channel = guild.get_channel(welcome_id)
-        if channel:
-            await channel.send(
-                embed=make_embed(
-                    f"Welcome to {guild.name}",
-                    f"Welcome {member.mention}! Please read the rules."
-                )
-            )
-
-    now = time.time()
-    join_history[guild.id].append(now)
-
-    recent = [
-        item for item in join_history[guild.id]
-        if now - item <= 30
-    ]
-
-    if len(recent) >= 5:
-        await log_action(
-            guild,
-            make_embed(
-                "Possible Join Raid",
-                f"{len(recent)} members joined within 30 seconds.",
-                RED
-            )
-        )
-
-
-# =====================================================
-# ANTI-NUKE MONITORING
-# =====================================================
-
-async def security_alert(guild, action, target):
-    embed = make_embed(
-        "Server Security Alert",
-        f"**Action:** {action}\n"
-        f"**Target:** {target}\n"
-        "Check the server audit log immediately.",
-        RED
-    )
-    await log_action(guild, embed)
-
-
-@bot.event
-async def on_guild_channel_delete(channel):
-    await security_alert(
-        channel.guild,
-        "Channel deleted",
-        channel.name
-    )
-
-
-@bot.event
-async def on_guild_role_delete(role):
-    await security_alert(
-        role.guild,
-        "Role deleted",
-        role.name
-    )
-
-
-@bot.event
-async def on_member_ban(guild, user):
-    await security_alert(
-        guild,
-        "Member banned",
-        str(user)
-    )
-
-
-# =====================================================
-# BOT STATUS
-# =====================================================
-
-@bot.event
-async def on_ready():
-    print(f"RSS League Security online: {bot.user}")
-    print(f"Servers connected: {len(bot.guilds)}")
-
-
-# =====================================================
-# SETUP
-# =====================================================
-
-@bot.tree.command(
-    name="setup",
-    description="Configure RSS League Security."
-)
-@app_commands.checks.has_permissions(administrator=True)
-async def setup(
-    interaction: discord.Interaction,
-    log_channel: discord.TextChannel,
-    welcome_channel: discord.TextChannel = None,
-    verified_role: discord.Role = None
-):
-    set_setting(interaction.guild.id, "logs", log_channel.id)
-
-    if welcome_channel:
-        set_setting(
-            interaction.guild.id,
-            "welcome",
-            welcome_channel.id
-        )
-
-    if verified_role:
-        set_setting(
-            interaction.guild.id,
-            "verified_role",
-            verified_role.id
-        )
-
-    embed = make_embed(
-        "Setup Complete",
-        f"**Logs:** {log_channel.mention}\n"
-        f"**Welcome:** {welcome_channel.mention if welcome_channel else 'Not set'}\n"
-        f"**Verification role:** {verified_role.mention if verified_role else 'Not set'}"
-    )
-
-    await interaction.response.send_message(
-        embed=embed,
-        ephemeral=True
-    )
-
-
-# =====================================================
-# AUTOMOD TOGGLE
-# =====================================================
-
-@bot.tree.command(name="automod", description="Enable or disable AutoMod.")
-@app_commands.checks.has_permissions(administrator=True)
-@app_commands.choices(status=[
-    app_commands.Choice(name="On", value="on"),
-    app_commands.Choice(name="Off", value="off")
-])
-async def automod(
-    interaction: discord.Interaction,
-    status: app_commands.Choice[str]
-):
-    set_setting(
-        interaction.guild.id,
-        "automod",
-        1 if status.value == "on" else 0
-    )
-
-    await interaction.response.send_message(
-        embed=make_embed(
+bot.run(TOKEN)
+embed(
             "AutoMod Updated",
             f"AutoMod is now **{status.value.upper()}**."
         )
