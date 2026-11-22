@@ -1,26 +1,91 @@
 
+import re
 import sqlite3
+from datetime import timedelta
+
 import discord
-from discord.ext import commands
 from discord import app_commands
+from discord.ext import commands
 
-DB = "rss_security.db"
+
+DATABASE = "rss_security.db"
+
+AUTHORIZED_ROLES = {
+    "owner",
+    "owners",
+    "head management",
+}
+
+# Basic starter list. You can expand this later.
+BAD_WORDS = {
+    "fuck",
+    "fucking",
+    "shit",
+    "bitch",
+    "asshole",
+}
+
+LINK_PATTERN = re.compile(
+    r"(https?://|www\.|discord\.gg/)",
+    re.IGNORECASE
+)
 
 
-def connect():
-    return sqlite3.connect(DB)
+def db():
+    return sqlite3.connect(DATABASE)
 
 
 def setup_database():
-    with connect() as db:
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS blocked_pings (
-                guild_id INTEGER NOT NULL,
-                member_id INTEGER NOT NULL,
-                punishment TEXT NOT NULL DEFAULT 'timeout',
+    with db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS allowed_links (
+                guild_id INTEGER,
+                channel_id INTEGER,
+                PRIMARY KEY (guild_id, channel_id)
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS swear_exempt_roles (
+                guild_id INTEGER,
+                role_id INTEGER,
+                PRIMARY KEY (guild_id, role_id)
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS protected_members (
+                guild_id INTEGER,
+                member_id INTEGER,
+                punishment TEXT,
                 PRIMARY KEY (guild_id, member_id)
             )
         """)
+
+
+def is_authorized(interaction: discord.Interaction):
+    if not interaction.guild or not isinstance(
+        interaction.user, discord.Member
+    ):
+        return False
+
+    if interaction.user.id == interaction.guild.owner_id:
+        return True
+
+    return any(
+        role.name.casefold() in AUTHORIZED_ROLES
+        for role in interaction.user.roles
+    )
+
+
+def authorized_only():
+    async def predicate(interaction: discord.Interaction):
+        if not is_authorized(interaction):
+            raise app_commands.CheckFailure(
+                "Only the server owner or Owner, Owners, "
+                "or Head Management roles can use this command."
+            )
+        return True
+
+    return app_commands.check(predicate)
 
 
 class StaffTools(commands.Cog):
@@ -28,82 +93,153 @@ class StaffTools(commands.Cog):
         self.bot = bot
         setup_database()
 
-    def is_staff(self, interaction):
-        p = interaction.user.guild_permissions
-        return (
-            p.administrator
-            or p.manage_guild
-            or p.manage_messages
+    async def interaction_error(
+        self,
+        interaction: discord.Interaction,
+        error: app_commands.AppCommandError
+    ):
+        message = (
+            "You are not authorised to use this command."
+            if isinstance(error, app_commands.CheckFailure)
+            else "Something went wrong. Check the bot's permissions."
         )
 
-    async def staff_check(self, interaction):
-        if not self.is_staff(interaction):
+        if interaction.response.is_done():
+            await interaction.followup.send(message, ephemeral=True)
+        else:
             await interaction.response.send_message(
-                "You need staff permissions to use this command.",
-                ephemeral=True
+                message, ephemeral=True
             )
-            return False
-        return True
 
-    # STAFF ANNOUNCEMENTS
+    # ANNOUNCEMENTS
+
     @app_commands.command(
         name="announce",
-        description="Send an official server announcement"
+        description="Send an official server announcement."
     )
-    @app_commands.describe(
-        channel="Where the announcement should be sent",
-        message="Your announcement"
-    )
+    @authorized_only()
     async def announce(
         self,
         interaction: discord.Interaction,
         channel: discord.TextChannel,
         message: str
     ):
-        if not await self.staff_check(interaction):
-            return
-
         embed = discord.Embed(
-            title="📢 Official Server Announcement",
+            title="📢 Official Announcement",
             description=message,
-            color=discord.Color.blurple()
+            color=discord.Color.blue()
         )
-        embed.set_footer(
-            text=f"Posted by {interaction.user.display_name}"
+        embed.set_footer(text=f"Announcement by {interaction.user}")
+
+        await channel.send(embed=embed)
+        await interaction.response.send_message(
+            f"Announcement sent to {channel.mention}.",
+            ephemeral=True
         )
 
-        try:
-            await channel.send(
-                embed=embed,
-                allowed_mentions=discord.AllowedMentions.none()
-            )
-            await interaction.response.send_message(
-                f"Announcement successfully sent to {channel.mention}.",
-                ephemeral=True
-            )
-        except discord.Forbidden:
-            await interaction.response.send_message(
-                "I don't have permission to send messages in that channel.",
-                ephemeral=True
+    # LINK CHANNEL SETTINGS
+    # Links are blocked by this feature unless a channel is allowed.
+
+    @app_commands.command(
+        name="links_allow",
+        description="Allow links in a channel."
+    )
+    @authorized_only()
+    async def links_allow(
+        self,
+        interaction: discord.Interaction,
+        channel: discord.TextChannel
+    ):
+        with db() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO allowed_links VALUES (?, ?)",
+                (interaction.guild.id, channel.id)
             )
 
-    # ANTI-PING CONFIGURATION
-    antiping = app_commands.Group(
-        name="antiping",
-        description="Configure prohibited member mentions"
-    )
+        await interaction.response.send_message(
+            f"Links are now allowed in {channel.mention}.",
+            ephemeral=True
+        )
 
-    @antiping.command(
-        name="add",
-        description="Prevent members from pinging a specific person"
+    @app_commands.command(
+        name="links_block",
+        description="Block links in a channel."
     )
+    @authorized_only()
+    async def links_block(
+        self,
+        interaction: discord.Interaction,
+        channel: discord.TextChannel
+    ):
+        with db() as conn:
+            conn.execute(
+                "DELETE FROM allowed_links WHERE guild_id=? AND channel_id=?",
+                (interaction.guild.id, channel.id)
+            )
+
+        await interaction.response.send_message(
+            f"Links are now blocked by this feature in {channel.mention}.",
+            ephemeral=True
+        )
+
+    # SWEARING EXEMPTIONS
+
+    @app_commands.command(
+        name="swearing_allow",
+        description="Allow a role to bypass the swear-word filter."
+    )
+    @authorized_only()
+    async def swearing_allow(
+        self,
+        interaction: discord.Interaction,
+        role: discord.Role
+    ):
+        with db() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO swear_exempt_roles VALUES (?, ?)",
+                (interaction.guild.id, role.id)
+            )
+
+        await interaction.response.send_message(
+            f"{role.mention} is now exempt from the swear-word filter.",
+            ephemeral=True
+        )
+
+    @app_commands.command(
+        name="swearing_remove",
+        description="Remove a role's swear-word exemption."
+    )
+    @authorized_only()
+    async def swearing_remove(
+        self,
+        interaction: discord.Interaction,
+        role: discord.Role
+    ):
+        with db() as conn:
+            conn.execute(
+                "DELETE FROM swear_exempt_roles WHERE guild_id=? AND role_id=?",
+                (interaction.guild.id, role.id)
+            )
+
+        await interaction.response.send_message(
+            f"{role.mention} is no longer exempt.",
+            ephemeral=True
+        )
+
+    # ANTI-PING PROTECTION
+
+    @app_commands.command(
+        name="antiping_add",
+        description="Protect a member from direct member pings."
+    )
+    @authorized_only()
     @app_commands.describe(
-        member="The person who must not be pinged",
+        member="The member to protect",
         punishment="What happens when someone pings them"
     )
     @app_commands.choices(punishment=[
-        app_commands.Choice(name="Timeout for 10 minutes", value="timeout"),
-        app_commands.Choice(name="Ban", value="ban")
+        app_commands.Choice(name="Timeout", value="timeout"),
+        app_commands.Choice(name="Ban", value="ban"),
     ])
     async def antiping_add(
         self,
@@ -111,195 +247,203 @@ class StaffTools(commands.Cog):
         member: discord.Member,
         punishment: app_commands.Choice[str]
     ):
-        if not await self.staff_check(interaction):
-            return
-
-        if member.bot or member.id == interaction.user.id:
-            await interaction.response.send_message(
-                "Choose a valid member other than yourself.",
-                ephemeral=True
-            )
-            return
-
-        with connect() as db:
-            db.execute("""
-                INSERT INTO blocked_pings (guild_id, member_id, punishment)
+        with db() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO protected_members
                 VALUES (?, ?, ?)
-                ON CONFLICT(guild_id, member_id)
-                DO UPDATE SET punishment = excluded.punishment
-            """, (
-                interaction.guild_id,
-                member.id,
-                punishment.value
-            ))
+                """,
+                (
+                    interaction.guild.id,
+                    member.id,
+                    punishment.value
+                )
+            )
 
         await interaction.response.send_message(
-            f"Anti-ping enabled for {member.mention}. "
-            f"Punishment: **{punishment.name}**.",
-            allowed_mentions=discord.AllowedMentions.none(),
+            f"{member.mention} is protected. Punishment: "
+            f"**{punishment.name}**.",
             ephemeral=True
         )
 
-    @antiping.command(
-        name="remove",
-        description="Remove a member from the anti-ping list"
+    @app_commands.command(
+        name="antiping_remove",
+        description="Remove a member from anti-ping protection."
     )
+    @authorized_only()
     async def antiping_remove(
         self,
         interaction: discord.Interaction,
         member: discord.Member
     ):
-        if not await self.staff_check(interaction):
-            return
-
-        with connect() as db:
-            cursor = db.execute("""
-                DELETE FROM blocked_pings
-                WHERE guild_id = ? AND member_id = ?
-            """, (interaction.guild_id, member.id))
-
-        if cursor.rowcount:
-            result = f"Anti-ping removed for {member.mention}."
-        else:
-            result = "That member was not on the anti-ping list."
-
-        await interaction.response.send_message(
-            result,
-            allowed_mentions=discord.AllowedMentions.none(),
-            ephemeral=True
-        )
-
-    @antiping.command(
-        name="list",
-        description="Show members protected by anti-ping"
-    )
-    async def antiping_list(self, interaction: discord.Interaction):
-        if not await self.staff_check(interaction):
-            return
-
-        with connect() as db:
-            rows = db.execute("""
-                SELECT member_id, punishment
-                FROM blocked_pings
-                WHERE guild_id = ?
-            """, (interaction.guild_id,)).fetchall()
-
-        if not rows:
-            await interaction.response.send_message(
-                "No protected members configured.",
-                ephemeral=True
+        with db() as conn:
+            conn.execute(
+                "DELETE FROM protected_members WHERE guild_id=? AND member_id=?",
+                (interaction.guild.id, member.id)
             )
-            return
-
-        lines = [
-            f"<@{member_id}> — **{punishment}**"
-            for member_id, punishment in rows
-        ]
-
-        embed = discord.Embed(
-            title="🛡️ Anti-Ping Protection",
-            description="\n".join(lines),
-            color=discord.Color.orange()
-        )
 
         await interaction.response.send_message(
-            embed=embed,
-            allowed_mentions=discord.AllowedMentions.none(),
+            f"{member.mention} is no longer protected by anti-ping.",
             ephemeral=True
         )
 
-    # AUTOMATIC ANTI-PING ENFORCEMENT
+    # MESSAGE FILTERS
+
     @commands.Cog.listener()
-    async def on_message(self, message):
-        if not message.guild or message.author.bot:
+    async def on_message(self, message: discord.Message):
+        if message.author.bot or not message.guild:
             return
 
-        mentioned_ids = {member.id for member in message.mentions}
-        if not mentioned_ids:
+        if not isinstance(message.author, discord.Member):
             return
 
-        with connect() as db:
-            rows = db.execute("""
-                SELECT member_id, punishment
-                FROM blocked_pings
-                WHERE guild_id = ?
-            """, (message.guild.id,)).fetchall()
-
-        rules = dict(rows)
-        violated = mentioned_ids.intersection(rules.keys())
-
-        if not violated:
-            return
-
-        # Do not punish server administrators or the owner automatically.
+        # Do not moderate the server owner.
         if message.author.id == message.guild.owner_id:
             return
 
-        if message.author.guild_permissions.administrator:
+        # Link filter: links are blocked unless the channel is allowed.
+        if LINK_PATTERN.search(message.content):
+            with db() as conn:
+                allowed = conn.execute(
+                    "SELECT 1 FROM allowed_links WHERE guild_id=? AND channel_id=?",
+                    (message.guild.id, message.channel.id)
+                ).fetchone()
+
+            if not allowed:
+                try:
+                    await message.delete()
+                    await message.channel.send(
+                        f"{message.author.mention}, links are not allowed here.",
+                        delete_after=6
+                    )
+                except discord.Forbidden:
+                    pass
+                return
+
+        # Anti-ping: protect configured members from direct member mentions.
+        mentioned_ids = {
+            member.id for member in message.mentions
+        }
+
+        if mentioned_ids:
+            with db() as conn:
+                protected = conn.execute(
+                    """
+                    SELECT member_id, punishment
+                    FROM protected_members
+                    WHERE guild_id=?
+                    """,
+                    (message.guild.id,)
+                ).fetchall()
+
+            for protected_id, punishment in protected:
+                if protected_id not in mentioned_ids:
+                    continue
+
+                if message.author.guild_permissions.administrator:
+                    continue
+
+                try:
+                    await message.delete()
+
+                    if punishment == "ban":
+                        await message.author.ban(
+                            reason="Anti-ping protection violation."
+                        )
+                    else:
+                        await message.author.timeout(
+                            timedelta(minutes=10),
+                            reason="Anti-ping protection violation."
+                        )
+
+                    await message.channel.send(
+                        f"{message.author.mention} was punished for "
+                        "pinging a protected member.",
+                        delete_after=8
+                    )
+                except discord.Forbidden:
+                    await message.channel.send(
+                        "I cannot apply that punishment. Check my role "
+                        "position and permissions.",
+                        delete_after=8
+                    )
+                return
+
+        # Swear-word filter with configured role exemptions.
+        exempt_role_ids = set()
+
+        with db() as conn:
+            rows = conn.execute(
+                "SELECT role_id FROM swear_exempt_roles WHERE guild_id=?",
+                (message.guild.id,)
+            ).fetchall()
+
+        exempt_role_ids = {row[0] for row in rows}
+
+        if any(role.id in exempt_role_ids for role in message.author.roles):
             return
 
+        words = re.findall(r"\b[a-zA-Z]+\b", message.content.casefold())
+
+        if any(word in BAD_WORDS for word in words):
+            try:
+                await message.delete()
+                await message.channel.send(
+                    f"{message.author.mention}, please keep the language respectful.",
+                    delete_after=6
+                )
+            except discord.Forbidden:
+                pass
+
+    # AUTOMATIC OWNER THANK-YOU DM
+
+    @commands.Cog.listener()
+    async def on_guild_join(self, guild: discord.Guild):
+        recruitment_message = """🏆 UEFA CONFERENCE LEAGUE | RSS 4v4
+
+🌍 OFFICIAL RECRUITMENT & CLUB REGISTRATION
+
+Are you looking for a competitive league to represent your club? Or are you a player searching for a club to join?
+
+The UEFA Conference League is officially welcoming new clubs, club owners, presidents, management teams and individual players to become part of our growing RSS 4v4 football community.
+
+⚽ FOR CLUBS
+
+- Register your existing club to compete in the league.
+- Bring your organisation into a competitive European football environment.
+- Give your players an opportunity to represent your club.
+- Connect with other clubs and organisations.
+
+👤 FOR INDIVIDUAL PLAYERS
+
+- Looking for a club? Join our community and explore opportunities to find a team.
+- Connect with club representatives and management.
+- Become part of a competitive football environment.
+
+🏆 WHAT WE OFFER
+
+- Competitive RSS 4v4 football.
+- Organised league administration.
+- European-style competition.
+- A growing network of football clubs.
+- Opportunities for clubs and players to establish themselves.
+
+📩 JOIN US TODAY
+
+Whether you want to register your club or find a club to represent, the UEFA Conference League welcomes you.
+
+🔗 OFFICIAL DISCORD SERVER:
+https://discord.gg/68ZC9u7btY
+
+🏆 UEFA CONFERENCE LEAGUE
+Your club. Your players. Your European ambition."""
         try:
-            await message.delete()
-        except discord.Forbidden:
-            return
-        except discord.NotFound:
+            await guild.owner.send(
+                "Thank you for adding RSS League Bot to your server! "
+                "We appreciate your support.\n\n" + recruitment_message
+            )
+        except (discord.Forbidden, discord.HTTPException):
             pass
-
-        punishment = rules[next(iter(violated))]
-        reason = "Prohibited member ping (Anti-Ping rule)"
-
-        try:
-            if punishment == "ban":
-                if not message.guild.me.guild_permissions.ban_members:
-                    punishment_result = "Ban failed: missing permission."
-                else:
-                    await message.guild.ban(
-                        message.author,
-                        reason=reason,
-                        delete_message_seconds=0
-                    )
-                    punishment_result = "Member banned."
-
-            else:
-                if not message.guild.me.guild_permissions.moderate_members:
-                    punishment_result = "Timeout failed: missing permission."
-                else:
-                    await message.author.timeout(
-                        discord.utils.utcnow()
-                        + discord.timedelta(minutes=10),
-                        reason=reason
-                    )
-                    punishment_result = "10-minute timeout applied."
-
-        except discord.Forbidden:
-            punishment_result = "Punishment failed: check role hierarchy and permissions."
-        except discord.HTTPException:
-            punishment_result = "Discord could not apply the punishment."
-
-        log_channel = message.guild.system_channel
-        if log_channel and log_channel.permissions_for(
-            message.guild.me
-        ).send_messages:
-            embed = discord.Embed(
-                title="🚨 Anti-Ping Violation",
-                color=discord.Color.red()
-            )
-            embed.add_field(
-                name="Member",
-                value=f"{message.author} (`{message.author.id}`)",
-                inline=False
-            )
-            embed.add_field(
-                name="Protected member IDs",
-                value=", ".join(str(i) for i in violated),
-                inline=False
-            )
-            embed.add_field(
-                name="Action",
-                value=punishment_result,
-                inline=False
-            )
-            await log_channel.send(embed=embed)
 
 
 async def setup(bot):
