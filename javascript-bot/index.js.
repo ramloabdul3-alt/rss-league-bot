@@ -2,8 +2,4 @@ import { Client } from "seyfert";
 
 const client = new Client();
 
-client.on("ready", () => {
-  console.log("RSS League Bot is online!");
-});
-
 client.start();
