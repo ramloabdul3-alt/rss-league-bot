@@ -3,10 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  ""scripts": {
-  "start": "node src/index.js",
-  "deploy": "node src/deploy-commands.js"
-},
+  "scripts": {
+    "start": "node src/index.js",
+    "deploy": "node src/deploy-commands.js"
+  },
   "dependencies": {
     "discord.js": "^14.28.1",
     "dotenv": "^16.4.7"
