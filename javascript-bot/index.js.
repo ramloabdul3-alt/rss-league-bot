@@ -1,5 +1,16 @@
-import { Client } from "seyfert";
+import "dotenv/config";
+import { Client, GatewayIntentBits } from "discord.js";
 
-const client = new Client();
+const client = new Client({
+  intents: [GatewayIntentBits.Guilds]
+});
 
-client.start();
+client.once("ready", () => {
+  console.log(`RSS League Bot is online as ${client.user.tag}`);
+});
+
+if (!process.env.DISCORD_TOKEN) {
+  throw new Error("DISCORD_TOKEN is missing!");
+}
+
+client.login(process.env.DISCORD_TOKEN);
