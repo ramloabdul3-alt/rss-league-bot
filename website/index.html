@@ -1,13 +1,13 @@
 
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#080914">
-<title>RSS League Bot | Discord Server Protection</title>
-<meta name="description" content="Powerful Discord moderation, security and server management with RSS League Bot.">
+<title>RSS League Bot | Discord Protection</title>
+<meta name="description" content="Protect your Discord community with RSS League Bot.">
+
 <style>
 :root {
   --bg:#080914;
@@ -24,21 +24,20 @@ body {
   color:var(--text);
   font-family:Inter,system-ui,Arial,sans-serif;
   line-height:1.6;
-  overflow-x:hidden;
 }
 a {color:inherit;text-decoration:none}
-button {font:inherit}
 .container {width:min(1120px,90%);margin:auto}
 nav {
-  height:76px;
+  min-height:76px;
   display:flex;
   align-items:center;
   justify-content:space-between;
-  border-bottom:1px solid #ffffff12;
+  gap:15px;
+  border-bottom:1px solid #ffffff15;
 }
-.logo {font-size:21px;font-weight:900;letter-spacing:1px}
+.logo {font-size:21px;font-weight:900}
 .logo span {color:#a68aff}
-.navlinks {display:flex;gap:28px;color:var(--muted);font-size:14px}
+.navlinks {display:flex;gap:25px;color:var(--muted);font-size:14px}
 .navlinks a:hover {color:white}
 .btn {
   display:inline-flex;
@@ -51,20 +50,20 @@ nav {
   background:linear-gradient(110deg,var(--purple),var(--blue));
   color:white;
   border:0;
-  transition:.25s;
   cursor:pointer;
+  transition:.2s;
 }
-.btn:hover {transform:translateY(-3px);box-shadow:0 10px 35px #7955ff55}
-.btn.secondary {background:#ffffff0b;border:1px solid #ffffff24}
+.btn:hover {transform:translateY(-2px);box-shadow:0 10px 30px #7955ff55}
+.secondary {background:#ffffff0b;border:1px solid #ffffff24}
 .hero {
   text-align:center;
-  padding:112px 0 90px;
+  padding:105px 0 85px;
   position:relative;
 }
 .hero:before {
   content:"";
   position:absolute;
-  width:500px;height:400px;
+  width:450px;height:350px;
   background:#7445ff30;
   filter:blur(110px);
   top:10px;left:50%;
@@ -97,14 +96,19 @@ h1 {
 }
 .hero p {
   color:var(--muted);
-  max-width:620px;
+  max-width:650px;
   margin:0 auto 30px;
   font-size:17px;
 }
-.actions {display:flex;justify-content:center;gap:13px;flex-wrap:wrap}
+.actions {
+  display:flex;
+  justify-content:center;
+  gap:13px;
+  flex-wrap:wrap;
+}
 .preview {
   max-width:850px;
-  margin:70px auto 0;
+  margin:65px auto 0;
   padding:23px;
   text-align:left;
   border:1px solid #ffffff1b;
@@ -112,9 +116,21 @@ h1 {
   background:linear-gradient(145deg,#171a34,#0d1021);
   box-shadow:0 25px 90px #0008;
 }
-.preview-top {display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}
-.dot {color:#53e6a0;font-size:13px}
-.stats {display:grid;grid-template-columns:repeat(3,1fr);gap:13px}
+.preview-top {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+  margin-bottom:22px;
+}
+.dot {font-size:13px;color:#f4c56b}
+.dot.online {color:#53e6a0}
+.dot.offline {color:#ff7777}
+.stats {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:13px;
+}
 .stat {
   padding:20px;
   border:1px solid #ffffff13;
@@ -123,17 +139,21 @@ h1 {
 }
 .stat strong {font-size:22px;display:block}
 .stat small {color:var(--muted)}
-section {padding:85px 0}
-.section-heading {text-align:center;margin-bottom:42px}
-.section-heading h2 {font-size:clamp(29px,4vw,43px);letter-spacing:-1px}
+section {padding:80px 0}
+.section-heading {text-align:center;margin-bottom:40px}
+.section-heading h2 {font-size:clamp(29px,4vw,43px)}
 .section-heading p {color:var(--muted);margin-top:10px}
-.grid {display:grid;grid-template-columns:repeat(3,1fr);gap:17px}
+.grid {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:17px;
+}
 .card {
   padding:26px;
   border-radius:17px;
   background:var(--panel);
   border:1px solid #ffffff12;
-  transition:.25s;
+  transition:.2s;
 }
 .card:hover {transform:translateY(-5px);border-color:#956cff88}
 .card .icon {font-size:27px;margin-bottom:15px}
@@ -143,7 +163,7 @@ section {padding:85px 0}
   border:1px solid #ffffff19;
   border-radius:22px;
   background:linear-gradient(130deg,#17142e,#10172c);
-  padding:45px;
+  padding:40px;
   display:grid;
   grid-template-columns:1.3fr .7fr;
   gap:30px;
@@ -158,6 +178,7 @@ section {padding:85px 0}
   border-radius:11px;
   display:flex;
   justify-content:space-between;
+  gap:10px;
   font-size:14px;
 }
 .enabled {color:#61e6a3}
@@ -168,27 +189,36 @@ section {padding:85px 0}
   background:radial-gradient(ellipse at top,#6036b52a,transparent 65%),#111326;
   padding:48px 25px;
 }
-.premium p {color:var(--muted);margin:12px auto 23px;max-width:560px}
+.premium p {
+  color:var(--muted);
+  margin:12px auto 23px;
+  max-width:560px;
+}
 footer {
   padding:35px 0;
   border-top:1px solid #ffffff14;
   color:var(--muted);
   font-size:13px;
 }
-.footer-inner {display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}
+.footer-inner {
+  display:flex;
+  justify-content:space-between;
+  gap:15px;
+  flex-wrap:wrap;
+}
 @media(max-width:750px) {
   .navlinks {display:none}
-  .hero {padding:85px 0 60px}
+  .hero {padding:75px 0 55px}
   h1 {letter-spacing:-2px}
   .grid {grid-template-columns:1fr}
-  .dashboard {grid-template-columns:1fr;padding:27px}
+  .dashboard {grid-template-columns:1fr;padding:25px}
   .stats {grid-template-columns:1fr}
-  section {padding:65px 0}
+  section {padding:60px 0}
 }
 </style>
 </head>
-<body>
 
+<body>
 <header class="container">
 <nav>
   <a href="#" class="logo">RSS <span>LEAGUE</span></a>
@@ -197,7 +227,7 @@ footer {
     <a href="#dashboard">Dashboard</a>
     <a href="#premium">Premium</a>
   </div>
-  <a class="btn" href="#invite">Get Started</a>
+  <a class="btn" href="#login">Get Started</a>
 </nav>
 </header>
 
@@ -206,108 +236,170 @@ footer {
 <div class="hero-content">
   <span class="eyebrow">✦ THE NEXT LEVEL OF DISCORD MANAGEMENT</span>
   <h1>Protect your server.<br><span class="gradient">Own your community.</span></h1>
-  <p>Meet RSS League Bot. Powerful moderation, intelligent protection and smarter Discord server management — all in one place.</p>
-  <div class="actions" id="invite">
-    <a class="btn" href="#features">Explore Features →</a>
-    <a class="btn secondary" href="#dashboard">Discover Dashboard</a>
+  <p>
+    Meet RSS League Bot. Powerful moderation, intelligent protection
+    and smarter Discord server management — all in one place.
+  </p>
+
+  <div class="actions" id="login">
+    <a class="btn" href="/.netlify/functions/discord-login">
+      Login with Discord
+    </a>
+    <a class="btn secondary" href="#features">Explore Features</a>
   </div>
 
   <div class="preview">
     <div class="preview-top">
       <strong>RSS LEAGUE CONTROL CENTER</strong>
-      <span class="dot">● Online</span>
+      <span class="dot" id="bot-status">● Checking status...</span>
     </div>
     <div class="stats">
-      <div class="stat"><strong>24/7</strong><small>Protection goal</small></div>
-      <div class="stat"><strong>Smart</strong><small>Moderation tools</small></div>
-      <div class="stat"><strong>One</strong><small>Powerful platform</small></div>
+      <div class="stat">
+        <strong id="bot-state">Checking</strong>
+        <small>Bot status</small>
+      </div>
+      <div class="stat">
+        <strong>Smart</strong>
+        <small>Moderation tools</small>
+      </div>
+      <div class="stat">
+        <strong>24/7</strong>
+        <small>Protection goal</small>
+      </div>
     </div>
   </div>
 </div>
 </section>
 
-<section id="features">
-<div class="container">
+<section id="features" class="container">
 <div class="section-heading">
-  <h2>Everything your server needs.</h2>
-  <p>Powerful tools designed to help communities stay organized and protected.</p>
+  <h2>Powerful Features</h2>
+  <p>Everything your Discord community needs.</p>
 </div>
 <div class="grid">
   <article class="card">
     <div class="icon">🛡️</div>
     <h3>Advanced Moderation</h3>
-    <p>Manage warnings, timeouts, kicks, bans and other moderation actions.</p>
+    <p>Manage moderation actions and help keep your server safe.</p>
   </article>
   <article class="card">
-    <div class="icon">🤖</div>
-    <h3>AutoMod Protection</h3>
-    <p>Help detect spam, repeated messages, excessive mentions and unwanted links.</p>
+    <div class="icon">🔐</div>
+    <h3>Server Security</h3>
+    <p>Security tools designed to protect your community.</p>
   </article>
   <article class="card">
     <div class="icon">🎫</div>
-    <h3>Ticket Management</h3>
-    <p>Give your community an organized way to contact your staff team.</p>
+    <h3>Ticket System</h3>
+    <p>Give members a professional way to contact your staff team.</p>
   </article>
   <article class="card">
-    <div class="icon">📊</div>
-    <h3>Server Insights</h3>
-    <p>Build a central place for server activity and moderation information.</p>
+    <div class="icon">📈</div>
+    <h3>Leveling System</h3>
+    <p>Reward community activity with an XP and leveling system.</p>
   </article>
   <article class="card">
     <div class="icon">⚙️</div>
-    <h3>Easy Configuration</h3>
-    <p>Manage your bot settings through a clean and simple experience.</p>
+    <h3>Server Management</h3>
+    <p>Manage your server tools from one central dashboard.</p>
   </article>
   <article class="card">
-    <div class="icon">⭐</div>
+    <div class="icon">💎</div>
     <h3>Premium Features</h3>
-    <p>A dedicated place for future premium plans and additional features.</p>
+    <p>Additional tools and benefits for Premium members.</p>
   </article>
 </div>
-</div>
 </section>
 
-<section id="dashboard">
-<div class="container">
+<section id="dashboard" class="container">
 <div class="dashboard">
-<div>
-  <span class="eyebrow">CONTROL YOUR COMMUNITY</span>
-  <h2 style="font-size:34px;margin-top:18px">Your server.<br>One dashboard.</h2>
-  <p>We're building a central dashboard where server owners can sign in with Discord and manage their RSS League Bot settings.</p>
-  <a class="btn" href="#invite">Dashboard coming soon</a>
-</div>
-<div class="status-list">
-  <div class="status-item"><span>Moderation</span><span class="enabled">● Tools</span></div>
-  <div class="status-item"><span>AutoMod</span><span class="enabled">● Tools</span></div>
-  <div class="status-item"><span>Server Settings</span><span>Coming soon</span></div>
-  <div class="status-item"><span>Discord Login</span><span>Coming soon</span></div>
-</div>
-</div>
+  <div>
+    <span class="eyebrow">CONTROL CENTER</span>
+    <h2 style="font-size:34px;margin-top:15px">Your server.<br>Your control.</h2>
+    <p>
+      Sign in with Discord to access your account.
+      Server management features will appear in your dashboard
+      as they are connected.
+    </p>
+    <a class="btn" href="/.netlify/functions/discord-login">
+      Open Dashboard
+    </a>
+  </div>
+  <div class="status-list">
+    <div class="status-item">
+      <span>Bot connection</span>
+      <strong id="connection-status">Checking</strong>
+    </div>
+    <div class="status-item">
+      <span>Website</span>
+      <strong class="enabled">Online</strong>
+    </div>
+    <div class="status-item">
+      <span>Discord login</span>
+      <strong>Available soon</strong>
+    </div>
+  </div>
 </div>
 </section>
 
-<section id="premium">
-<div class="container">
+<section id="premium" class="container">
 <div class="premium">
   <span class="eyebrow">RSS LEAGUE PREMIUM</span>
-  <h2 style="font-size:35px;margin-top:18px">Take your server further.</h2>
-  <p>Discover additional features and premium tools as the RSS League platform grows.</p>
-  <a class="btn" href="mailto:support@example.com">Premium information coming soon</a>
-</div>
+  <h2 style="font-size:35px;margin-top:15px">Upgrade your community.</h2>
+  <p>
+    Unlock additional RSS League Bot features.
+    Premium account and payment management will be connected securely.
+  </p>
+  <a class="btn" href="/.netlify/functions/discord-login">
+    Get Started
+  </a>
 </div>
 </section>
 </main>
 
 <footer>
 <div class="container footer-inner">
-  <strong>RSS LEAGUE BOT</strong>
-  <span>Built for communities. Made for better moderation.</span>
-  <span>© <span id="year"></span> RSS League</span>
+  <span>© 2026 RSS League Bot. All rights reserved.</span>
+  <span>Built for stronger Discord communities.</span>
 </div>
 </footer>
 
 <script>
-document.getElementById("year").textContent = new Date().getFullYear();
+async function updateBotStatus() {
+  const status = document.getElementById("bot-status");
+  const state = document.getElementById("bot-state");
+  const connection = document.getElementById("connection-status");
+
+  try {
+    const response = await fetch("/.netlify/functions/status", {
+      cache: "no-store"
+    });
+
+    if (!response.ok) throw new Error("Status endpoint unavailable");
+
+    const data = await response.json();
+
+    if (data.online === true) {
+      status.textContent = "● Online";
+      status.className = "dot online";
+      state.textContent = "Online";
+      connection.textContent = "Connected";
+      connection.className = "enabled";
+    } else {
+      status.textContent = "● Offline";
+      status.className = "dot offline";
+      state.textContent = "Offline";
+      connection.textContent = "Disconnected";
+    }
+  } catch (error) {
+    status.textContent = "● Status unavailable";
+    status.className = "dot";
+    state.textContent = "Unknown";
+    connection.textContent = "Not connected";
+  }
+}
+
+updateBotStatus();
+setInterval(updateBotStatus, 30000);
 </script>
 </body>
 </html>
