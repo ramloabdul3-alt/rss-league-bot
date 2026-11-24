@@ -1,12 +1,21 @@
 import "dotenv/config";
 import { Client, GatewayIntentBits } from "discord.js";
+import ping from "./commands/ping.js";
 
 const client = new Client({
   intents: [GatewayIntentBits.Guilds]
 });
 
 client.once("ready", () => {
-  console.log(`RSS League Bot is online as ${client.user.tag}`);
+  console.log(`RSS League Bot online as ${client.user.tag}`);
+});
+
+client.on("interactionCreate", async (interaction) => {
+  if (!interaction.isChatInputCommand()) return;
+
+  if (interaction.commandName === "ping") {
+    await ping.execute(interaction);
+  }
 });
 
 if (!process.env.DISCORD_TOKEN) {
