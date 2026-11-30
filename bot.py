@@ -1,440 +1,120 @@
 
 import os
-import re
-import time
-import random
-import sqlite3
-from collections import defaultdict, deque
-from datetime import timedelta
+import hmac
+import logging
+from aiohttp import web
 
-import discord
-from discord import app_commands
-from discord.ext import commands, tasks
+log = logging.getLogger("dashboard_api")
 
-# ==========================================
-# RSS LEAGUE BOT - MAIN CONFIGURATION
-# ==========================================
 
-TOKEN = os.getenv("DISCORD_TOKEN")
-DB_PATH = os.getenv("RSS_DB_PATH", "rss_league.sqlite3")
-LOGO_URL = os.getenv("RSS_LOGO_URL", "")
+def create_app(bot):
+    app = web.Application()
 
-if not TOKEN:
-    raise RuntimeError("DISCORD_TOKEN environment variable is missing.")
+    async def authenticate(request):
+        expected = os.getenv("DASHBOARD_API_SECRET", "")
+        supplied = request.headers.get("Authorization", "")
 
-intents = discord.Intents.default()
-intents.guilds = True
-intents.members = True
-intents.messages = True
-intents.message_content = True
-intents.moderation = True
-
-bot = commands.Bot(
-    command_prefix="!",
-    intents=intents,
-    help_command=None
-)
-
-# ==========================================
-# DATABASE
-# ==========================================
-
-db = sqlite3.connect(DB_PATH)
-db.row_factory = sqlite3.Row
-
-db.executescript("""
-CREATE TABLE IF NOT EXISTS warnings (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    guild_id INTEGER NOT NULL,
-    user_id INTEGER NOT NULL,
-    moderator_id INTEGER NOT NULL,
-    reason TEXT NOT NULL,
-    created_at INTEGER NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS settings (
-    guild_id INTEGER PRIMARY KEY,
-    modlog_channel INTEGER,
-    automod_enabled INTEGER DEFAULT 1,
-    spam_limit INTEGER DEFAULT 6,
-    mention_limit INTEGER DEFAULT 5,
-    invite_filter INTEGER DEFAULT 1,
-    punishment_minutes INTEGER DEFAULT 5
-);
-""")
-db.commit()
-
-
-def get_settings(guild_id):
-    row = db.execute(
-        "SELECT * FROM settings WHERE guild_id = ?",
-        (guild_id,)
-    ).fetchone()
-
-    if row:
-        return row
-
-    db.execute(
-        "INSERT OR IGNORE INTO settings (guild_id) VALUES (?)",
-        (guild_id,)
-    )
-    db.commit()
-
-    return db.execute(
-        "SELECT * FROM settings WHERE guild_id = ?",
-        (guild_id,)
-    ).fetchone()
-
-
-def update_setting(guild_id, setting, value):
-    allowed = {
-        "modlog_channel",
-        "automod_enabled",
-        "spam_limit",
-        "mention_limit",
-        "invite_filter",
-        "punishment_minutes"
-    }
-
-    if setting not in allowed:
-        raise ValueError("Invalid setting.")
-
-    get_settings(guild_id)
-
-    db.execute(
-        f"UPDATE settings SET {setting} = ? WHERE guild_id = ?",
-        (value, guild_id)
-    )
-    db.commit()
-
-
-# ==========================================
-# EMBEDS AND LOGGING
-# ==========================================
-
-BLUE = discord.Color.from_rgb(40, 120, 255)
-GREEN = discord.Color.green()
-RED = discord.Color.red()
-ORANGE = discord.Color.orange()
-
-
-def make_embed(title, description="", color=BLUE):
-    embed = discord.Embed(
-        title=title,
-        description=description,
-        color=color,
-        timestamp=discord.utils.utcnow()
-    )
-
-    if LOGO_URL:
-        embed.set_thumbnail(url=LOGO_URL)
-
-    embed.set_footer(text="RSS League Security")
-
-    return embed
-
-
-async def send_log(guild, title, description, color=BLUE):
-    if guild is None:
-        return
-
-    settings = get_settings(guild.id)
-    channel_id = settings["modlog_channel"]
-
-    if not channel_id:
-        return
-
-    channel = guild.get_channel(channel_id)
-
-    if channel is None:
-        return
-
-    try:
-        await channel.send(
-            embed=make_embed(title, description, color)
-        )
-    except discord.HTTPException:
-        pass
-
-
-async def respond(interaction, message=None, embed=None):
-    if interaction.response.is_done():
-        await interaction.followup.send(
-            content=message,
-            embed=embed,
-            ephemeral=True
-        )
-    else:
-        await interaction.response.send_message(
-            content=message,
-            embed=embed,
-            ephemeral=True
-        )
-
-
-def moderator_check(interaction):
-    return (
-        interaction.guild is not None
-        and interaction.user.guild_permissions.manage_messages
-    )
-
-
-# ==========================================
-# ONLINE PRESENCE
-# ==========================================
-
-presence_messages = [
-    "RSS League | Protecting the server",
-    "RSS League | Advanced AutoMod",
-    "RSS League | Keeping members safe",
-    "RSS League | Watching over the server"
-]
-
-
-@tasks.loop(minutes=2)
-async def rotate_presence():
-    if not bot.is_ready():
-        return
-
-    activity = discord.Activity(
-        type=discord.ActivityType.watching,
-        name=random.choice(presence_messages)
-    )
-
-    await bot.change_presence(
-        status=discord.Status.online,
-        activity=activity
-    )
-
-
-@rotate_presence.before_loop
-async def before_presence():
-    await bot.wait_until_ready()
-
-
-# ==========================================
-# AUTOMOD TRACKING
-# ==========================================
-
-recent_messages = defaultdict(lambda: deque(maxlen=15))
-recent_content = defaultdict(lambda: deque(maxlen=10))
-
-INVITE_PATTERN = re.compile(
-    r"(discord\.gg/|discord(?:app)?\.com/invite/)",
-    re.IGNORECASE
-)
-
-
-async def automod_timeout(member, minutes, reason):
-    try:
-        await member.timeout(
-            timedelta(minutes=minutes),
-            reason=reason
-        )
-        return True
-    except (discord.Forbidden, discord.HTTPException):
-        return False
-
-
-async def automod_action(message, reason):
-    guild = message.guild
-    member = message.author
-
-    if member.guild_permissions.administrator:
-        return
-
-    if member.guild_permissions.manage_messages:
-        return
-
-    settings = get_settings(guild.id)
-
-    try:
-        await message.delete()
-    except discord.HTTPException:
-        pass
-
-    minutes = settings["punishment_minutes"]
-
-    success = await automod_timeout(
-        member,
-        minutes,
-        f"AutoMod: {reason}"
-    )
-
-    await send_log(
-        guild,
-        "AutoMod action",
-        (
-            f"**Member:** {member.mention}\n"
-            f"**Reason:** {reason}\n"
-            f"**Timeout:** {minutes} minutes\n"
-            f"**Timeout successful:** {success}"
-        ),
-        ORANGE
-    )
-
-
-@bot.event
-async def on_message(message):
-    if message.author.bot or message.guild is None:
-        return
-
-    settings = get_settings(message.guild.id)
-
-    if not settings["automod_enabled"]:
-        return
-
-    member = message.author
-
-    if (
-        member.guild_permissions.administrator
-        or member.guild_permissions.manage_messages
-    ):
-        return
-
-    now = time.time()
-    key = (message.guild.id, member.id)
-
-    # Anti-mass-mention
-    mentions = len(message.mentions) + len(message.role_mentions)
-
-    if mentions >= settings["mention_limit"]:
-        await automod_action(
-            message,
-            f"Mass mentioning ({mentions} mentions)"
-        )
-        return
-
-    # Anti-invite
-    if (
-        settings["invite_filter"]
-        and INVITE_PATTERN.search(message.content)
-    ):
-        await automod_action(
-            message,
-            "Unapproved Discord invite link"
-        )
-        return
-
-    # Anti-spam
-    recent_messages[key].append(now)
-
-    if len(recent_messages[key]) >= settings["spam_limit"]:
-        messages = list(recent_messages[key])
-
-        if messages[-1] - messages[0] <= 7:
-            recent_messages[key].clear()
-
-            await automod_action(
-                message,
-                "Sending too many messages too quickly"
+        if not expected:
+            raise web.HTTPServiceUnavailable(
+                text="Dashboard API secret is not configured"
             )
-            return
 
-    # Repeated-message detection
-    content = message.content.strip().lower()
+        if not hmac.compare_digest(
+            supplied, f"Bearer {expected}"
+        ):
+            raise web.HTTPUnauthorized(text="Invalid API key")
 
-    if content:
-        recent_content[key].append((content, now))
+    async def health(request):
+        await authenticate(request)
 
-        repeated = [
-            item for item, timestamp in recent_content[key]
-            if item == content and now - timestamp <= 15
-        ]
+        return web.json_response({
+            "success": True,
+            "bot": bot.user.name if bot.user else None,
+            "bot_id": str(bot.user.id) if bot.user else None,
+            "online": bot.is_ready()
+        })
 
-        if len(repeated) >= 4:
-            recent_content[key].clear()
+    async def guilds(request):
+        await authenticate(request)
 
-            await automod_action(
-                message,
-                "Repeated message spam"
+        if not bot.is_ready():
+            raise web.HTTPServiceUnavailable(
+                text="Bot is starting"
             )
-            return
 
-    await bot.process_commands(message)
+        return web.json_response({
+            "success": True,
+            "guilds": [
+                {
+                    "id": str(guild.id),
+                    "name": guild.name,
+                    "member_count": guild.member_count,
+                    "owner_id": str(guild.owner_id)
+                }
+                for guild in bot.guilds
+            ]
+        })
 
+    async def guild_details(request):
+        await authenticate(request)
 
-# ==========================================
-# MEMBER EVENTS
-# ==========================================
+        guild_id = request.match_info["guild_id"]
 
-@bot.event
-async def on_member_join(member):
-    await send_log(
-        member.guild,
-        "Member joined",
-        f"{member.mention} joined the server.",
-        GREEN
+        try:
+            guild_id = int(guild_id)
+        except ValueError:
+            raise web.HTTPBadRequest(text="Invalid server ID")
+
+        guild = bot.get_guild(guild_id)
+
+        if guild is None:
+            raise web.HTTPNotFound(
+                text="The bot is not in this server"
+            )
+
+        return web.json_response({
+            "success": True,
+            "guild": {
+                "id": str(guild.id),
+                "name": guild.name,
+                "member_count": guild.member_count,
+                "owner_id": str(guild.owner_id)
+            }
+        })
+
+    app.router.add_get("/api/health", health)
+    app.router.add_get("/api/guilds", guilds)
+    app.router.add_get(
+        "/api/guilds/{guild_id}", guild_details
     )
 
+    return app
 
-@bot.event
-async def on_member_remove(member):
-    await send_log(
-        member.guild,
-        "Member left",
-        f"**{member}** left the server.",
-        ORANGE
+
+async def setup(bot):
+    secret = os.getenv("DASHBOARD_API_SECRET")
+
+    if not secret:
+        log.error("DASHBOARD_API_SECRET is missing")
+        return
+
+    port = int(os.getenv("PORT", "8080"))
+
+    runner = web.AppRunner(create_app(bot))
+    await runner.setup()
+
+    site = web.TCPSite(
+        runner,
+        "0.0.0.0",
+        port
     )
 
+    await site.start()
 
-@bot.event
-async def on_member_ban(guild, user):
-    await send_log(
-        guild,
-        "Member banned",
-        f"**{user}** was banned.",
-        RED
-    )
+    bot.dashboard_api_runner = runner
 
-
-# ==========================================
-# MODERATION COMMANDS
-# ==========================================
-
-@bot.tree.command(name="warn", description="Warn a member")
-@app_commands.default_permissions(manage_messages=True)
-@app_commands.describe(member="Member to warn", reason="Reason for warning")
-async def warn(interaction: discord.Interaction,
-               member: discord.Member,
-               reason: str):
-
-    if not moderator_check(interaction):
-        return await respond(interaction, "You need Manage Messages permission.")
-
-    if member.id == interaction.user.id:
-        return await respond(interaction, "You cannot warn yourself.")
-
-    db.execute(
-        """INSERT INTO warnings
-        (guild_id, user_id, moderator_id, reason, created_at)
-        VALUES (?, ?, ?, ?, ?)""",
-        (
-            interaction.guild.id,
-            member.id,
-            interaction.user.id,
-            reason,
-            int(time.time())
-        )
-    )
-    db.commit()
-
-    embed = make_embed(
-        "Member warned",
-        f"**Member:** {member.mention}\n"
-        f"**Moderator:** {interaction.user.mention}\n"
-        f"**Reason:** {reason}",
-        ORANGE
-    )
-
-    await respond(interaction, embed=embed)
-
-    await send_log(
-        interaction.guild,
-        "Warning issued",
-        f"{member.mention} was warned.\nReason: {reason}",
-        ORANGE
-    )
+    log.info("Dashboard API started on port %s", port)
+)
 
     try:
         await member.send(
