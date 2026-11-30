@@ -1,6 +1,7 @@
 
 const express = require("express");
 const session = require("express-session");
+const cors = require("cors");
 const crypto = require("crypto");
 
 const app = express();
@@ -10,9 +11,25 @@ const CLIENT_ID = process.env.DISCORD_CLIENT_ID;
 const CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET;
 const REDIRECT_URI = process.env.DISCORD_REDIRECT_URI;
 const SESSION_SECRET = process.env.SESSION_SECRET;
+
 const WEBSITE_URL = "https://rss-league-bot-1.onrender.com";
 
+if (!CLIENT_ID || !CLIENT_SECRET || !REDIRECT_URI || !SESSION_SECRET) {
+  console.error("Missing required environment variables.");
+  process.exit(1);
+}
+
+app.set("trust proxy", 1);
+
+app.use(cors({
+  origin: WEBSITE_URL,
+  credentials: true
+}));
+
+app.use(express.json());
+
 app.use(session({
+  name: "rssleague.sid",
   secret: SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
@@ -25,11 +42,15 @@ app.use(session({
 }));
 
 app.get("/", (req, res) => {
-  res.send("RSS League Bot authentication server is running!");
+  res.send("RSS League Bot authentication server is running.");
+});
+
+app.get("/status", (req, res) => {
+  res.json({ online: true, service: "RSS League Auth" });
 });
 
 app.get("/auth/discord", (req, res) => {
-  const state = crypto.randomBytes(16).toString("hex");
+  const state = crypto.randomBytes(32).toString("hex");
   req.session.oauthState = state;
 
   const params = new URLSearchParams({
@@ -41,7 +62,7 @@ app.get("/auth/discord", (req, res) => {
   });
 
   res.redirect(
-    `https://discord.com/oauth2/authorize?${params}`
+    "https://discord.com/oauth2/authorize?" + params.toString()
   );
 });
 
@@ -49,8 +70,13 @@ app.get("/auth/discord/callback", async (req, res) => {
   try {
     const { code, state } = req.query;
 
-    if (!code || !state || state !== req.session.oauthState) {
-      return res.status(400).send("Invalid login request.");
+    if (
+      !code ||
+      !state ||
+      !req.session.oauthState ||
+      state !== req.session.oauthState
+    ) {
+      return res.status(400).send("Invalid login request. Please try again.");
     }
 
     delete req.session.oauthState;
@@ -75,7 +101,8 @@ app.get("/auth/discord/callback", async (req, res) => {
     const tokens = await tokenResponse.json();
 
     if (!tokenResponse.ok || !tokens.access_token) {
-      return res.status(401).send("Discord login failed.");
+      console.error("Discord token exchange failed:", tokens);
+      return res.status(401).send("Discord authentication failed.");
     }
 
     const userResponse = await fetch(
@@ -96,10 +123,19 @@ app.get("/auth/discord/callback", async (req, res) => {
     req.session.user = {
       id: user.id,
       username: user.username,
+      global_name: user.global_name,
       avatar: user.avatar
     };
 
-    res.redirect(WEBSITE_URL);
+    req.session.save((error) => {
+      if (error) {
+        console.error("Session save failed:", error);
+        return res.status(500).send("Could not save login session.");
+      }
+
+      res.redirect(WEBSITE_URL);
+    });
+
   } catch (error) {
     console.error("Discord OAuth error:", error);
     res.status(500).send("Login error. Please try again.");
@@ -107,6 +143,8 @@ app.get("/auth/discord/callback", async (req, res) => {
 });
 
 app.get("/api/me", (req, res) => {
+  res.set("Cache-Control", "no-store");
+
   if (!req.session.user) {
     return res.status(401).json({ loggedIn: false });
   }
@@ -118,18 +156,22 @@ app.get("/api/me", (req, res) => {
 });
 
 app.post("/auth/logout", (req, res) => {
-  req.session.destroy(() => {
+  req.session.destroy((error) => {
+    if (error) {
+      return res.status(500).json({ success: false });
+    }
+
+    res.clearCookie("rssleague.sid", {
+      httpOnly: true,
+      secure: true,
+      sameSite: "none",
+      path: "/"
+    });
+
     res.json({ success: true });
   });
 });
 
-app.get("/status", (req, res) => {
-  res.json({
-    online: true,
-    service: "RSS League Auth"
-  });
-});
-
 app.listen(PORT, () => {
-  console.log(`Auth server running on port ${PORT}`);
+  console.log(`RSS League Auth running on port ${PORT}`);
 });
