@@ -1,3 +1,4 @@
+
 {
   "name": "rss-league-auth",
   "version": "1.0.0",
@@ -7,6 +8,8 @@
     "start": "node index.js"
   },
   "dependencies": {
-    "express": "^5.1.0"
+    "express": "^5.1.0",
+    "express-session": "^1.18.2",
+    "cors": "^2.8.5"
   }
 }
