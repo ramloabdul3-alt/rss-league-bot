@@ -3,395 +3,105 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#080914">
-<title>RSS League Bot | Discord Protection</title>
-<meta name="description" content="Protect your Discord community with RSS League Bot.">
-
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RSS League Bot | Dashboard</title>
 <style>
-:root {
-  --bg:#080914;
-  --panel:#111326;
-  --purple:#8957ff;
-  --blue:#3988ff;
-  --text:#f5f4ff;
-  --muted:#a5a6bd;
-}
-* {box-sizing:border-box;margin:0;padding:0}
-html {scroll-behavior:smooth}
-body {
-  background:var(--bg);
-  color:var(--text);
-  font-family:Inter,system-ui,Arial,sans-serif;
-  line-height:1.6;
-}
-a {color:inherit;text-decoration:none}
-.container {width:min(1120px,90%);margin:auto}
-nav {
-  min-height:76px;
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:15px;
-  border-bottom:1px solid #ffffff15;
-}
-.logo {font-size:21px;font-weight:900}
-.logo span {color:#a68aff}
-.navlinks {display:flex;gap:25px;color:var(--muted);font-size:14px}
-.navlinks a:hover {color:white}
-.btn {
-  display:inline-flex;
-  justify-content:center;
-  align-items:center;
-  padding:12px 21px;
-  border-radius:10px;
-  font-weight:750;
-  font-size:14px;
-  background:linear-gradient(110deg,var(--purple),var(--blue));
-  color:white;
-  border:0;
-  cursor:pointer;
-  transition:.2s;
-}
-.btn:hover {transform:translateY(-2px);box-shadow:0 10px 30px #7955ff55}
-.secondary {background:#ffffff0b;border:1px solid #ffffff24}
-.hero {
-  text-align:center;
-  padding:105px 0 85px;
-  position:relative;
-}
-.hero:before {
-  content:"";
-  position:absolute;
-  width:450px;height:350px;
-  background:#7445ff30;
-  filter:blur(110px);
-  top:10px;left:50%;
-  transform:translateX(-50%);
-  pointer-events:none;
-}
-.hero-content {position:relative}
-.eyebrow {
-  display:inline-block;
-  padding:7px 14px;
-  border:1px solid #9873ff55;
-  background:#8154ff16;
-  border-radius:30px;
-  color:#c5adff;
-  font-size:12px;
-  font-weight:800;
-  letter-spacing:1px;
-}
-h1 {
-  font-size:clamp(42px,7vw,76px);
-  line-height:1.08;
-  letter-spacing:-3px;
-  margin:27px 0 20px;
-}
-.gradient {
-  background:linear-gradient(100deg,#b28aff,#6ca8ff);
-  -webkit-background-clip:text;
-  background-clip:text;
-  color:transparent;
-}
-.hero p {
-  color:var(--muted);
-  max-width:650px;
-  margin:0 auto 30px;
-  font-size:17px;
-}
-.actions {
-  display:flex;
-  justify-content:center;
-  gap:13px;
-  flex-wrap:wrap;
-}
-.preview {
-  max-width:850px;
-  margin:65px auto 0;
-  padding:23px;
-  text-align:left;
-  border:1px solid #ffffff1b;
-  border-radius:20px;
-  background:linear-gradient(145deg,#171a34,#0d1021);
-  box-shadow:0 25px 90px #0008;
-}
-.preview-top {
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:10px;
-  margin-bottom:22px;
-}
-.dot {font-size:13px;color:#f4c56b}
-.dot.online {color:#53e6a0}
-.dot.offline {color:#ff7777}
-.stats {
-  display:grid;
-  grid-template-columns:repeat(3,1fr);
-  gap:13px;
-}
-.stat {
-  padding:20px;
-  border:1px solid #ffffff13;
-  border-radius:13px;
-  background:#ffffff06;
-}
-.stat strong {font-size:22px;display:block}
-.stat small {color:var(--muted)}
-section {padding:80px 0}
-.section-heading {text-align:center;margin-bottom:40px}
-.section-heading h2 {font-size:clamp(29px,4vw,43px)}
-.section-heading p {color:var(--muted);margin-top:10px}
-.grid {
-  display:grid;
-  grid-template-columns:repeat(3,1fr);
-  gap:17px;
-}
-.card {
-  padding:26px;
-  border-radius:17px;
-  background:var(--panel);
-  border:1px solid #ffffff12;
-  transition:.2s;
-}
-.card:hover {transform:translateY(-5px);border-color:#956cff88}
-.card .icon {font-size:27px;margin-bottom:15px}
-.card h3 {font-size:18px;margin-bottom:9px}
-.card p {font-size:14px;color:var(--muted)}
-.dashboard {
-  border:1px solid #ffffff19;
-  border-radius:22px;
-  background:linear-gradient(130deg,#17142e,#10172c);
-  padding:40px;
-  display:grid;
-  grid-template-columns:1.3fr .7fr;
-  gap:30px;
-  align-items:center;
-}
-.dashboard p {color:var(--muted);margin:13px 0 23px}
-.status-list {display:grid;gap:12px}
-.status-item {
-  padding:14px;
-  border:1px solid #ffffff15;
-  background:#ffffff08;
-  border-radius:11px;
-  display:flex;
-  justify-content:space-between;
-  gap:10px;
-  font-size:14px;
-}
-.enabled {color:#61e6a3}
-.premium {
-  text-align:center;
-  border:1px solid #936bff66;
-  border-radius:20px;
-  background:radial-gradient(ellipse at top,#6036b52a,transparent 65%),#111326;
-  padding:48px 25px;
-}
-.premium p {
-  color:var(--muted);
-  margin:12px auto 23px;
-  max-width:560px;
-}
-footer {
-  padding:35px 0;
-  border-top:1px solid #ffffff14;
-  color:var(--muted);
-  font-size:13px;
-}
-.footer-inner {
-  display:flex;
-  justify-content:space-between;
-  gap:15px;
-  flex-wrap:wrap;
-}
-@media(max-width:750px) {
-  .navlinks {display:none}
-  .hero {padding:75px 0 55px}
-  h1 {letter-spacing:-2px}
-  .grid {grid-template-columns:1fr}
-  .dashboard {grid-template-columns:1fr;padding:25px}
-  .stats {grid-template-columns:1fr}
-  section {padding:60px 0}
-}
+*{box-sizing:border-box}
+body{margin:0;background:#0b1020;color:#fff;font-family:Arial,sans-serif}
+header{height:75px;padding:0 7%;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #202a40}
+.logo{font-size:21px;font-weight:bold}
+button,.login{background:#5865f2;color:white;border:0;padding:13px 22px;border-radius:8px;font-weight:bold;text-decoration:none;cursor:pointer}
+main{max-width:950px;margin:90px auto;padding:25px;text-align:center}
+h1{font-size:42px;margin-bottom:15px}
+p{color:#aab4ca;line-height:1.7}
+.panel{background:#141c30;border:1px solid #27334d;border-radius:15px;padding:30px;margin:30px auto;max-width:600px}
+.hidden{display:none}
+.avatar{width:75px;height:75px;border-radius:50%;margin:15px}
+#username{font-size:23px;font-weight:bold}
+.status{color:#55d99a}
+footer{text-align:center;color:#71809c;padding:40px}
 </style>
 </head>
-
 <body>
-<header class="container">
-<nav>
-  <a href="#" class="logo">RSS <span>LEAGUE</span></a>
-  <div class="navlinks">
-    <a href="#features">Features</a>
-    <a href="#dashboard">Dashboard</a>
-    <a href="#premium">Premium</a>
-  </div>
-  <a class="btn" href="#login">Get Started</a>
-</nav>
+
+<header>
+<div class="logo">RSS LEAGUE BOT</div>
+<a class="login" href="https://rss-league-auth.onrender.com/auth/discord" id="loginButton">Login with Discord</a>
 </header>
 
 <main>
-<section class="hero container">
-<div class="hero-content">
-  <span class="eyebrow">✦ THE NEXT LEVEL OF DISCORD MANAGEMENT</span>
-  <h1>Protect your server.<br><span class="gradient">Own your community.</span></h1>
-  <p>
-    Meet RSS League Bot. Powerful moderation, intelligent protection
-    and smarter Discord server management — all in one place.
-  </p>
-
-<a href="https://rss-league-auth.onrender.com/auth/discord" class="discord-login">
-    Login with Discord
-</a>
-  </div>
-
-  <div class="preview">
-    <div class="preview-top">
-      <strong>RSS LEAGUE CONTROL CENTER</strong>
-      <span class="dot" id="bot-status">● Checking status...</span>
-    </div>
-    <div class="stats">
-      <div class="stat">
-        <strong id="bot-state">Checking</strong>
-        <small>Bot status</small>
-      </div>
-      <div class="stat">
-        <strong>Smart</strong>
-        <small>Moderation tools</small>
-      </div>
-      <div class="stat">
-        <strong>24/7</strong>
-        <small>Protection goal</small>
-      </div>
-    </div>
-  </div>
-</div>
+<section id="welcome">
+<h1>Manage Your Discord Server.</h1>
+<p>Powerful moderation, security and smarter server management.</p>
+<a class="login" href="https://rss-league-auth.onrender.com/auth/discord">Login with Discord</a>
 </section>
 
-<section id="features" class="container">
-<div class="section-heading">
-  <h2>Powerful Features</h2>
-  <p>Everything your Discord community needs.</p>
-</div>
-<div class="grid">
-  <article class="card">
-    <div class="icon">🛡️</div>
-    <h3>Advanced Moderation</h3>
-    <p>Manage moderation actions and help keep your server safe.</p>
-  </article>
-  <article class="card">
-    <div class="icon">🔐</div>
-    <h3>Server Security</h3>
-    <p>Security tools designed to protect your community.</p>
-  </article>
-  <article class="card">
-    <div class="icon">🎫</div>
-    <h3>Ticket System</h3>
-    <p>Give members a professional way to contact your staff team.</p>
-  </article>
-  <article class="card">
-    <div class="icon">📈</div>
-    <h3>Leveling System</h3>
-    <p>Reward community activity with an XP and leveling system.</p>
-  </article>
-  <article class="card">
-    <div class="icon">⚙️</div>
-    <h3>Server Management</h3>
-    <p>Manage your server tools from one central dashboard.</p>
-  </article>
-  <article class="card">
-    <div class="icon">💎</div>
-    <h3>Premium Features</h3>
-    <p>Additional tools and benefits for Premium members.</p>
-  </article>
-</div>
+<section id="dashboard" class="panel hidden">
+<h1>Dashboard</h1>
+<p class="status">Successfully logged in</p>
+<img id="avatar" class="avatar" alt="Discord avatar">
+<div id="username"></div>
+<p>Welcome to your RSS League Bot dashboard.</p>
+<button onclick="logout()">Logout</button>
 </section>
 
-<section id="dashboard" class="container">
-<div class="dashboard">
-  <div>
-    <span class="eyebrow">CONTROL CENTER</span>
-    <h2 style="font-size:34px;margin-top:15px">Your server.<br>Your control.</h2>
-    <p>
-      Sign in with Discord to access your account.
-      Server management features will appear in your dashboard
-      as they are connected.
-    </p>
-    <a class="btn" href="/.netlify/functions/discord-login">
-      Open Dashboard
-    </a>
-  </div>
-  <div class="status-list">
-    <div class="status-item">
-      <span>Bot connection</span>
-      <strong id="connection-status">Checking</strong>
-    </div>
-    <div class="status-item">
-      <span>Website</span>
-      <strong class="enabled">Online</strong>
-    </div>
-    <div class="status-item">
-      <span>Discord login</span>
-      <strong>Available soon</strong>
-    </div>
-  </div>
-</div>
-</section>
-
-<section id="premium" class="container">
-<div class="premium">
-  <span class="eyebrow">RSS LEAGUE PREMIUM</span>
-  <h2 style="font-size:35px;margin-top:15px">Upgrade your community.</h2>
-  <p>
-    Unlock additional RSS League Bot features.
-    Premium account and payment management will be connected securely.
-  </p>
-  <a class="btn" href="/.netlify/functions/discord-login">
-    Get Started
-  </a>
-</div>
+<section id="loading" class="panel">
+<p>Checking Discord login...</p>
 </section>
 </main>
 
-<footer>
-<div class="container footer-inner">
-  <span>© 2026 RSS League Bot. All rights reserved.</span>
-  <span>Built for stronger Discord communities.</span>
-</div>
-</footer>
+<footer>RSS League Bot · Made by Data</footer>
 
 <script>
-async function updateBotStatus() {
-  const status = document.getElementById("bot-status");
-  const state = document.getElementById("bot-state");
-  const connection = document.getElementById("connection-status");
+const API = "https://rss-league-auth.onrender.com";
 
-  try {
-    const response = await fetch("/.netlify/functions/status", {
-      cache: "no-store"
+async function checkLogin(){
+  try{
+    const response = await fetch(API + "/api/me", {
+      credentials:"include"
     });
 
-    if (!response.ok) throw new Error("Status endpoint unavailable");
+    if(!response.ok) throw new Error("Not logged in");
 
     const data = await response.json();
 
-    if (data.online === true) {
-      status.textContent = "● Online";
-      status.className = "dot online";
-      state.textContent = "Online";
-      connection.textContent = "Connected";
-      connection.className = "enabled";
-    } else {
-      status.textContent = "● Offline";
-      status.className = "dot offline";
-      state.textContent = "Offline";
-      connection.textContent = "Disconnected";
+    if(!data.loggedIn) throw new Error("Not logged in");
+
+    document.getElementById("welcome").classList.add("hidden");
+    document.getElementById("dashboard").classList.remove("hidden");
+    document.getElementById("loginButton").classList.add("hidden");
+    document.getElementById("username").textContent = data.user.username;
+
+    if(data.user.avatar){
+      document.getElementById("avatar").src =
+        `https://cdn.discordapp.com/avatars/${data.user.id}/${data.user.avatar}.png`;
     }
-  } catch (error) {
-    status.textContent = "● Status unavailable";
-    status.className = "dot";
-    state.textContent = "Unknown";
+
+  }catch(error){
+    document.getElementById("welcome").classList.remove("hidden");
+    document.getElementById("dashboard").classList.add("hidden");
+  }finally{
+    document.getElementById("loading").classList.add("hidden");
+  }
+}
+
+async function logout(){
+  try{
+    await fetch(API + "/auth/logout", {
+      method:"POST",
+      credentials:"include"
+    });
+  }finally{
+    location.reload();
+  }
+}
+
+checkLogin();
+</script>
+
+</body>
+</html>
+nown";
     connection.textContent = "Not connected";
   }
 }
