@@ -1,336 +1,467 @@
 
 import os
-import hmac
+import re
+import json
+import time
 import logging
+from datetime import timedelta
+from collections import defaultdict, deque
+
+import discord
+from discord.ext import commands
 from aiohttp import web
 
-log = logging.getLogger("dashboard_api")
+# =========================
+# CONFIGURATION
+# =========================
 
+TOKEN = os.getenv("DISCORD_TOKEN")
+API_SECRET = os.getenv("DASHBOARD_API_SECRET")
+PORT = int(os.getenv("PORT", "8080"))
 
-def create_app(bot):
-    app = web.Application()
+PREFIX = "!"
+SETTINGS_FILE = "guild_settings.json"
 
-    async def authenticate(request):
-        expected = os.getenv("DASHBOARD_API_SECRET", "")
-        supplied = request.headers.get("Authorization", "")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s"
+)
+log = logging.getLogger("RSSLeagueBot")
 
-        if not expected:
-            raise web.HTTPServiceUnavailable(
-                text="Dashboard API secret is not configured"
-            )
+AUTHORIZED_ROLES = {
+    "owner",
+    "owners",
+    "co-owner",
+    "head management"
+}
 
-        if not hmac.compare_digest(
-            supplied, f"Bearer {expected}"
-        ):
-            raise web.HTTPUnauthorized(text="Invalid API key")
+BAD_WORDS = {
+    "fuck", "shit", "bitch", "asshole"
+}
 
-    async def health(request):
-        await authenticate(request)
-
-        return web.json_response({
-            "success": True,
-            "bot": bot.user.name if bot.user else None,
-            "bot_id": str(bot.user.id) if bot.user else None,
-            "online": bot.is_ready()
-        })
-
-    async def guilds(request):
-        await authenticate(request)
-
-        if not bot.is_ready():
-            raise web.HTTPServiceUnavailable(
-                text="Bot is starting"
-            )
-
-        return web.json_response({
-            "success": True,
-            "guilds": [
-                {
-                    "id": str(guild.id),
-                    "name": guild.name,
-                    "member_count": guild.member_count,
-                    "owner_id": str(guild.owner_id)
-                }
-                for guild in bot.guilds
-            ]
-        })
-
-    async def guild_details(request):
-        await authenticate(request)
-
-        guild_id = request.match_info["guild_id"]
-
-        try:
-            guild_id = int(guild_id)
-        except ValueError:
-            raise web.HTTPBadRequest(text="Invalid server ID")
-
-        guild = bot.get_guild(guild_id)
-
-        if guild is None:
-            raise web.HTTPNotFound(
-                text="The bot is not in this server"
-            )
-
-        return web.json_response({
-            "success": True,
-            "guild": {
-                "id": str(guild.id),
-                "name": guild.name,
-                "member_count": guild.member_count,
-                "owner_id": str(guild.owner_id)
-            }
-        })
-
-    app.router.add_get("/api/health", health)
-    app.router.add_get("/api/guilds", guilds)
-    app.router.add_get(
-        "/api/guilds/{guild_id}", guild_details
-    )
-
-    return app
-
-
-async def setup(bot):
-    secret = os.getenv("DASHBOARD_API_SECRET")
-
-    if not secret:
-        log.error("DASHBOARD_API_SECRET is missing")
-        return
-
-    port = int(os.getenv("PORT", "8080"))
-
-    runner = web.AppRunner(create_app(bot))
-    await runner.setup()
-
-    site = web.TCPSite(
-        runner,
-        "0.0.0.0",
-        port
-    )
-
-    await site.start()
-
-    bot.dashboard_api_runner = runner
-
-    log.info("Dashboard API started on port %s", port)
+LINK_PATTERN = re.compile(
+    r"(https?://|www\.|discord\.gg/|discord\.com/invite/)",
+    re.IGNORECASE
 )
 
+warnings = defaultdict(int)
+recent_messages = defaultdict(deque)
+
+
+def load_settings():
     try:
-        await member.send(
-            embed=make_embed(
-                "You received a warning",
-                f"Server: {interaction.guild.name}\nReason: {reason}",
-                ORANGE
-            )
+        with open(SETTINGS_FILE, "r") as file:
+            return json.load(file)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+settings = load_settings()
+
+
+def save_settings():
+    with open(SETTINGS_FILE, "w") as file:
+        json.dump(settings, file, indent=4)
+
+
+def get_settings(guild_id):
+    return settings.setdefault(
+        str(guild_id),
+        {
+            "prefix": PREFIX,
+            "automod": True,
+            "block_links": True,
+            "allowed_link_channels": []
+        }
+    )
+
+
+def is_authorized(member):
+    if member.guild_permissions.administrator:
+        return True
+
+    return any(
+        role.name.lower() in AUTHORIZED_ROLES
+        for role in member.roles
+    )
+
+
+def normalize(text):
+    return re.sub(r"[^a-z]", "", text.lower())
+
+
+def contains_bad_word(content):
+    normalized = normalize(content)
+
+    return any(
+        word in normalized
+        for word in BAD_WORDS
+    )
+
+
+async def punish(member, reason):
+    try:
+        await member.timeout(
+            timedelta(hours=24),
+            reason=reason
         )
+        return True
+    except discord.Forbidden:
+        log.warning("Cannot timeout %s", member)
+    except discord.HTTPException as error:
+        log.error("Timeout failed: %s", error)
+
+    return False
+
+
+async def warn_member(member, reason):
+    key = (member.guild.id, member.id)
+    warnings[key] += 1
+
+    embed = discord.Embed(
+        title="Moderation Warning",
+        description=(
+            f"{member.mention} received a warning.\n"
+            f"**Reason:** {reason}\n"
+            f"**Warnings:** {warnings[key]}/2"
+        ),
+        color=discord.Color.orange()
+    )
+
+    try:
+        await member.send(embed=embed)
     except discord.HTTPException:
         pass
 
-
-@bot.tree.command(name="warnings", description="View a member's warnings")
-@app_commands.default_permissions(manage_messages=True)
-async def warnings(interaction: discord.Interaction,
-                   member: discord.Member):
-
-    if not moderator_check(interaction):
-        return await respond(interaction, "You need Manage Messages permission.")
-
-    rows = db.execute(
-        """SELECT * FROM warnings
-        WHERE guild_id = ? AND user_id = ?
-        ORDER BY id DESC LIMIT 10""",
-        (interaction.guild.id, member.id)
-    ).fetchall()
-
-    if not rows:
-        return await respond(
-            interaction,
-            f"{member.mention} has no recorded warnings."
+    if warnings[key] >= 2:
+        success = await punish(
+            member,
+            "Automatic moderation: second warning"
         )
 
-    lines = []
+        if success:
+            warnings[key] = 0
 
-    for row in rows:
-        lines.append(
-            f"**#{row['id']}** — {row['reason']}\n"
-            f"<t:{row['created_at']}:R>"
+
+# =========================
+# DISCORD BOT
+# =========================
+
+intents = discord.Intents.default()
+intents.guilds = True
+intents.members = True
+intents.message_content = True
+
+class RSSBot(commands.Bot):
+
+    async def setup_hook(self):
+        await self.start_api()
+
+    async def start_api(self):
+        app = web.Application()
+
+        app.router.add_get("/api/health", api_health)
+        app.router.add_get("/api/guilds", api_guilds)
+        app.router.add_get("/api/guilds/{guild_id}", api_guild)
+        app.router.add_patch(
+            "/api/guilds/{guild_id}/settings",
+            api_update_settings
         )
 
-    embed = make_embed(
-        f"Warnings for {member}",
-        "\n\n".join(lines),
-        ORANGE
-    )
+        runner = web.AppRunner(app)
+        await runner.setup()
 
-    await respond(interaction, embed=embed)
-
-
-@bot.tree.command(name="clearwarnings", description="Clear a member's warnings")
-@app_commands.default_permissions(administrator=True)
-async def clearwarnings(interaction: discord.Interaction,
-                        member: discord.Member):
-
-    if not interaction.user.guild_permissions.administrator:
-        return await respond(interaction, "Administrator permission required.")
-
-    db.execute(
-        "DELETE FROM warnings WHERE guild_id = ? AND user_id = ?",
-        (interaction.guild.id, member.id)
-    )
-    db.commit()
-
-    await respond(
-        interaction,
-        f"Cleared all warnings for {member.mention}."
-    )
-
-    await send_log(
-        interaction.guild,
-        "Warnings cleared",
-        f"{member.mention}'s warnings were cleared by {interaction.user.mention}.",
-        GREEN
-    )
-
-
-@bot.tree.command(name="timeout", description="Timeout a member")
-@app_commands.default_permissions(moderate_members=True)
-@app_commands.describe(minutes="Timeout duration in minutes", reason="Reason")
-async def timeout(interaction: discord.Interaction,
-                  member: discord.Member,
-                  minutes: app_commands.Range[int, 1, 40320],
-                  reason: str):
-
-    if not interaction.user.guild_permissions.moderate_members:
-        return await respond(interaction, "You need Moderate Members permission.")
-
-    if member.top_role >= interaction.user.top_role:
-        return await respond(interaction, "That member has an equal or higher role.")
-
-    try:
-        await member.timeout(
-            timedelta(minutes=minutes),
-            reason=reason
+        site = web.TCPSite(
+            runner,
+            "0.0.0.0",
+            PORT
         )
-    except discord.Forbidden:
-        return await respond(interaction, "I cannot timeout that member. Check my role.")
-    except discord.HTTPException:
-        return await respond(interaction, "Discord rejected the timeout.")
+        await site.start()
 
-    await respond(
-        interaction,
-        f"Timed out {member.mention} for {minutes} minutes."
+        log.info("Dashboard API listening on port %s", PORT)
+
+
+bot = RSSBot(
+    command_prefix=PREFIX,
+    intents=intents,
+    help_command=None
+)
+
+
+# =========================
+# AUTOMOD
+# =========================
+
+@bot.listen("on_message")
+async def automod(message):
+
+    if message.author.bot or not message.guild:
+        return
+
+    if not isinstance(message.author, discord.Member):
+        return
+
+    if is_authorized(message.author):
+        return
+
+    config = get_settings(message.guild.id)
+
+    if not config.get("automod", True):
+        return
+
+    reason = None
+
+    if contains_bad_word(message.content):
+        reason = "Inappropriate language"
+
+    elif (
+        config.get("block_links", True)
+        and LINK_PATTERN.search(message.content)
+        and message.channel.id not in config.get(
+            "allowed_link_channels", []
+        )
+    ):
+        reason = "Unauthorized link"
+
+    # Anti-spam: 6 messages in 8 seconds
+    key = (message.guild.id, message.author.id)
+    now = time.time()
+
+    recent_messages[key].append(now)
+
+    while recent_messages[key] and now - recent_messages[key][0] > 8:
+        recent_messages[key].popleft()
+
+    if len(recent_messages[key]) >= 6:
+        reason = "Spam"
+
+    if reason:
+        try:
+            await message.delete()
+        except discord.HTTPException:
+            pass
+
+        await warn_member(message.author, reason)
+
+        log.info(
+            "AutoMod action: %s | %s",
+            message.author,
+            reason
+        )
+
+
+# =========================
+# PREFIX COMMANDS
+# =========================
+
+@bot.command()
+async def ping(ctx):
+    await ctx.send(
+        f"Pong! `{round(bot.latency * 1000)}ms`"
     )
 
-    await send_log(
-        interaction.guild,
-        "Member timed out",
-        f"{member.mention}\nModerator: {interaction.user.mention}\n"
-        f"Duration: {minutes} minutes\nReason: {reason}",
-        ORANGE
+
+@bot.command()
+@commands.has_permissions(manage_messages=True)
+async def warn(ctx, member: discord.Member, *, reason="No reason provided"):
+    if is_authorized(member):
+        await ctx.send("You cannot warn an authorized management member.")
+        return
+
+    await warn_member(member, reason)
+
+    await ctx.send(
+        embed=discord.Embed(
+            title="Warning Issued",
+            description=f"{member.mention}\nReason: {reason}",
+            color=discord.Color.orange()
+        )
     )
 
 
-@bot.tree.command(name="untimeout", description="Remove a member's timeout")
-@app_commands.default_permissions(moderate_members=True)
-async def untimeout(interaction: discord.Interaction,
-                    member: discord.Member,
-                    reason: str = "Timeout removed by moderator"):
+@bot.command()
+@commands.has_permissions(administrator=True)
+async def automod(ctx, mode: str):
+    config = get_settings(ctx.guild.id)
 
-    if not interaction.user.guild_permissions.moderate_members:
-        return await respond(interaction, "You need Moderate Members permission.")
+    if mode.lower() not in ("on", "off"):
+        await ctx.send("Use `!automod on` or `!automod off`.")
+        return
+
+    config["automod"] = mode.lower() == "on"
+    save_settings()
+
+    await ctx.send(
+        f"AutoMod is now **{mode.upper()}**."
+    )
+
+
+@bot.command()
+@commands.has_permissions(administrator=True)
+async def prefix(ctx, new_prefix: str):
+    if len(new_prefix) > 5:
+        await ctx.send("Prefix must be 5 characters or fewer.")
+        return
+
+    config = get_settings(ctx.guild.id)
+    config["prefix"] = new_prefix
+    save_settings()
+
+    bot.command_prefix = new_prefix
+
+    await ctx.send(f"Prefix saved: `{new_prefix}`")
+
+
+# =========================
+# DASHBOARD API SECURITY
+# =========================
+
+def api_authorized(request):
+    supplied = request.headers.get("Authorization", "")
+    return bool(API_SECRET) and supplied == f"Bearer {API_SECRET}"
+
+
+def unauthorized():
+    return web.json_response(
+        {"error": "Unauthorized"},
+        status=401
+    )
+
+
+async def api_health(request):
+    return web.json_response({
+        "status": "online" if bot.is_ready() else "starting",
+        "bot": str(bot.user) if bot.user else None,
+        "guild_count": len(bot.guilds),
+        "latency_ms": round(bot.latency * 1000) if bot.is_ready() else None
+    })
+
+
+async def api_guilds(request):
+    if not api_authorized(request):
+        return unauthorized()
+
+    return web.json_response({
+        "guilds": [
+            {
+                "id": str(guild.id),
+                "name": guild.name,
+                "icon": str(guild.icon.url) if guild.icon else None,
+                "member_count": guild.member_count
+            }
+            for guild in bot.guilds
+        ]
+    })
+
+
+async def api_guild(request):
+    if not api_authorized(request):
+        return unauthorized()
+
+    guild = bot.get_guild(int(request.match_info["guild_id"]))
+
+    if guild is None:
+        return web.json_response(
+            {"error": "Bot is not in this server"},
+            status=404
+        )
+
+    return web.json_response({
+        "id": str(guild.id),
+        "name": guild.name,
+        "member_count": guild.member_count,
+        "settings": get_settings(guild.id)
+    })
+
+
+async def api_update_settings(request):
+    if not api_authorized(request):
+        return unauthorized()
+
+    guild = bot.get_guild(int(request.match_info["guild_id"]))
+
+    if guild is None:
+        return web.json_response(
+            {"error": "Server not found"},
+            status=404
+        )
 
     try:
-        await member.timeout(None, reason=reason)
-    except discord.Forbidden:
-        return await respond(interaction, "I cannot remove this timeout.")
-    except discord.HTTPException:
-        return await respond(interaction, "Discord rejected the request.")
+        data = await request.json()
+    except Exception:
+        return web.json_response(
+            {"error": "Invalid JSON"},
+            status=400
+        )
 
-    await respond(interaction, f"Removed timeout from {member.mention}.")
+    config = get_settings(guild.id)
 
-    await send_log(
-        interaction.guild,
-        "Timeout removed",
-        f"{member.mention}\nModerator: {interaction.user.mention}\nReason: {reason}",
-        GREEN
+    if "prefix" in data:
+        value = data["prefix"]
+        if not isinstance(value, str) or not 1 <= len(value) <= 5:
+            return web.json_response(
+                {"error": "Invalid prefix"},
+                status=400
+            )
+        config["prefix"] = value
+
+    if "automod" in data:
+        if not isinstance(data["automod"], bool):
+            return web.json_response(
+                {"error": "automod must be true or false"},
+                status=400
+            )
+        config["automod"] = data["automod"]
+
+    if "block_links" in data:
+        if not isinstance(data["block_links"], bool):
+            return web.json_response(
+                {"error": "block_links must be true or false"},
+                status=400
+            )
+        config["block_links"] = data["block_links"]
+
+    save_settings()
+
+    return web.json_response({
+        "success": True,
+        "settings": config
+    })
+
+
+# =========================
+# EVENTS
+# =========================
+
+@bot.event
+async def on_ready():
+    log.info("RSS League Bot is online as %s", bot.user)
+
+    await bot.change_presence(
+        activity=discord.Activity(
+            type=discord.ActivityType.watching,
+            name="Server Security"
+        )
     )
 
 
-@bot.tree.command(name="kick", description="Kick a member")
-@app_commands.default_permissions(kick_members=True)
-async def kick(interaction: discord.Interaction,
-               member: discord.Member,
-               reason: str):
-
-    if not interaction.user.guild_permissions.kick_members:
-        return await respond(interaction, "You need Kick Members permission.")
-
-    if member.top_role >= interaction.user.top_role:
-        return await respond(interaction, "That member has an equal or higher role.")
-
-    try:
-        await member.kick(reason=reason)
-    except discord.Forbidden:
-        return await respond(interaction, "I cannot kick that member.")
-    except discord.HTTPException:
-        return await respond(interaction, "Discord rejected the kick.")
-
-    await respond(interaction, f"Kicked **{member}**.")
-
-    await send_log(
-        interaction.guild,
-        "Member kicked",
-        f"**{member}**\nModerator: {interaction.user.mention}\nReason: {reason}",
-        RED
-    )
+@bot.event
+async def on_guild_join(guild):
+    log.info("Joined server: %s", guild.name)
 
 
-@bot.tree.command(name="ban", description="Ban a member")
-@app_commands.default_permissions(ban_members=True)
-async def ban(interaction: discord.Interaction,
-              member: discord.Member,
-              reason: str):
+# =========================
+# START
+# =========================
 
-    if not interaction.user.guild_permissions.ban_members:
-        return await respond(interaction, "You need Ban Members permission.")
+if not TOKEN:
+    raise RuntimeError("DISCORD_TOKEN environment variable is missing")
 
-    if member.top_role >= interaction.user.top_role:
-        return await respond(interaction, "That member has an equal or higher role.")
+if not API_SECRET:
+    raise RuntimeError("DASHBOARD_API_SECRET environment variable is missing")
 
-    try:
-        await member.ban(reason=reason)
-    except discord.Forbidden:
-        return await respond(interaction, "I cannot ban that member.")
-    except discord.HTTPException:
-        return await respond(interaction, "Discord rejected the ban.")
-
-    await respond(interaction, f"Banned **{member}**.")
-
-    await send_log(
-        interaction.guild,
-        "Member banned",
-        f"**{member}**\nModerator: {interaction.user.mention}\nReason: {reason}",
-        RED
-    )
-
-
-@bot.tree.command(name="unban", description="Unban a user by ID")
-@app_commands.default_permissions(ban_members=True)
-async def unban(interaction: discord.Interaction,
-                user_id: str,
-                reason: str = "Unbanned by moderator"):
-
-    if not interaction.user.guild_permissions.ban_members:
-        return await respond(interaction, "You need Ban Members permission.")
-
-    try:
-        target = await bot.fetch_user(int(user_id))
-        await interaction.guild.unban(target, reason=reason)
-    except ValueError:
-        return await respond(interaction, "Enter a valid numeric user ID.")
-    except discord.NotFound:
-        return await respond(interaction, "That user is not banned.")
+bot.run(TOKEN)
+t banned.")
     except discord.Forbidden:
         return await respond(interaction, "I cannot unban that user.")
     except discord.HTTPException:
