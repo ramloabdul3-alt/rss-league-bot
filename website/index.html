@@ -7,107 +7,138 @@
 <title>RSS League Bot | Dashboard</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#0b1020;color:#fff;font-family:Arial,sans-serif}
-header{height:75px;padding:0 7%;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #202a40}
-.logo{font-size:21px;font-weight:bold}
-button,.login{background:#5865f2;color:white;border:0;padding:13px 22px;border-radius:8px;font-weight:bold;text-decoration:none;cursor:pointer}
-main{max-width:950px;margin:90px auto;padding:25px;text-align:center}
-h1{font-size:42px;margin-bottom:15px}
-p{color:#aab4ca;line-height:1.7}
-.panel{background:#141c30;border:1px solid #27334d;border-radius:15px;padding:30px;margin:30px auto;max-width:600px}
+body{margin:0;background:#0b1020;color:#f4f6ff;font-family:Arial,sans-serif}
+header{height:70px;padding:0 22px;display:flex;align-items:center;justify-content:space-between;background:#11182b;border-bottom:1px solid #27334d}
+.brand{font-weight:800;font-size:19px}
+main{max-width:1000px;margin:auto;padding:25px 18px}
+h1{font-size:27px;margin-bottom:7px}
+.muted{color:#9ba8c2;font-size:14px}
+.panel{background:#141d32;border:1px solid #293650;border-radius:13px;padding:19px;margin-top:18px}
+.panel h2{font-size:18px;margin:0 0 15px}
+select,input{width:100%;padding:12px;border-radius:8px;border:1px solid #34435f;background:#0c1426;color:white;margin-top:8px}
+button{background:#5865f2;border:0;color:white;padding:11px 15px;border-radius:8px;font-weight:bold;cursor:pointer}
+button.secondary{background:#293650}
+button:disabled{opacity:.5;cursor:not-allowed}
+.setting{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid #293650}
+.setting:last-child{border:0}
+.status{color:#f5c76b;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .hidden{display:none}
-.avatar{width:75px;height:75px;border-radius:50%;margin:15px}
-#username{font-size:23px;font-weight:bold}
-.status{color:#55d99a}
-footer{text-align:center;color:#71809c;padding:40px}
+#message{margin-top:15px;color:#a9baff}
 </style>
 </head>
 <body>
-
 <header>
-<div class="logo">RSS LEAGUE BOT</div>
-<a class="login" href="https://rss-league-auth.onrender.com/auth/discord" id="loginButton">Login with Discord</a>
+ <div class="brand">RSS LEAGUE BOT</div>
+ <button class="secondary" id="logout">Logout</button>
 </header>
-
 <main>
-<section id="welcome">
-<h1>Manage Your Discord Server.</h1>
-<p>Powerful moderation, security and smarter server management.</p>
-<a class="login" href="https://rss-league-auth.onrender.com/auth/discord">Login with Discord</a>
-</section>
+ <h1>Bot Dashboard</h1>
+ <p class="muted">Manage your server's moderation and bot settings.</p>
 
-<section id="dashboard" class="panel hidden">
-<h1>Dashboard</h1>
-<p class="status">Successfully logged in</p>
-<img id="avatar" class="avatar" alt="Discord avatar">
-<div id="username"></div>
-<p>Welcome to your RSS League Bot dashboard.</p>
-<button onclick="logout()">Logout</button>
-</section>
+ <section class="panel">
+  <h2>Server selection</h2>
+  <select id="servers">
+   <option value="">Loading your servers...</option>
+  </select>
+  <p class="muted" id="serverInfo">Choose a server to manage.</p>
+ </section>
 
-<section id="loading" class="panel">
-<p>Checking Discord login...</p>
-</section>
+ <section class="panel">
+  <h2>Moderation system</h2>
+  <p class="status">Controls will activate when the bot connection is configured.</p>
+  <div class="setting">
+   <span>AutoMod</span>
+   <button class="secondary" disabled>Coming next</button>
+  </div>
+  <div class="setting">
+   <span>Anti-spam</span>
+   <button class="secondary" disabled>Coming next</button>
+  </div>
+  <div class="setting">
+   <span>Link protection</span>
+   <button class="secondary" disabled>Coming next</button>
+  </div>
+  <div class="setting">
+   <span>Profanity protection</span>
+   <button class="secondary" disabled>Coming next</button>
+  </div>
+  <div class="setting">
+   <span>Moderation logs</span>
+   <button class="secondary" disabled>Coming next</button>
+  </div>
+ </section>
+
+ <section class="panel">
+  <h2>Prefix manager</h2>
+  <p class="muted">Choose the command prefix for your selected server.</p>
+  <div class="grid">
+   <div>
+    <label for="prefix">New prefix</label>
+    <input id="prefix" maxlength="5" placeholder="!">
+   </div>
+   <div style="display:flex;align-items:end">
+    <button id="savePrefix" disabled>Save prefix</button>
+   </div>
+  </div>
+  <p class="muted">The live bot connection is the next step.</p>
+ </section>
+
+ <div id="message">Checking your login...</div>
 </main>
-
-<footer>RSS League Bot · Made by Data</footer>
-
 <script>
-const API = "https://rss-league-auth.onrender.com";
+const API="https://rss-league-auth.onrender.com";
+const servers=document.getElementById("servers");
+const info=document.getElementById("serverInfo");
+const message=document.getElementById("message");
 
-async function checkLogin(){
-  try{
-    const response = await fetch(API + "/api/me", {
-      credentials:"include"
-    });
-
-    if(!response.ok) throw new Error("Not logged in");
-
-    const data = await response.json();
-
-    if(!data.loggedIn) throw new Error("Not logged in");
-
-    document.getElementById("welcome").classList.add("hidden");
-    document.getElementById("dashboard").classList.remove("hidden");
-    document.getElementById("loginButton").classList.add("hidden");
-    document.getElementById("username").textContent = data.user.username;
-
-    if(data.user.avatar){
-      document.getElementById("avatar").src =
-        `https://cdn.discordapp.com/avatars/${data.user.id}/${data.user.avatar}.png`;
-    }
-
-  }catch(error){
-    document.getElementById("welcome").classList.remove("hidden");
-    document.getElementById("dashboard").classList.add("hidden");
-  }finally{
-    document.getElementById("loading").classList.add("hidden");
+async function start(){
+ try{
+  const response=await fetch(API+"/api/me",{credentials:"include"});
+  if(!response.ok){
+   message.textContent="Your session expired. Please log in again.";
+   return;
   }
+  const data=await response.json();
+  message.textContent="Logged in as "+(data.user.global_name||data.user.username);
+  await loadServers();
+ }catch(error){
+  message.textContent="Could not connect to the authentication server.";
+ }
 }
 
-async function logout(){
-  try{
-    await fetch(API + "/auth/logout", {
-      method:"POST",
-      credentials:"include"
-    });
-  }finally{
-    location.reload();
+async function loadServers(){
+ try{
+  const response=await fetch(API+"/api/servers",{credentials:"include"});
+  if(!response.ok){
+   servers.innerHTML='<option value="">Server connection not ready</option>';
+   info.textContent="The server-list endpoint still needs to be added to the backend.";
+   return;
   }
+  const data=await response.json();
+  servers.innerHTML="";
+  if(!data.servers||!data.servers.length){
+   servers.innerHTML='<option value="">No manageable servers found</option>';
+   return;
+  }
+  data.servers.forEach(server=>{
+   const option=document.createElement("option");
+   option.value=server.id;
+   option.textContent=server.name+(server.botInstalled?" — Bot installed":" — Invite bot");
+   servers.appendChild(option);
+  });
+  info.textContent="Select a server to manage.";
+ }catch(error){
+  info.textContent="Could not load servers.";
+ }
 }
 
-checkLogin();
-</script>
+document.getElementById("logout").onclick=async()=>{
+ await fetch(API+"/auth/logout",{method:"POST",credentials:"include"});
+ location.href=API+"/auth/discord";
+};
 
-</body>
-</html>
-nown";
-    connection.textContent = "Not connected";
-  }
-}
-
-updateBotStatus();
-setInterval(updateBotStatus, 30000);
+start();
 </script>
 </body>
 </html>
