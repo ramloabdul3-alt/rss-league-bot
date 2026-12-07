@@ -1,80 +1,656 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RSS League</title>
+  <meta name="theme-color" content="#101114">
+  <title>RSS League — Dashboard</title>
+
   <style>
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
     body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 24px;
-      background: #101218;
-      color: #f5f6fa;
+      background: #101114;
+      color: #f5f5f5;
       font-family: Arial, sans-serif;
+      min-height: 100vh;
     }
 
-    main {
-      width: 100%;
-      max-width: 560px;
-      text-align: center;
-      padding: 40px 28px;
-      background: #191d27;
-      border: 1px solid #303747;
-      border-radius: 18px;
+    button, input {
+      font: inherit;
     }
 
-    h1 { margin: 0 0 12px; font-size: 38px; }
-    p { color: #b7bfce; line-height: 1.6; }
+    button {
+      cursor: pointer;
+    }
 
-    .buttons {
+    .navbar {
+      height: 70px;
+      padding: 0 7%;
       display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #292a30;
+      background: #141519;
+    }
+
+    .brand {
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: 1px;
+    }
+
+    .brand span {
+      color: #7289ff;
+    }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
       gap: 12px;
-      margin-top: 28px;
     }
 
-    .button {
-      display: inline-block;
-      padding: 14px 22px;
-      border-radius: 9px;
+    .user-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+
+    .container {
+      width: 90%;
+      max-width: 1100px;
+      margin: 45px auto;
+    }
+
+    .welcome {
+      margin-bottom: 30px;
+    }
+
+    .welcome h1 {
+      font-size: 30px;
+      margin-bottom: 9px;
+    }
+
+    .welcome p, .muted {
+      color: #999ba7;
+      line-height: 1.6;
+    }
+
+    .panel {
+      background: #191a20;
+      border: 1px solid #2b2c34;
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 22px;
+    }
+
+    .panel h2 {
+      font-size: 19px;
+      margin-bottom: 8px;
+    }
+
+    .servers {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 15px;
+      margin-top: 22px;
+    }
+
+    .server {
+      background: #202127;
+      border: 1px solid #30313a;
+      border-radius: 10px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .server-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .server-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: #30313a;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+
+    .server-name {
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+
+    .status {
+      font-size: 12px;
+      color: #a5a6b0;
+      margin-top: 5px;
+    }
+
+    .status.online {
+      color: #58d68d;
+    }
+
+    .btn {
+      border: 0;
+      border-radius: 7px;
+      padding: 11px 16px;
+      font-weight: 700;
+      transition: 0.15s;
+    }
+
+    .btn:hover {
+      opacity: 0.85;
+    }
+
+    .primary {
+      background: #5865f2;
       color: white;
-      text-decoration: none;
-      font-weight: bold;
     }
 
-    .login { background: #5865f2; }
-    .invite { background: #248a5a; }
+    .secondary {
+      background: #30313a;
+      color: white;
+    }
 
-    .button:hover { filter: brightness(1.12); }
-    .note { margin-top: 24px; font-size: 13px; }
+    .danger {
+      background: #a83b45;
+      color: white;
+    }
+
+    .small {
+      padding: 8px 12px;
+      font-size: 13px;
+    }
+
+    .login-screen {
+      min-height: calc(100vh - 70px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 25px;
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 430px;
+      text-align: center;
+      padding: 38px 28px;
+      background: #191a20;
+      border: 1px solid #2b2c34;
+      border-radius: 14px;
+    }
+
+    .login-card h1 {
+      font-size: 30px;
+      margin-bottom: 12px;
+    }
+
+    .login-card p {
+      color: #999ba7;
+      line-height: 1.6;
+      margin-bottom: 25px;
+    }
+
+    .login-card .btn {
+      width: 100%;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .settings-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 17px 0;
+      border-bottom: 1px solid #30313a;
+    }
+
+    .settings-row:last-child {
+      border-bottom: 0;
+    }
+
+    .settings-row p {
+      color: #999ba7;
+      font-size: 13px;
+      margin-top: 5px;
+    }
+
+    .switch {
+      width: 48px;
+      height: 26px;
+      appearance: none;
+      background: #454650;
+      border-radius: 20px;
+      position: relative;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .switch::after {
+      content: "";
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      top: 3px;
+      left: 3px;
+      background: white;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+
+    .switch:checked {
+      background: #5865f2;
+    }
+
+    .switch:checked::after {
+      left: 25px;
+    }
+
+    .field {
+      width: 100%;
+      background: #101114;
+      color: white;
+      border: 1px solid #393a44;
+      border-radius: 7px;
+      padding: 12px;
+      margin-top: 9px;
+      outline: none;
+    }
+
+    .field:focus {
+      border-color: #5865f2;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 20px;
+    }
+
+    .message {
+      color: #aeb2c0;
+      margin-top: 14px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .footer {
+      text-align: center;
+      color: #777985;
+      padding: 25px;
+      border-top: 1px solid #292a30;
+      font-size: 13px;
+    }
+
+    @media (max-width: 600px) {
+      .navbar {
+        padding: 0 5%;
+      }
+
+      .container {
+        margin: 28px auto;
+      }
+
+      .welcome h1 {
+        font-size: 25px;
+      }
+
+      .panel {
+        padding: 18px;
+      }
+
+      .settings-row {
+        gap: 12px;
+      }
+    }
   </style>
 </head>
+
 <body>
-  <main>
-    <h1>RSS League</h1>
-    <p>Manage your server with RSS League Bot.</p>
+  <nav class="navbar">
+    <div class="brand">RSS <span>LEAGUE</span></div>
+    <div class="nav-right">
+      <span id="navUsername" class="muted"></span>
+      <img id="navAvatar" class="user-avatar hidden" alt="User avatar">
+      <button id="logoutBtn" class="btn secondary small hidden"
+        onclick="logout()">Logout</button>
+    </div>
+  </nav>
 
-    <div class="buttons">
-      <a class="button login"
-         href="https://rss-league-auth.onrender.com/auth/discord">
-        Discord Login
+  <section id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <h1>RSS League</h1>
+      <p>
+        Manage your server's RSS League Bot settings,
+        configure AutoMod and manage your bot.
+      </p>
+      <a href="https://rss-league-auth.onrender.com/auth/discord">
+        <button class="btn primary">Login with Discord</button>
       </a>
+      <p class="message">Secure Discord authentication required.</p>
+    </div>
+  </section>
 
-      <a class="button invite"
-         href="https://discord.com/oauth2/authorize?client_id=1573590108014379128&scope=bot%20applications.commands&permissions=0">
-        Add Bot
-      </a>
+  <main id="dashboard" class="container hidden">
+    <div class="welcome">
+      <h1 id="welcomeTitle">Dashboard</h1>
+      <p>Manage your servers and configure RSS League Bot.</p>
     </div>
 
-    <p class="note">
-      Add the bot to your Discord server, then use the dashboard to configure it.
-    </p>
+    <section id="serverSection" class="panel">
+      <h2>Your servers</h2>
+      <p class="muted">
+        Choose a server to configure the bot.
+      </p>
+      <div id="servers" class="servers"></div>
+      <p id="serverMessage" class="message"></p>
+    </section>
+
+    <section id="settingsSection" class="panel hidden">
+      <h2 id="settingsTitle">Server settings</h2>
+      <p class="muted">
+        Configure moderation settings for this server.
+      </p>
+
+      <div class="settings-row">
+        <div>
+          <strong>AutoMod</strong>
+          <p>Enable automatic moderation.</p>
+        </div>
+        <input id="automod" class="switch" type="checkbox">
+      </div>
+
+      <div class="settings-row">
+        <div>
+          <strong>Block links</strong>
+          <p>Enable the link filter.</p>
+        </div>
+        <input id="blockLinks" class="switch" type="checkbox">
+      </div>
+
+      <div class="settings-row">
+        <div>
+          <strong>Command prefix</strong>
+          <p>Change the bot's command prefix.</p>
+        </div>
+      </div>
+
+      <input id="prefix" class="field" maxlength="5"
+        placeholder="Enter prefix">
+
+      <div class="actions">
+        <button class="btn primary" onclick="saveSettings()">
+          Save changes
+        </button>
+        <button class="btn secondary" onclick="backToServers()">
+          Back to servers
+        </button>
+      </div>
+
+      <p id="settingsMessage" class="message"></p>
+    </section>
   </main>
+
+  <footer class="footer">
+    RSS League Bot · Dashboard
+  </footer>
+
+  <script>
+    const AUTH = "https://rss-league-auth.onrender.com";
+
+    const loginScreen = document.getElementById("loginScreen");
+    const dashboard = document.getElementById("dashboard");
+    const serversContainer = document.getElementById("servers");
+
+    let currentGuildId = null;
+
+    function avatarUrl(user) {
+      if (!user || !user.avatar) return "";
+      const extension = user.avatar.startsWith("a_") ? "gif" : "png";
+      return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${extension}`;
+    }
+
+    function guildIcon(server) {
+      if (!server.icon) return "";
+      return `https://cdn.discordapp.com/icons/${server.id}/${server.icon}.png`;
+    }
+
+    async function api(path, options = {}) {
+      const response = await fetch(AUTH + path, {
+        credentials: "include",
+        ...options,
+        headers: {
+          "Content-Type": "application/json",
+          ...(options.headers || {})
+        }
+      });
+
+      if (response.status === 401) {
+        throw new Error("Your session expired. Please log in again.");
+      }
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.error || "Something went wrong.");
+      }
+
+      return data;
+    }
+
+    async function startDashboard() {
+      try {
+        const data = await api("/api/me");
+
+        if (!data.user) {
+          showLogin();
+          return;
+        }
+
+        loginScreen.classList.add("hidden");
+        dashboard.classList.remove("hidden");
+
+        document.getElementById("logoutBtn").classList.remove("hidden");
+        document.getElementById("navUsername").textContent =
+          data.user.global_name || data.user.username || "";
+
+        const avatar = document.getElementById("navAvatar");
+        const image = avatarUrl(data.user);
+
+        if (image) {
+          avatar.src = image;
+          avatar.classList.remove("hidden");
+        }
+
+        document.getElementById("welcomeTitle").textContent =
+          "Welcome, " + (data.user.global_name || data.user.username || "User");
+
+        await loadServers();
+      } catch (error) {
+        showLogin(error.message);
+      }
+    }
+
+    function showLogin(message = "") {
+      dashboard.classList.add("hidden");
+      loginScreen.classList.remove("hidden");
+
+      if (message) {
+        loginScreen.querySelector(".message").textContent = message;
+      }
+    }
+
+    async function loadServers() {
+      serversContainer.innerHTML = "";
+      document.getElementById("serverMessage").textContent = "Loading servers...";
+
+      try {
+        const data = await api("/api/servers");
+        const servers = data.servers || [];
+
+        document.getElementById("serverMessage").textContent =
+          servers.length ? "" : "No manageable servers were found.";
+
+        servers.forEach(server => {
+          const card = document.createElement("div");
+          card.className = "server";
+
+          const top = document.createElement("div");
+          top.className = "server-top";
+
+          const icon = document.createElement("img");
+          icon.className = "server-icon";
+          icon.alt = "";
+          icon.src = guildIcon(server) ||
+            "https://cdn.discordapp.com/embed/avatars/0.png";
+
+          const details = document.createElement("div");
+          details.style.minWidth = "0";
+
+          const name = document.createElement("div");
+          name.className = "server-name";
+          name.textContent = server.name;
+
+          const status = document.createElement("div");
+          status.className = "status " + (server.botInstalled ? "online" : "");
+          status.textContent = server.botInstalled
+            ? "Bot is installed"
+            : "Bot not installed";
+
+          details.append(name, status);
+          top.append(icon, details);
+
+          const button = document.createElement("button");
+          button.className = "btn " +
+            (server.botInstalled ? "primary" : "secondary");
+
+          if (server.botInstalled) {
+            button.textContent = "Configure";
+            button.onclick = () => openSettings(server);
+          } else {
+            button.textContent = "Invite Bot";
+            button.onclick = () => inviteBot(server.id);
+          }
+
+          card.append(top, button);
+          serversContainer.append(card);
+        });
+      } catch (error) {
+        document.getElementById("serverMessage").textContent = error.message;
+      }
+    }
+
+    function inviteBot(guildId) {
+      const url =
+        "https://discord.com/oauth2/authorize" +
+        "?client_id=1573590108014379128" +
+        "&scope=bot%20applications.commands" +
+        "&permissions=0" +
+        "&guild_id=" + encodeURIComponent(guildId);
+
+      window.location.href = url;
+    }
+
+    async function openSettings(server) {
+      currentGuildId = server.id;
+
+      document.getElementById("settingsTitle").textContent =
+        server.name + " settings";
+
+      document.getElementById("settingsMessage").textContent = "Loading settings...";
+
+      document.getElementById("serverSection").classList.add("hidden");
+      document.getElementById("settingsSection").classList.remove("hidden");
+
+      try {
+        const data = await api(
+          "/api/dashboard/guilds/" + encodeURIComponent(server.id)
+        );
+
+        const settings = data.settings || data;
+
+        document.getElementById("automod").checked =
+          settings.automod !== false;
+
+        document.getElementById("blockLinks").checked =
+          settings.block_links === true;
+
+        document.getElementById("prefix").value =
+          settings.prefix || "!";
+
+        document.getElementById("settingsMessage").textContent = "";
+      } catch (error) {
+        document.getElementById("settingsMessage").textContent = error.message;
+      }
+    }
+
+    async function saveSettings() {
+      if (!currentGuildId) return;
+
+      const message = document.getElementById("settingsMessage");
+      const prefix = document.getElementById("prefix").value.trim();
+
+      if (!prefix || prefix.length > 5) {
+        message.textContent = "Prefix must be between 1 and 5 characters.";
+        return;
+      }
+
+      message.textContent = "Saving...";
+
+      try {
+        await api(
+          "/api/dashboard/guilds/" +
+          encodeURIComponent(currentGuildId) + "/settings",
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              automod: document.getElementById("automod").checked,
+              block_links: document.getElementById("blockLinks").checked,
+              prefix: prefix
+            })
+          }
+        );
+
+        message.textContent = "Settings saved successfully.";
+      } catch (error) {
+        message.textContent = error.message;
+      }
+    }
+
+    function backToServers() {
+      currentGuildId = null;
+      document.getElementById("settingsSection").classList.add("hidden");
+      document.getElementById("serverSection").classList.remove("hidden");
+    }
+
+    async function logout() {
+      try {
+        await api("/auth/logout", { method: "POST" });
+      } catch (error) {
+        console.error(error);
+      }
+
+      window.location.reload();
+    }
+
+    startDashboard();
+  </script>
 </body>
 </html>
