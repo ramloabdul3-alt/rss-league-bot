@@ -1,345 +1,80 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#090d18">
-<title>RSS League Security | Dashboard</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<style>
-:root{
- --bg:#090d18;--panel:#111827;--panel2:#151f30;
- --line:#263349;--text:#f4f7ff;--muted:#8998b2;
- --blue:#6575ff;--cyan:#45d5df;--green:#36d399;
- --red:#fb7185;--radius:16px
-}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,Arial,sans-serif}
-button,input,select{font:inherit}
-button{cursor:pointer}
-.app{display:flex;min-height:100vh}
-.sidebar{width:245px;flex-shrink:0;background:#0d1422;border-right:1px solid var(--line);padding:22px 15px;display:flex;flex-direction:column}
-.logo{display:flex;align-items:center;gap:11px;padding:5px 8px 27px}
-.logo-icon{width:39px;height:39px;border-radius:12px;background:linear-gradient(135deg,#6677ff,#3ac9dc);display:grid;place-items:center;font-size:20px;font-weight:800}
-.logo strong{font-size:14px;letter-spacing:.5px}
-.logo small{display:block;color:var(--muted);font-size:10px;margin-top:4px}
-.nav-label{font-size:10px;color:#66758e;font-weight:800;letter-spacing:1.5px;padding:15px 11px 8px}
-.nav button{width:100%;display:flex;align-items:center;gap:12px;padding:12px;border:0;border-radius:10px;background:transparent;color:#9cabc2;text-align:left;margin:3px 0;font-size:13px}
-.nav button:hover,.nav button.active{background:#1c2941;color:white}
-.nav button.active{box-shadow:inset 3px 0 var(--blue)}
-.nav-icon{width:19px;text-align:center}
-.side-bottom{margin-top:auto}
-.connection{background:#131e30;border:1px solid var(--line);border-radius:12px;padding:13px;font-size:11px;color:var(--muted)}
-.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:7px}
-main{flex:1;min-width:0}
-.topbar{height:73px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:#0d1422}
-.top-left{display:flex;align-items:center;gap:12px}
-.topbar h2{font-size:14px;margin:0}
-.top-actions{display:flex;align-items:center;gap:12px}
-.server-select{background:#172238;color:white;border:1px solid #30405b;border-radius:9px;padding:10px 12px;max-width:220px}
-.avatar{width:35px;height:35px;border-radius:50%;background:#35446a;display:grid;place-items:center;font-weight:800}
-.content{max-width:1200px;margin:auto;padding:30px}
-.welcome{position:relative;overflow:hidden;min-height:210px;border:1px solid #344466;border-radius:19px;padding:29px;background:linear-gradient(110deg,rgba(13,23,43,.98),rgba(19,38,67,.82)),url('https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=1500&q=85') center/cover}
-.welcome:after{content:"";position:absolute;width:220px;height:220px;border-radius:50%;right:9%;top:-90px;background:#6575ff33;filter:blur(5px)}
-.welcome>*{position:relative;z-index:1}
-.eyebrow{font-size:10px;letter-spacing:2px;color:#9eafff;font-weight:800}
-.welcome h1{font-size:29px;margin:14px 0 9px}
-.welcome p{font-size:13px;color:#c0cce0;max-width:500px;line-height:1.7}
-.welcome button,.primary{background:var(--blue);color:white;border:0;border-radius:9px;padding:11px 15px;font-size:12px;font-weight:700}
-.section-head{display:flex;align-items:center;justify-content:space-between;margin:28px 0 14px}
-.section-head h3{font-size:15px;margin:0}
-.section-head span{font-size:11px;color:var(--muted)}
-.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;min-width:0}
-.card-top{display:flex;justify-content:space-between;align-items:center}
-.card-icon{width:38px;height:38px;border-radius:11px;background:#202d49;display:grid;place-items:center;font-size:18px}
-.card h4{font-size:13px;margin:15px 0 7px}
-.card p{font-size:11px;color:var(--muted);line-height:1.6;margin:0}
-.tag{font-size:9px;padding:5px 8px;border-radius:20px;background:#26314b;color:#b9c7ff}
-.tag.green{background:#12382f;color:#70e5b9}
-.tag.amber{background:#3a3020;color:#f4c879}
-.two-col{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;margin-top:14px}
-.banner-image{height:130px;border-radius:11px;background:url('https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=1000&q=85') center/cover;margin-bottom:15px}
-.setting{display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--line);gap:10px}
-.setting:last-child{border:0}
-.setting strong{font-size:12px}
-.setting small{display:block;color:var(--muted);font-size:10px;margin-top:5px}
-.toggle{width:37px;height:21px;border-radius:20px;background:#34435d;position:relative;flex-shrink:0}
-.toggle:after{content:"";position:absolute;width:15px;height:15px;top:3px;left:3px;border-radius:50%;background:#b6c1d3}
-.toggle.on{background:#3559ca}
-.toggle.on:after{left:19px;background:white}
-.page{display:none}
-.page.active{display:block}
-.page-title{font-size:23px;margin:0 0 8px}
-.page-desc{font-size:12px;color:var(--muted);margin:0 0 22px}
-.input{width:100%;padding:12px;border:1px solid #30405b;border-radius:9px;background:#0d1525;color:white;margin:10px 0}
-.save-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.notice{padding:13px;border:1px solid #65502c;background:#292318;color:#f0ce8a;border-radius:10px;font-size:11px;line-height:1.6;margin-top:14px}
-.empty{padding:22px;text-align:center;color:var(--muted);font-size:12px}
-.login-screen{max-width:430px;margin:12vh auto;padding:25px;text-align:center}
-.login-screen .logo{justify-content:center}
-.login-screen h1{font-size:25px}
-.login-screen p{font-size:13px;color:var(--muted);line-height:1.7}
-.login-screen button{margin-top:15px}
-.mobile-menu{display:none;background:none;border:0;color:white;font-size:22px}
-footer{padding:25px 0;color:#64738d;font-size:10px;text-align:center}
-#message{font-size:11px;color:var(--muted);margin-top:12px}
-@media(max-width:800px){
- .sidebar{width:65px;padding:15px 7px}
- .logo{padding:5px 5px 25px}
- .logo-text,.nav-label,.nav-text,.connection{display:none}
- .nav button{justify-content:center;padding:13px 5px}
- .topbar{padding:0 14px}
- .content{padding:18px 13px}
- .cards{grid-template-columns:1fr 1fr}
- .two-col{grid-template-columns:1fr}
- .welcome h1{font-size:23px}
- .server-select{max-width:145px}
-}
-@media(max-width:470px){
- .cards{grid-template-columns:1fr}
- .topbar{height:65px}
- .welcome{padding:22px}
- .welcome h1{font-size:21px}
-}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RSS League</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: #101218;
+      color: #f5f6fa;
+      font-family: Arial, sans-serif;
+    }
+
+    main {
+      width: 100%;
+      max-width: 560px;
+      text-align: center;
+      padding: 40px 28px;
+      background: #191d27;
+      border: 1px solid #303747;
+      border-radius: 18px;
+    }
+
+    h1 { margin: 0 0 12px; font-size: 38px; }
+    p { color: #b7bfce; line-height: 1.6; }
+
+    .buttons {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 28px;
+    }
+
+    .button {
+      display: inline-block;
+      padding: 14px 22px;
+      border-radius: 9px;
+      color: white;
+      text-decoration: none;
+      font-weight: bold;
+    }
+
+    .login { background: #5865f2; }
+    .invite { background: #248a5a; }
+
+    .button:hover { filter: brightness(1.12); }
+    .note { margin-top: 24px; font-size: 13px; }
+  </style>
 </head>
 <body>
+  <main>
+    <h1>RSS League</h1>
+    <p>Manage your server with RSS League Bot.</p>
 
-<div id="loginScreen" class="login-screen" style="display:none">
- <div class="logo">
-  <div class="logo-icon">R</div>
-  <div class="logo-text"><strong>RSS LEAGUE SECURITY</strong><small>BOT CONTROL CENTER</small></div>
- </div>
- <h1>Welcome back.</h1>
- <p>Sign in with Discord to manage your servers and access the RSS League Bot dashboard.</p>
- <button class="primary" onclick="login()">Login with Discord</button>
- <div id="loginMessage"></div>
-</div>
+    <div class="buttons">
+      <a class="button login"
+         href="https://rss-league-auth.onrender.com/auth/discord">
+        Discord Login
+      </a>
 
-<div class="app" id="app" style="display:none">
-<aside class="sidebar">
- <div class="logo">
-  <div class="logo-icon">R</div>
-  <div class="logo-text"><strong>RSS LEAGUE</strong><small>SECURITY CONTROL</small></div>
- </div>
- <div class="nav">
-  <div class="nav-label">WORKSPACE</div>
-  <button class="active" data-page="overview"><span class="nav-icon">◈</span><span class="nav-text">Overview</span></button>
-  <button data-page="moderation"><span class="nav-icon">🛡</span><span class="nav-text">Moderation</span></button>
-  <button data-page="prefix"><span class="nav-icon">⌘</span><span class="nav-text">Prefix manager</span></button>
-  <div class="nav-label">BOT MANAGEMENT</div>
-  <button data-page="security"><span class="nav-icon">◆</span><span class="nav-text">Security</span></button>
-  <button data-page="profile"><span class="nav-icon">◎</span><span class="nav-text">Bot profile</span></button>
-  <button data-page="settings"><span class="nav-icon">⚙</span><span class="nav-text">Settings</span></button>
- </div>
- <div class="side-bottom">
-  <div class="connection"><span class="dot"></span>Dashboard connected<br><br>Bot controls require backend connection.</div>
- </div>
-</aside>
-
-<main>
- <header class="topbar">
-  <div class="top-left"><button class="mobile-menu" onclick="document.querySelector('.sidebar').classList.toggle('show')">☰</button><h2 id="topTitle">Overview</h2></div>
-  <div class="top-actions">
-   <select class="server-select" id="servers">
-    <option value="">Loading servers...</option>
-   </select>
-   <div class="avatar" id="avatar">R</div>
-  </div>
- </header>
-
- <div class="content">
-  <section class="page active" id="overview">
-   <div class="welcome">
-    <div class="eyebrow">RSS LEAGUE SECURITY / CONTROL CENTER</div>
-    <h1>Welcome to your command center.</h1>
-    <p>Monitor your bot, manage server protection and configure your moderation tools from one place.</p>
-    <button onclick="showPage('moderation')">Open moderation →</button>
-   </div>
-   <div class="section-head"><h3>System overview</h3><span>Live dashboard</span></div>
-   <div class="cards">
-    <div class="card"><div class="card-top"><div class="card-icon">🛡️</div><span class="tag amber">Connection pending</span></div><h4>Auto moderation</h4><p>Configure spam, profanity and link protection.</p></div>
-    <div class="card"><div class="card-top"><div class="card-icon">⌘</div><span class="tag amber">Not connected</span></div><h4>Command prefix</h4><p>Manage the command prefix for your selected server.</p></div>
-    <div class="card"><div class="card-top"><div class="card-icon">🔐</div><span class="tag green">Dashboard secured</span></div><h4>Account session</h4><p id="accountStatus">Checking Discord account...</p></div>
-   </div>
-   <div class="two-col">
-    <div class="card">
-     <div class="banner-image"></div>
-     <h4>Server protection</h4>
-     <p>Your moderation system remains the priority. Connect the dashboard to the bot to manage its existing protections.</p>
+      <a class="button invite"
+         href="https://discord.com/oauth2/authorize?client_id=1573590108014379128&scope=bot%20applications.commands&permissions=0">
+        Add Bot
+      </a>
     </div>
-    <div class="card">
-     <h4>Quick navigation</h4>
-     <div class="setting"><div><strong>Moderation</strong><small>AutoMod and punishments</small></div><button class="primary" onclick="showPage('moderation')">Open</button></div>
-     <div class="setting"><div><strong>Prefix</strong><small>Server command prefix</small></div><button class="primary" onclick="showPage('prefix')">Open</button></div>
-     <div class="setting"><div><strong>Security</strong><small>Protection configuration</small></div><button class="primary" onclick="showPage('security')">Open</button></div>
-    </div>
-   </div>
-  </section>
 
-  <section class="page" id="moderation">
-   <h1 class="page-title">Moderation center</h1>
-   <p class="page-desc">Manage your bot's protection systems for the selected server.</p>
-   <div class="cards">
-    <div class="card"><div class="card-icon">🚫</div><h4>Anti-spam</h4><p>Detect repeated messages and spam activity.</p><div class="tag amber">Backend connection required</div></div>
-    <div class="card"><div class="card-icon">🔗</div><h4>Link protection</h4><p>Control links and trusted channels.</p><div class="tag amber">Backend connection required</div></div>
-    <div class="card"><div class="card-icon">🤬</div><h4>Profanity filter</h4><p>Protect your server from abusive language.</p><div class="tag amber">Backend connection required</div></div>
-   </div>
-   <div class="card" style="margin-top:15px">
-    <h4>Punishment settings</h4>
-    <div class="setting"><div><strong>Warning system</strong><small>Configure automatic warnings</small></div><span class="tag amber">Awaiting connection</span></div>
-    <div class="setting"><div><strong>Mute and ban ladder</strong><small>Configure escalating punishments</small></div><span class="tag amber">Awaiting connection</span></div>
-    <div class="setting"><div><strong>Moderation logs</strong><small>View security actions</small></div><span class="tag amber">Awaiting connection</span></div>
-   </div>
-   <div class="notice">These are management controls awaiting the bot API connection. Your existing moderation settings have not been changed.</div>
-  </section>
-
-  <section class="page" id="prefix">
-   <h1 class="page-title">Prefix manager</h1>
-   <p class="page-desc">Configure the command prefix separately for each server.</p>
-   <div class="card">
-    <h4>Command prefix</h4>
-    <p>Select a server above. Your chosen prefix will eventually be saved to that server's bot configuration.</p>
-    <input class="input" id="prefixInput" maxlength="5" placeholder="Example: !">
-    <div class="save-row"><button class="primary" disabled>Save prefix</button><span class="tag amber">Bot API connection required</span></div>
-    <div class="notice">The prefix field is a design preview for now. Saving is disabled until the actual bot settings endpoint is connected.</div>
-   </div>
-  </section>
-
-  <section class="page" id="security">
-   <h1 class="page-title">Security center</h1>
-   <p class="page-desc">Your bot's security and protection overview.</p>
-   <div class="cards">
-    <div class="card"><div class="card-icon">🛡️</div><h4>Anti-nuke</h4><p>Protection against dangerous server actions.</p><span class="tag amber">Connection required</span></div>
-    <div class="card"><div class="card-icon">👥</div><h4>Role permissions</h4><p>Manage trusted management roles.</p><span class="tag amber">Connection required</span></div>
-    <div class="card"><div class="card-icon">📋</div><h4>Action logs</h4><p>Review moderation and security events.</p><span class="tag amber">Connection required</span></div>
-   </div>
-  </section>
-
-  <section class="page" id="profile">
-   <h1 class="page-title">Bot profile</h1>
-   <p class="page-desc">Customize how your bot appears on Discord.</p>
-   <div class="card">
-    <div class="banner-image"></div>
-    <h4>RSS League Bot</h4>
-    <p>Avatar, username, activity and presence controls will be connected here.</p>
-    <div class="notice">Discord may restrict profile changes depending on bot permissions and API support. Animated avatars are not available to every bot.</div>
-   </div>
-  </section>
-
-  <section class="page" id="settings">
-   <h1 class="page-title">Dashboard settings</h1>
-   <p class="page-desc">Your account and dashboard session.</p>
-   <div class="card">
-    <h4>Discord account</h4>
-    <p id="userDetails">Loading account details...</p>
-    <div class="setting"><div><strong>Sign out</strong><small>End your current dashboard session.</small></div><button class="primary" id="logout">Logout</button></div>
-    <div id="message"></div>
-   </div>
-  </section>
-  <footer>RSS LEAGUE SECURITY · CONTROL CENTER · MADE BY DATA</footer>
- </div>
-</main>
-</div>
-
-<script>
-const API="https://rss-league-auth.onrender.com";
-const $=id=>document.getElementById(id);
-
-function login(){
- location.href=API+"/auth/discord";
-}
-
-function showPage(name){
- document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
- document.querySelectorAll(".nav button").forEach(b=>b.classList.remove("active"));
- const page=$(name);
- if(page)page.classList.add("active");
- const button=document.querySelector(`[data-page="${name}"]`);
- if(button)button.classList.add("active");
- $("topTitle").textContent=button?button.innerText.trim():name;
- window.scrollTo(0,0);
-}
-
-document.querySelectorAll("[data-page]").forEach(button=>{
- button.addEventListener("click",()=>showPage(button.dataset.page));
-});
-
-async function start(){
- try{
-  const response=await fetch(API+"/api/me",{credentials:"include",cache:"no-store"});
-  if(!response.ok){
-   $("loginScreen").style.display="block";
-   return;
-  }
-  const data=await response.json();
-  if(!data.loggedIn||!data.user){
-   $("loginScreen").style.display="block";
-   return;
-  }
-  $("app").style.display="flex";
-  const user=data.user;
-  $("avatar").textContent=(user.global_name||user.username||"R").charAt(0).toUpperCase();
-  $("accountStatus").textContent="Logged in as "+(user.global_name||user.username);
-  $("userDetails").textContent="Logged in as "+(user.global_name||user.username)+" · Discord ID: "+user.id;
-  if(user.avatar){
-   $("avatar").style.backgroundImage=`url(https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128)`;
-   $("avatar").style.backgroundSize="cover";
-   $("avatar").textContent="";
-  }
-  await loadServers();
- }catch(error){
-  $("loginScreen").style.display="block";
-  $("loginMessage").textContent="Cannot reach the login server. Please try again later.";
- }
-}
-
-async function loadServers(){
- const select=$("servers");
- try{
-  const response=await fetch(API+"/api/servers",{credentials:"include",cache:"no-store"});
-  if(!response.ok)throw new Error("Server list unavailable");
-  const data=await response.json();
-  select.innerHTML="";
-  if(!data.servers||!data.servers.length){
-   select.innerHTML='<option value="">No manageable servers</option>';
-   return;
-  }
-  data.servers.forEach(server=>{
-   const option=document.createElement("option");
-   option.value=server.id;
-   option.textContent=server.name+(server.botInstalled?" · Bot installed":" · Invite bot");
-   select.appendChild(option);
-  });
- }catch(error){
-  select.innerHTML='<option value="">Server list unavailable</option>';
-  $("message").textContent="Could not load your servers. Check the authentication backend.";
- }
-}
-
-$("logout").addEventListener("click",async()=>{
- const button=$("logout");
- button.disabled=true;
- button.textContent="Signing out...";
- try{
-  const response=await fetch(API+"/auth/logout",{
-   method:"POST",credentials:"include"
-  });
-  if(!response.ok)throw new Error("Logout failed");
-  $("app").style.display="none";
-  $("loginScreen").style.display="block";
-  $("loginMessage").textContent="You have been logged out. You can sign in again when ready.";
- }catch(error){
-  button.disabled=false;
-  button.textContent="Logout";
-  $("message").textContent="Logout failed. Please try again.";
- }
-});
-
-start();
-</script>
+    <p class="note">
+      Add the bot to your Discord server, then use the dashboard to configure it.
+    </p>
+  </main>
 </body>
 </html>
