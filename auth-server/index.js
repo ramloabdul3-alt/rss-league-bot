@@ -5,9 +5,8 @@ const cors = require("cors");
 const crypto = require("crypto");
 
 const app = express();
+
 const PORT = process.env.PORT || 3000;
-const API = "https://discord.com/api/v10";
-const WEBSITE_URL = "https://rss-league-bot-1.onrender.com";
 
 const CLIENT_ID = process.env.DISCORD_CLIENT_ID;
 const CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET;
@@ -15,13 +14,20 @@ const REDIRECT_URI = process.env.DISCORD_REDIRECT_URI;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN;
 
-if (!CLIENT_ID || !CLIENT_SECRET || !REDIRECT_URI || !SESSION_SECRET || !BOT_TOKEN) {
-  console.error("Missing required environment variables.");
-  process.exit(1);
-}
+const WEBSITE_URL = "https://rss-league-bot-1.onrender.com";
+
+const BOT_API_URL = process.env.BOT_API_URL;
+const DASHBOARD_API_SECRET = process.env.DASHBOARD_API_SECRET;
+
+const DISCORD_API = "https://discord.com/api/v10";
 
 app.set("trust proxy", 1);
-app.use(cors({ origin: WEBSITE_URL, credentials: true }));
+
+app.use(cors({
+  origin: WEBSITE_URL,
+  credentials: true
+}));
+
 app.use(express.json());
 
 app.use(session({
@@ -37,16 +43,111 @@ app.use(session({
   }
 }));
 
-app.get("/", (req, res) => {
-  res.send("RSS League Bot authentication server is running.");
-});
+// ==========================================
+// HELPERS
+// ==========================================
 
-app.get("/status", (req, res) => {
-  res.json({ online: true, service: "RSS League Auth" });
-});
+function requireLogin(req, res, next) {
+  if (!req.session || !req.session.user || !req.session.accessToken) {
+    return res.status(401).json({
+      error: "Please log in with Discord."
+    });
+  }
+
+  next();
+}
+
+async function discordRequest(url, options = {}) {
+  return fetch(DISCORD_API + url, options);
+}
+
+async function getUserGuilds(req) {
+  const response = await discordRequest("/users/@me/guilds", {
+    headers: {
+      Authorization: `Bearer ${req.session.accessToken}`
+    }
+  });
+
+  if (!response.ok) {
+    throw new Error("Discord session expired. Please log in again.");
+  }
+
+  return response.json();
+}
+
+function canManageGuild(guild) {
+  if (guild.owner) return true;
+
+  const permissions = BigInt(guild.permissions || "0");
+
+  const ADMINISTRATOR = 1n << 3n;
+  const MANAGE_GUILD = 1n << 5n;
+
+  return (
+    (permissions & ADMINISTRATOR) !== 0n ||
+    (permissions & MANAGE_GUILD) !== 0n
+  );
+}
+
+async function checkGuildAccess(req, guildId) {
+  const guilds = await getUserGuilds(req);
+
+  const guild = guilds.find(item => item.id === guildId);
+
+  if (!guild || !canManageGuild(guild)) {
+    return false;
+  }
+
+  return true;
+}
+
+async function botApi(path, options = {}) {
+  if (!BOT_API_URL || !DASHBOARD_API_SECRET) {
+    throw new Error("Bot API environment variables are missing.");
+  }
+
+  const response = await fetch(
+    BOT_API_URL.replace(/\/+$/, "") + path,
+    {
+      ...options,
+      headers: {
+        Authorization: `Bearer ${DASHBOARD_API_SECRET}`,
+        "Content-Type": "application/json",
+        ...(options.headers || {})
+      }
+    }
+  );
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    const error = new Error(data.error || "Bot API request failed.");
+    error.status = response.status;
+    throw error;
+  }
+
+  return data;
+}
+
+function sendError(res, error) {
+  console.error(error);
+
+  const status = error.status || 500;
+
+  res.status(status).json({
+    error: status === 500
+      ? "The dashboard could not complete that request."
+      : error.message
+  });
+}
+
+// ==========================================
+// DISCORD LOGIN
+// ==========================================
 
 app.get("/auth/discord", (req, res) => {
-  const state = crypto.randomBytes(32).toString("hex");
+  const state = crypto.randomBytes(24).toString("hex");
+
   req.session.oauthState = state;
 
   const params = new URLSearchParams({
@@ -58,172 +159,268 @@ app.get("/auth/discord", (req, res) => {
   });
 
   req.session.save(error => {
-    if (error) return res.status(500).send("Could not start login.");
-    res.redirect("https://discord.com/oauth2/authorize?" + params.toString());
+    if (error) {
+      console.error(error);
+      return res.status(500).send("Could not start Discord login.");
+    }
+
+    res.redirect(
+      `https://discord.com/oauth2/authorize?${params.toString()}`
+    );
   });
 });
 
 app.get("/auth/discord/callback", async (req, res) => {
   try {
-    const { code, state } = req.query;
+    const { code, state, error } = req.query;
 
-    if (!code || !state || !req.session.oauthState ||
-        state !== req.session.oauthState) {
-      return res.status(400).send("Invalid login request. Please try again.");
+    if (error) {
+      return res.redirect(WEBSITE_URL);
+    }
+
+    if (
+      !code ||
+      !state ||
+      !req.session.oauthState ||
+      state !== req.session.oauthState
+    ) {
+      return res.status(400).send("Invalid Discord login state.");
     }
 
     delete req.session.oauthState;
 
-    const tokenResponse = await fetch(API + "/oauth2/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: CLIENT_ID,
-        client_secret: CLIENT_SECRET,
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: REDIRECT_URI
-      })
-    });
+    const tokenResponse = await fetch(
+      `${DISCORD_API}/oauth2/token`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: new URLSearchParams({
+          client_id: CLIENT_ID,
+          client_secret: CLIENT_SECRET,
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: REDIRECT_URI
+        })
+      }
+    );
 
-    const tokens = await tokenResponse.json();
+    const tokenData = await tokenResponse.json();
 
-    if (!tokenResponse.ok || !tokens.access_token) {
-      console.error("Discord token exchange failed:", tokens);
-      return res.status(401).send("Discord authentication failed.");
+    if (!tokenResponse.ok || !tokenData.access_token) {
+      console.error("Discord token exchange failed:", tokenData);
+      return res.status(400).send("Discord login failed.");
     }
 
-    const userResponse = await fetch(API + "/users/@me", {
-      headers: { Authorization: `Bearer ${tokens.access_token}` }
-    });
+    const userResponse = await fetch(
+      `${DISCORD_API}/users/@me`,
+      {
+        headers: {
+          Authorization: `Bearer ${tokenData.access_token}`
+        }
+      }
+    );
 
     const user = await userResponse.json();
 
     if (!userResponse.ok) {
-      return res.status(401).send("Could not retrieve Discord profile.");
+      return res.status(400).send("Could not retrieve Discord user.");
     }
 
-    req.session.user = {
-      id: user.id,
-      username: user.username,
-      global_name: user.global_name,
-      avatar: user.avatar
-    };
-
-    req.session.accessToken = tokens.access_token;
+    req.session.user = user;
+    req.session.accessToken = tokenData.access_token;
 
     req.session.save(error => {
       if (error) {
-        console.error("Session save failed:", error);
+        console.error(error);
         return res.status(500).send("Could not save login session.");
       }
+
       res.redirect(WEBSITE_URL);
     });
 
   } catch (error) {
-    console.error("Discord OAuth error:", error);
-    res.status(500).send("Login error. Please try again.");
+    console.error("OAuth callback error:", error);
+    res.status(500).send("Discord login encountered an error.");
   }
 });
 
-app.get("/api/me", (req, res) => {
-  res.set("Cache-Control", "no-store");
+// ==========================================
+// CURRENT USER
+// ==========================================
 
-  if (!req.session.user) {
-    return res.status(401).json({ loggedIn: false });
+app.get("/api/me", (req, res) => {
+  if (!req.session || !req.session.user) {
+    return res.status(401).json({
+      error: "Not logged in."
+    });
   }
 
   res.json({
-    loggedIn: true,
     user: req.session.user
   });
 });
 
-app.get("/api/servers", async (req, res) => {
-  res.set("Cache-Control", "no-store");
+// ==========================================
+// USER'S MANAGEABLE SERVERS
+// ==========================================
 
-  if (!req.session.user || !req.session.accessToken) {
-    return res.status(401).json({ error: "Please log in again." });
-  }
-
+app.get("/api/servers", requireLogin, async (req, res) => {
   try {
-    const response = await fetch(API + "/users/@me/guilds", {
-      headers: {
-        Authorization: `Bearer ${req.session.accessToken}`
-      }
-    });
+    const guilds = await getUserGuilds(req);
 
-    const guilds = await response.json();
+    const manageableGuilds = guilds.filter(canManageGuild);
 
-    if (!response.ok || !Array.isArray(guilds)) {
-      return res.status(502).json({ error: "Could not retrieve your servers." });
+    let botGuildIds = new Set();
+
+    try {
+      const botGuilds = await botApi("/api/guilds");
+
+      const list = Array.isArray(botGuilds)
+        ? botGuilds
+        : botGuilds.guilds || [];
+
+      botGuildIds = new Set(
+        list.map(guild => String(guild.id))
+      );
+    } catch (error) {
+      console.error("Could not retrieve bot servers:", error.message);
+
+      return res.status(503).json({
+        error: "Could not contact the bot. Please try again later."
+      });
     }
 
-    const manageable = guilds.filter(guild => {
-      const permissions = BigInt(guild.permissions || "0");
-      const ADMINISTRATOR = 0x8n;
-      const MANAGE_GUILD = 0x20n;
-
-      return guild.owner ||
-        (permissions & ADMINISTRATOR) === ADMINISTRATOR ||
-        (permissions & MANAGE_GUILD) === MANAGE_GUILD;
-    });
-
-    const servers = [];
-
-    for (let i = 0; i < manageable.length; i += 5) {
-      const batch = manageable.slice(i, i + 5);
-
-      const results = await Promise.all(batch.map(async guild => {
-        try {
-          const botCheck = await fetch(`${API}/guilds/${guild.id}`, {
-            headers: { Authorization: `Bot ${BOT_TOKEN}` }
-          });
-
-          return {
-            id: guild.id,
-            name: guild.name,
-            icon: guild.icon,
-            owner: guild.owner,
-            botInstalled: botCheck.ok
-          };
-        } catch {
-          return {
-            id: guild.id,
-            name: guild.name,
-            icon: guild.icon,
-            owner: guild.owner,
-            botInstalled: false
-          };
-        }
-      }));
-
-      servers.push(...results);
-    }
+    const servers = manageableGuilds.map(guild => ({
+      id: guild.id,
+      name: guild.name,
+      icon: guild.icon,
+      owner: guild.owner,
+      botInstalled: botGuildIds.has(String(guild.id))
+    }));
 
     res.json({ servers });
 
   } catch (error) {
-    console.error("Server list error:", error);
-    res.status(500).json({ error: "Could not load servers." });
+    sendError(res, error);
   }
 });
 
+// ==========================================
+// DASHBOARD: READ SERVER SETTINGS
+// ==========================================
+
+app.get(
+  "/api/dashboard/guilds/:guildId",
+  requireLogin,
+  async (req, res) => {
+    try {
+      const guildId = req.params.guildId;
+
+      const allowed = await checkGuildAccess(req, guildId);
+
+      if (!allowed) {
+        return res.status(403).json({
+          error: "You cannot manage this server."
+        });
+      }
+
+      const data = await botApi(
+        `/api/guilds/${encodeURIComponent(guildId)}`
+      );
+
+      res.json(data);
+
+    } catch (error) {
+      sendError(res, error);
+    }
+  }
+);
+
+// ==========================================
+// DASHBOARD: UPDATE SERVER SETTINGS
+// ==========================================
+
+app.patch(
+  "/api/dashboard/guilds/:guildId/settings",
+  requireLogin,
+  async (req, res) => {
+    try {
+      const guildId = req.params.guildId;
+
+      const allowed = await checkGuildAccess(req, guildId);
+
+      if (!allowed) {
+        return res.status(403).json({
+          error: "You cannot manage this server."
+        });
+      }
+
+      const { prefix, automod, block_links } = req.body;
+
+      if (
+        typeof prefix !== "string" ||
+        prefix.length < 1 ||
+        prefix.length > 5 ||
+        typeof automod !== "boolean" ||
+        typeof block_links !== "boolean"
+      ) {
+        return res.status(400).json({
+          error: "Invalid settings."
+        });
+      }
+
+      const data = await botApi(
+        `/api/guilds/${encodeURIComponent(guildId)}/settings`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            prefix,
+            automod,
+            block_links
+          })
+        }
+      );
+
+      res.json(data);
+
+    } catch (error) {
+      sendError(res, error);
+    }
+  }
+);
+
+// ==========================================
+// LOGOUT
+// ==========================================
+
 app.post("/auth/logout", (req, res) => {
   req.session.destroy(error => {
-    if (error) return res.status(500).json({ success: false });
+    if (error) {
+      return res.status(500).json({
+        error: "Could not log out."
+      });
+    }
 
     res.clearCookie("rssleague.sid", {
       httpOnly: true,
       secure: true,
-      sameSite: "none",
-      path: "/"
+      sameSite: "none"
     });
 
     res.json({ success: true });
   });
 });
 
+// ==========================================
+// HEALTH CHECK
+// ==========================================
+
+app.get("/", (req, res) => {
+  res.send("RSS League Auth API is running.");
+});
+
 app.listen(PORT, () => {
-  console.log(`RSS League Auth running on port ${PORT}`);
+  console.log(`RSS League Auth API running on port ${PORT}`);
 });
