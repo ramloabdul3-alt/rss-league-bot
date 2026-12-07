@@ -19,7 +19,7 @@ from aiohttp import web
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 API_SECRET = os.getenv("DASHBOARD_API_SECRET")
-PORT = int(os.getenv("PORT", "8080"))
+PORT = int(os.getenv("SERVER_PORT", os.getenv("PORT", "8080")))
 
 DEFAULT_PREFIX = "!"
 SETTINGS_FILE = Path("guild_settings.json")
