@@ -1497,7 +1497,7 @@ if not API_SECRET:
     raise RuntimeError("DASHBOARD_API_SECRET is missing from environment variables.")
 
 
-bot.run(TOKEN)     type=discord.ActivityType.watching,
+type=discord.ActivityType.watching,
             name="Server Security"
         )
     )
@@ -1518,7 +1518,7 @@ if not TOKEN:
 if not API_SECRET:
     raise RuntimeError("DASHBOARD_API_SECRET environment variable is missing")
 
-bot.run(TOKEN)
+
 t banned.")
     except discord.Forbidden:
         return await respond(interaction, "I cannot unban that user.")
