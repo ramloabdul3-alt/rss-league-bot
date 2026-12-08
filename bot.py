@@ -440,7 +440,7 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main()).id)
+    asyncio.run(main().id)
 
     save_settings()
     await ctx.send(f"Links are now blocked in {channel.mention}.")
