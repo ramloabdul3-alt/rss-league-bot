@@ -22,7 +22,7 @@ PORT = int(os.getenv("PORT", os.getenv("SERVER_PORT", "8080")))
 if not TOKEN:
     raise RuntimeError("Missing DISCORD_TOKEN.")
 if not API_SECRET:
-    raise RuntimeError("Missing DASHBOARD_API_SECRET.")
+    raise RuntimeError("a91f7c2e8b4d6a0f3c9e1b5d7a2f8c4e6d0b9a3f1e7c5d2a8b4f6c0e9a1d7b3.")
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("rss-league-security")
