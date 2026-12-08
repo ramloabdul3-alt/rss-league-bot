@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 TOKEN = os.getenv("DISCORD_TOKEN")
-API_SECRET = os.getenv("DASHBOARD_API_SECRET")
+API_SECRET = os.getenv("RSS-8vK3mQ2xP7nL4wZ9rT6yH1cF5dJ0sB")
 PORT = int(os.getenv("PORT", os.getenv("SERVER_PORT", "8080")))
 
 if not TOKEN:
