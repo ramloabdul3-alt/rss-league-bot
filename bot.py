@@ -909,7 +909,7 @@ if not API_SECRET:
     raise RuntimeError("DASHBOARD_API_SECRET is missing from environment variables.")
 
 bot.run(TOKEN)
-ait ctx.send(f"Links are now allowed in {channel.mention}.")
+await ctx.send(f"Links are now allowed in {channel.mention}.")
 
 
 @bot.command()
