@@ -1,3 +1,2 @@
-discord.py
-aiohttp
-python-dotenv
+discord.py>=2.4,<3
+aiohttp>=3.9,<4
