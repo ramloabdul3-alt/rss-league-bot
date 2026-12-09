@@ -1,4 +1,3 @@
-
 const express = require("express");
 const session = require("express-session");
 const cors = require("cors");
@@ -18,6 +17,7 @@ const WEBSITE_URL = "https://rss-league-bot-1.onrender.com";
 
 const BOT_API_URL = process.env.BOT_API_URL;
 const DASHBOARD_API_SECRET = process.env.DASHBOARD_API_SECRET;
+const BOT_OWNER_ID = process.env.BOT_OWNER_ID;
 
 const DISCORD_API = "https://discord.com/api/v10";
 
@@ -51,6 +51,22 @@ function requireLogin(req, res, next) {
   if (!req.session || !req.session.user || !req.session.accessToken) {
     return res.status(401).json({
       error: "Please log in with Discord."
+    });
+  }
+
+  next();
+}
+
+function requireBotOwner(req, res, next) {
+  if (!BOT_OWNER_ID) {
+    return res.status(503).json({
+      error: "Bot owner is not configured."
+    });
+  }
+
+  if (String(req.session.user.id) !== String(BOT_OWNER_ID)) {
+    return res.status(403).json({
+      error: "Only the bot owner can change its global profile."
     });
   }
 
@@ -382,6 +398,61 @@ app.patch(
           })
         }
       );
+
+      res.json(data);
+
+    } catch (error) {
+      sendError(res, error);
+    }
+  }
+);
+
+// ==========================================
+// DASHBOARD: UPDATE BOT PROFILE
+// ==========================================
+
+app.patch(
+  "/api/dashboard/profile",
+  requireLogin,
+  requireBotOwner,
+  async (req, res) => {
+    try {
+      const { status, activity_type, activity } = req.body || {};
+
+      const allowedStatuses = [
+        "online",
+        "idle",
+        "dnd",
+        "invisible"
+      ];
+
+      const allowedActivities = [
+        "none",
+        "playing",
+        "watching",
+        "listening",
+        "competing"
+      ];
+
+      if (
+        !allowedStatuses.includes(status) ||
+        !allowedActivities.includes(activity_type) ||
+        typeof activity !== "string" ||
+        activity.length > 128
+      ) {
+        return res.status(400).json({
+          error: "Invalid bot profile settings."
+        });
+      }
+
+      const data = await botApi("/api/profile", {
+        method: "PATCH",
+        body: JSON.stringify({
+          status,
+          activity_type,
+          activity
+        })
+      });
 
       res.json(data);
 
