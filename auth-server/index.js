@@ -17,7 +17,10 @@ const WEBSITE_URL = "https://rss-league-bot-1.onrender.com";
 
 const BOT_API_URL = process.env.BOT_API_URL;
 const DASHBOARD_API_SECRET = process.env.DASHBOARD_API_SECRET;
-const BOT_OWNER_ID = process.env.BOT_OWNER_ID;
+
+// Uses the Render environment variable if set; otherwise uses your Discord ID.
+const BOT_OWNER_ID =
+  process.env.BOT_OWNER_ID || "1510670623754686514";
 
 const DISCORD_API = "https://discord.com/api/v10";
 
@@ -274,7 +277,8 @@ app.get("/api/me", (req, res) => {
   }
 
   res.json({
-    user: req.session.user
+    user: req.session.user,
+    isBotOwner: String(req.session.user.id) === String(BOT_OWNER_ID)
   });
 });
 
