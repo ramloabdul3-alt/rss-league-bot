@@ -174,7 +174,8 @@ class RSSBot(commands.Bot):
 bot = RSSBot(
     command_prefix=get_prefix,
     intents=intents,
-    allowed_mentions=discord.AllowedMentions.none()
+    allowed_mentions=discord.AllowedMentions.none(),
+    help_command=None
 )
 
 # =====================================================
