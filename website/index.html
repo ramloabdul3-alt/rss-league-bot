@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,17 +8,42 @@
   <title>RSS League — Dashboard</title>
 
   <style>
+    :root {
+      --bg: #101114;
+      --panel: #191a20;
+      --panel-2: #202127;
+      --border: #2b2c34;
+      --text: #f5f5f5;
+      --muted: #999ba7;
+      --blue: #7289ff;
+      --red: #f06b75;
+      --green: #68c99a;
+      --gold: #f2c879;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
-      background: #101114;
-      color: #f5f5f5;
+      background: var(--bg);
+      color: var(--text);
       font-family: Arial, sans-serif;
       min-height: 100vh;
+      overflow-x: hidden;
     }
 
     button, input, select { font: inherit; }
     button { cursor: pointer; }
+
+    /* Decorative snowfall layer */
+    #snowfall {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 20;
+      opacity: .55;
+    }
 
     .navbar {
       min-height: 70px;
@@ -26,7 +52,10 @@
       align-items: center;
       justify-content: space-between;
       border-bottom: 1px solid #292a30;
-      background: #141519;
+      background: rgba(20, 21, 25, .94);
+      backdrop-filter: blur(14px);
+      position: relative;
+      z-index: 30;
     }
 
     .brand {
@@ -35,7 +64,12 @@
       letter-spacing: 1px;
     }
 
-    .brand span { color: #7289ff; }
+    .brand span {
+      background: linear-gradient(100deg, var(--green), var(--gold), var(--red));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
 
     .nav-right {
       display: flex;
@@ -48,12 +82,15 @@
       height: 34px;
       border-radius: 50%;
       object-fit: cover;
+      border: 1px solid #ffffff25;
     }
 
     .container {
       width: 90%;
       max-width: 1100px;
       margin: 40px auto;
+      position: relative;
+      z-index: 1;
     }
 
     .welcome { margin-bottom: 25px; }
@@ -69,29 +106,44 @@
     }
 
     .muted, .welcome p {
-      color: #999ba7;
+      color: var(--muted);
       line-height: 1.6;
     }
 
     .panel {
-      background: #191a20;
-      border: 1px solid #2b2c34;
-      border-radius: 12px;
+      background: rgba(25, 26, 32, .94);
+      border: 1px solid var(--border);
+      border-radius: 16px;
       padding: 24px;
       margin-bottom: 22px;
+      box-shadow: 0 8px 30px #00000012;
+      animation: panel-enter .55s ease both;
     }
 
-    /* UPDATE COUNTDOWN */
-
+    /* Seasonal update countdown */
     .countdown-panel {
       position: relative;
       overflow: hidden;
-      background: linear-gradient(135deg, #191a20, #202b50);
-      border: 1px solid #343e68;
+      background:
+        radial-gradient(ellipse at 100% 0%, #f2c87918, transparent 38%),
+        radial-gradient(ellipse at 0% 100%, #68c99a18, transparent 42%),
+        linear-gradient(135deg, #191a20, #202b50);
+      border: 1px solid #65704b66;
+      box-shadow: 0 12px 38px #00000025;
+    }
+
+    .countdown-panel::before {
+      content: "✦";
+      position: absolute;
+      top: 16px;
+      right: 22px;
+      color: #f2c87999;
+      font-size: 34px;
+      animation: twinkle 3s ease-in-out infinite;
     }
 
     .countdown-label {
-      color: #91a0ff;
+      color: #b6d8b9;
       font-size: 12px;
       font-weight: 800;
       letter-spacing: 2px;
@@ -117,11 +169,17 @@
     }
 
     .countdown-box {
-      background: rgba(10, 12, 20, 0.5);
-      border: 1px solid #353b55;
-      border-radius: 10px;
+      background: rgba(10, 12, 20, .52);
+      border: 1px solid #ffffff17;
+      border-radius: 12px;
       padding: 20px 8px;
       text-align: center;
+      transition: transform .2s ease, border-color .2s ease;
+    }
+
+    .countdown-box:hover {
+      transform: translateY(-3px);
+      border-color: #f2c87977;
     }
 
     .countdown-number {
@@ -129,12 +187,12 @@
       font-size: clamp(26px, 5vw, 40px);
       font-weight: 800;
       font-variant-numeric: tabular-nums;
-      color: #ffffff;
+      color: #fff;
     }
 
     .countdown-unit {
       display: block;
-      color: #a5abc2;
+      color: #c4c6d2;
       font-size: 11px;
       letter-spacing: 1px;
       text-transform: uppercase;
@@ -142,7 +200,7 @@
     }
 
     .countdown-release {
-      color: #9298b0;
+      color: #b9bdcc;
       font-size: 12px;
       margin-top: 22px;
     }
@@ -154,6 +212,21 @@
       margin-top: 20px;
     }
 
+    .seasonal-note {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin-top: 18px;
+      color: #e5d7b4;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .seasonal-note span {
+      color: var(--green);
+      font-size: 18px;
+    }
+
     .servers {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -162,13 +235,20 @@
     }
 
     .server {
-      background: #202127;
+      background: var(--panel-2);
       border: 1px solid #30313a;
-      border-radius: 10px;
+      border-radius: 12px;
       padding: 18px;
       display: flex;
       flex-direction: column;
       gap: 13px;
+      transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+    }
+
+    .server:hover {
+      transform: translateY(-3px);
+      border-color: #68c99a66;
+      box-shadow: 0 10px 25px #00000020;
     }
 
     .server-top {
@@ -201,17 +281,23 @@
 
     .btn {
       border: 0;
-      border-radius: 7px;
+      border-radius: 9px;
       padding: 11px 16px;
       font-weight: 700;
-      transition: opacity .15s;
+      transition: transform .18s ease, filter .18s ease, box-shadow .18s ease;
     }
 
-    .btn:hover { opacity: .85; }
+    .btn:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .btn:active { transform: scale(.98); }
 
     .primary {
-      background: #5865f2;
+      background: linear-gradient(110deg, #5865f2, #6b79f7);
       color: white;
+      box-shadow: 0 5px 16px #5865f233;
     }
 
     .secondary {
@@ -232,6 +318,8 @@
       align-items: center;
       justify-content: center;
       padding: 25px;
+      position: relative;
+      z-index: 1;
     }
 
     .login-card {
@@ -239,15 +327,17 @@
       max-width: 430px;
       text-align: center;
       padding: 38px 28px;
-      background: #191a20;
+      background: rgba(25, 26, 32, .95);
       border: 1px solid #2b2c34;
-      border-radius: 14px;
+      border-radius: 18px;
+      box-shadow: 0 18px 60px #00000030;
+      animation: panel-enter .6s ease both;
     }
 
     .login-card h1 { margin-bottom: 12px; }
 
     .login-card p {
-      color: #999ba7;
+      color: var(--muted);
       line-height: 1.6;
       margin-bottom: 22px;
     }
@@ -266,7 +356,7 @@
     .settings-row:last-child { border-bottom: 0; }
 
     .settings-row p {
-      color: #999ba7;
+      color: var(--muted);
       font-size: 13px;
       margin-top: 5px;
     }
@@ -280,6 +370,7 @@
       position: relative;
       flex-shrink: 0;
       cursor: pointer;
+      transition: background .2s ease;
     }
 
     .switch::after {
@@ -294,7 +385,7 @@
       transition: .2s;
     }
 
-    .switch:checked { background: #5865f2; }
+    .switch:checked { background: #68a987; }
     .switch:checked::after { left: 25px; }
 
     .field {
@@ -302,13 +393,17 @@
       background: #101114;
       color: white;
       border: 1px solid #393a44;
-      border-radius: 7px;
+      border-radius: 9px;
       padding: 12px;
       margin-top: 9px;
       outline: none;
+      transition: border-color .2s ease, box-shadow .2s ease;
     }
 
-    .field:focus { border-color: #5865f2; }
+    .field:focus {
+      border-color: #68c99a;
+      box-shadow: 0 0 0 3px #68c99a18;
+    }
 
     .field-label {
       display: block;
@@ -336,6 +431,18 @@
       padding: 25px;
       border-top: 1px solid #292a30;
       font-size: 13px;
+      position: relative;
+      z-index: 1;
+    }
+
+    @keyframes panel-enter {
+      from { opacity: 0; transform: translateY(9px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes twinkle {
+      0%, 100% { opacity: .45; transform: rotate(0deg) scale(.9); }
+      50% { opacity: 1; transform: rotate(18deg) scale(1.12); }
     }
 
     @media (max-width: 600px) {
@@ -344,15 +451,26 @@
       h1 { font-size: 25px; }
       .panel { padding: 18px; }
       .settings-row { gap: 12px; }
-
       .countdown-timer { gap: 7px; }
       .countdown-box { padding: 16px 3px; }
       .countdown-unit { font-size: 9px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+      }
+
+      #snowfall { display: none; }
     }
   </style>
 </head>
 
 <body>
+  <canvas id="snowfall" aria-hidden="true"></canvas>
+
   <nav class="navbar">
     <div class="brand">RSS <span>LEAGUE</span></div>
 
@@ -384,7 +502,6 @@
       <p>Manage your servers and configure RSS League Bot.</p>
     </div>
 
-    <!-- UPDATE COUNTDOWN -->
     <section class="panel countdown-panel" id="countdownPanel">
       <div class="countdown-label">RSS LEAGUE BOT</div>
 
@@ -400,17 +517,14 @@
           <span class="countdown-number" id="countdownDays">00</span>
           <span class="countdown-unit">Days</span>
         </div>
-
         <div class="countdown-box">
           <span class="countdown-number" id="countdownHours">00</span>
           <span class="countdown-unit">Hours</span>
         </div>
-
         <div class="countdown-box">
           <span class="countdown-number" id="countdownMinutes">00</span>
           <span class="countdown-unit">Minutes</span>
         </div>
-
         <div class="countdown-box">
           <span class="countdown-number" id="countdownSeconds">00</span>
           <span class="countdown-unit">Seconds</span>
@@ -424,6 +538,11 @@
       <p class="countdown-released" id="countdownReleased">
         The update is now released. Thank you for your support!
       </p>
+
+      <div class="seasonal-note">
+        <span>❄</span>
+        <p>A little festive season styling for the RSS League dashboard.</p>
+      </div>
     </section>
 
     <section id="serverSection" class="panel">
@@ -509,9 +628,7 @@
 
     let currentGuildId = null;
 
-    // COUNTDOWN SETTINGS
-    // One week from December 9, 2026.
-    // Change this date to adjust the countdown.
+    // Update countdown target
     const countdownTarget = new Date(
       "2026-12-16T00:00:00+03:00"
     ).getTime();
@@ -552,6 +669,71 @@
 
     updateCountdown();
     setInterval(updateCountdown, 1000);
+
+    // Lightweight snowfall effect
+    (() => {
+      const canvas = document.getElementById("snowfall");
+      const ctx = canvas.getContext("2d");
+      const reducedMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+
+      if (reducedMotion) return;
+
+      let width = 0;
+      let height = 0;
+      let flakes = [];
+
+      function resizeSnow() {
+        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+
+        canvas.width = width * ratio;
+        canvas.height = height * ratio;
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+        const amount = Math.min(75, Math.floor(width / 10));
+        flakes = Array.from({ length: amount }, () => ({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          radius: Math.random() * 2 + 0.6,
+          speed: Math.random() * 0.7 + 0.25,
+          drift: Math.random() * 0.5 - 0.25,
+          opacity: Math.random() * 0.45 + 0.2
+        }));
+      }
+
+      function drawSnow() {
+        ctx.clearRect(0, 0, width, height);
+
+        for (const flake of flakes) {
+          ctx.beginPath();
+          ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(235, 242, 255, ${flake.opacity})`;
+          ctx.fill();
+
+          flake.y += flake.speed;
+          flake.x += flake.drift;
+
+          if (flake.y > height + 4) {
+            flake.y = -5;
+            flake.x = Math.random() * width;
+          }
+
+          if (flake.x > width + 5) flake.x = -5;
+          if (flake.x < -5) flake.x = width + 5;
+        }
+
+        requestAnimationFrame(drawSnow);
+      }
+
+      resizeSnow();
+      window.addEventListener("resize", resizeSnow);
+      drawSnow();
+    })();
 
     function avatarUrl(user) {
       if (!user || !user.avatar) return "";
@@ -810,4 +992,4 @@
     startDashboard();
   </script>
 </body>
-    </html>
+  </html>
