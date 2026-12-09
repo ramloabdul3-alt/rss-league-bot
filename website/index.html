@@ -8,102 +8,346 @@
 
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      background: #101114; color: #f5f5f5;
-      font-family: Arial, sans-serif; min-height: 100vh;
+      background: #101114;
+      color: #f5f5f5;
+      font-family: Arial, sans-serif;
+      min-height: 100vh;
     }
+
     button, input, select { font: inherit; }
     button { cursor: pointer; }
+
     .navbar {
-      min-height: 70px; padding: 0 7%; display: flex;
-      align-items: center; justify-content: space-between;
-      border-bottom: 1px solid #292a30; background: #141519;
+      min-height: 70px;
+      padding: 0 7%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #292a30;
+      background: #141519;
     }
-    .brand { font-size: 21px; font-weight: 800; letter-spacing: 1px; }
+
+    .brand {
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: 1px;
+    }
+
     .brand span { color: #7289ff; }
-    .nav-right { display: flex; align-items: center; gap: 12px; }
-    .user-avatar { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
-    .container { width: 90%; max-width: 1100px; margin: 40px auto; }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .user-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+
+    .container {
+      width: 90%;
+      max-width: 1100px;
+      margin: 40px auto;
+    }
+
     .welcome { margin-bottom: 25px; }
-    h1 { font-size: 29px; margin-bottom: 9px; }
-    h2 { font-size: 19px; margin-bottom: 8px; }
-    .muted, .welcome p { color: #999ba7; line-height: 1.6; }
+
+    h1 {
+      font-size: 29px;
+      margin-bottom: 9px;
+    }
+
+    h2 {
+      font-size: 19px;
+      margin-bottom: 8px;
+    }
+
+    .muted, .welcome p {
+      color: #999ba7;
+      line-height: 1.6;
+    }
+
     .panel {
-      background: #191a20; border: 1px solid #2b2c34;
-      border-radius: 12px; padding: 24px; margin-bottom: 22px;
+      background: #191a20;
+      border: 1px solid #2b2c34;
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 22px;
     }
+
+    /* UPDATE COUNTDOWN */
+
+    .countdown-panel {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, #191a20, #202b50);
+      border: 1px solid #343e68;
+    }
+
+    .countdown-label {
+      color: #91a0ff;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      margin-bottom: 12px;
+    }
+
+    .countdown-panel h2 {
+      font-size: clamp(23px, 4vw, 32px);
+      margin-bottom: 12px;
+    }
+
+    .countdown-description {
+      color: #b8bac8;
+      line-height: 1.6;
+      margin-bottom: 25px;
+      max-width: 650px;
+    }
+
+    .countdown-timer {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .countdown-box {
+      background: rgba(10, 12, 20, 0.5);
+      border: 1px solid #353b55;
+      border-radius: 10px;
+      padding: 20px 8px;
+      text-align: center;
+    }
+
+    .countdown-number {
+      display: block;
+      font-size: clamp(26px, 5vw, 40px);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+    }
+
+    .countdown-unit {
+      display: block;
+      color: #a5abc2;
+      font-size: 11px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-top: 8px;
+    }
+
+    .countdown-release {
+      color: #9298b0;
+      font-size: 12px;
+      margin-top: 22px;
+    }
+
+    .countdown-released {
+      display: none;
+      color: #7ee6a2;
+      font-weight: 700;
+      margin-top: 20px;
+    }
+
     .servers {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 15px; margin-top: 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 15px;
+      margin-top: 20px;
     }
+
     .server {
-      background: #202127; border: 1px solid #30313a; border-radius: 10px;
-      padding: 18px; display: flex; flex-direction: column; gap: 13px;
+      background: #202127;
+      border: 1px solid #30313a;
+      border-radius: 10px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
     }
-    .server-top { display: flex; align-items: center; gap: 12px; }
+
+    .server-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
     .server-icon {
-      width: 48px; height: 48px; border-radius: 12px;
-      background: #30313a; object-fit: cover; flex-shrink: 0;
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: #30313a;
+      object-fit: cover;
+      flex-shrink: 0;
     }
-    .server-name { font-weight: 700; overflow-wrap: anywhere; }
-    .status { font-size: 12px; color: #a5a6b0; margin-top: 5px; }
+
+    .server-name {
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+
+    .status {
+      font-size: 12px;
+      color: #a5a6b0;
+      margin-top: 5px;
+    }
+
     .status.online { color: #58d68d; }
+
     .btn {
-      border: 0; border-radius: 7px; padding: 11px 16px;
-      font-weight: 700; transition: opacity .15s;
+      border: 0;
+      border-radius: 7px;
+      padding: 11px 16px;
+      font-weight: 700;
+      transition: opacity .15s;
     }
+
     .btn:hover { opacity: .85; }
-    .primary { background: #5865f2; color: white; }
-    .secondary { background: #30313a; color: white; }
-    .small { padding: 8px 12px; font-size: 13px; }
+
+    .primary {
+      background: #5865f2;
+      color: white;
+    }
+
+    .secondary {
+      background: #30313a;
+      color: white;
+    }
+
+    .small {
+      padding: 8px 12px;
+      font-size: 13px;
+    }
+
     .hidden { display: none !important; }
+
     .login-screen {
-      min-height: calc(100vh - 70px); display: flex;
-      align-items: center; justify-content: center; padding: 25px;
+      min-height: calc(100vh - 70px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 25px;
     }
+
     .login-card {
-      width: 100%; max-width: 430px; text-align: center; padding: 38px 28px;
-      background: #191a20; border: 1px solid #2b2c34; border-radius: 14px;
+      width: 100%;
+      max-width: 430px;
+      text-align: center;
+      padding: 38px 28px;
+      background: #191a20;
+      border: 1px solid #2b2c34;
+      border-radius: 14px;
     }
+
     .login-card h1 { margin-bottom: 12px; }
-    .login-card p { color: #999ba7; line-height: 1.6; margin-bottom: 22px; }
+
+    .login-card p {
+      color: #999ba7;
+      line-height: 1.6;
+      margin-bottom: 22px;
+    }
+
     .login-card .btn { width: 100%; }
+
     .settings-row {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 20px; padding: 17px 0; border-bottom: 1px solid #30313a;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 17px 0;
+      border-bottom: 1px solid #30313a;
     }
+
     .settings-row:last-child { border-bottom: 0; }
-    .settings-row p { color: #999ba7; font-size: 13px; margin-top: 5px; }
-    .switch {
-      width: 48px; height: 26px; appearance: none; background: #454650;
-      border-radius: 20px; position: relative; flex-shrink: 0; cursor: pointer;
+
+    .settings-row p {
+      color: #999ba7;
+      font-size: 13px;
+      margin-top: 5px;
     }
+
+    .switch {
+      width: 48px;
+      height: 26px;
+      appearance: none;
+      background: #454650;
+      border-radius: 20px;
+      position: relative;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
     .switch::after {
-      content: ""; position: absolute; width: 20px; height: 20px;
-      top: 3px; left: 3px; background: white; border-radius: 50%;
+      content: "";
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      top: 3px;
+      left: 3px;
+      background: white;
+      border-radius: 50%;
       transition: .2s;
     }
+
     .switch:checked { background: #5865f2; }
     .switch:checked::after { left: 25px; }
+
     .field {
-      width: 100%; background: #101114; color: white;
-      border: 1px solid #393a44; border-radius: 7px;
-      padding: 12px; margin-top: 9px; outline: none;
+      width: 100%;
+      background: #101114;
+      color: white;
+      border: 1px solid #393a44;
+      border-radius: 7px;
+      padding: 12px;
+      margin-top: 9px;
+      outline: none;
     }
+
     .field:focus { border-color: #5865f2; }
-    .field-label { display: block; margin-top: 17px; font-weight: 700; }
-    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
-    .message { color: #aeb2c0; margin-top: 14px; font-size: 13px; line-height: 1.5; }
-    .footer {
-      text-align: center; color: #777985; padding: 25px;
-      border-top: 1px solid #292a30; font-size: 13px;
+
+    .field-label {
+      display: block;
+      margin-top: 17px;
+      font-weight: 700;
     }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 20px;
+    }
+
+    .message {
+      color: #aeb2c0;
+      margin-top: 14px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .footer {
+      text-align: center;
+      color: #777985;
+      padding: 25px;
+      border-top: 1px solid #292a30;
+      font-size: 13px;
+    }
+
     @media (max-width: 600px) {
       .navbar { padding: 0 5%; }
       .container { margin: 28px auto; }
       h1 { font-size: 25px; }
       .panel { padding: 18px; }
       .settings-row { gap: 12px; }
+
+      .countdown-timer { gap: 7px; }
+      .countdown-box { padding: 16px 3px; }
+      .countdown-unit { font-size: 9px; }
     }
   </style>
 </head>
@@ -111,6 +355,7 @@
 <body>
   <nav class="navbar">
     <div class="brand">RSS <span>LEAGUE</span></div>
+
     <div class="nav-right">
       <span id="navUsername" class="muted"></span>
       <img id="navAvatar" class="user-avatar hidden" alt="User avatar">
@@ -122,10 +367,14 @@
     <div class="login-card">
       <h1>RSS League</h1>
       <p>Manage your servers, moderation settings, and bot presence.</p>
+
       <a href="https://rss-league-auth.onrender.com/auth/discord">
         <button class="btn primary">Login with Discord</button>
       </a>
-      <p class="message" id="loginMessage">Secure Discord authentication required.</p>
+
+      <p class="message" id="loginMessage">
+        Secure Discord authentication required.
+      </p>
     </div>
   </section>
 
@@ -134,6 +383,48 @@
       <h1 id="welcomeTitle">Dashboard</h1>
       <p>Manage your servers and configure RSS League Bot.</p>
     </div>
+
+    <!-- UPDATE COUNTDOWN -->
+    <section class="panel countdown-panel" id="countdownPanel">
+      <div class="countdown-label">RSS LEAGUE BOT</div>
+
+      <h2 id="countdownTitle">The Next Update Is Coming</h2>
+
+      <p class="countdown-description">
+        New moderation features, improved AutoMod,
+        advanced permissions, and more.
+      </p>
+
+      <div class="countdown-timer" id="countdownTimer">
+        <div class="countdown-box">
+          <span class="countdown-number" id="countdownDays">00</span>
+          <span class="countdown-unit">Days</span>
+        </div>
+
+        <div class="countdown-box">
+          <span class="countdown-number" id="countdownHours">00</span>
+          <span class="countdown-unit">Hours</span>
+        </div>
+
+        <div class="countdown-box">
+          <span class="countdown-number" id="countdownMinutes">00</span>
+          <span class="countdown-unit">Minutes</span>
+        </div>
+
+        <div class="countdown-box">
+          <span class="countdown-number" id="countdownSeconds">00</span>
+          <span class="countdown-unit">Seconds</span>
+        </div>
+      </div>
+
+      <p class="countdown-release" id="countdownRelease">
+        Planned release: December 16, 2026
+      </p>
+
+      <p class="countdown-released" id="countdownReleased">
+        The update is now released. Thank you for your support!
+      </p>
+    </section>
 
     <section id="serverSection" class="panel">
       <h2>Your servers</h2>
@@ -147,12 +438,18 @@
       <p class="muted">Configure moderation settings for this server.</p>
 
       <div class="settings-row">
-        <div><strong>AutoMod</strong><p>Enable automatic moderation.</p></div>
+        <div>
+          <strong>AutoMod</strong>
+          <p>Enable automatic moderation.</p>
+        </div>
         <input id="automod" class="switch" type="checkbox">
       </div>
 
       <div class="settings-row">
-        <div><strong>Block links</strong><p>Enable the link filter.</p></div>
+        <div>
+          <strong>Block links</strong>
+          <p>Enable the link filter.</p>
+        </div>
         <input id="blockLinks" class="switch" type="checkbox">
       </div>
 
@@ -163,6 +460,7 @@
         <button class="btn primary" onclick="saveSettings()">Save changes</button>
         <button class="btn secondary" onclick="backToServers()">Back to servers</button>
       </div>
+
       <p id="settingsMessage" class="message"></p>
     </section>
 
@@ -194,6 +492,7 @@
       <div class="actions">
         <button class="btn primary" onclick="saveProfile()">Save bot profile</button>
       </div>
+
       <p id="profileMessage" class="message">
         Profile changes apply to the bot wherever it is installed.
       </p>
@@ -209,6 +508,50 @@
     const serversContainer = document.getElementById("servers");
 
     let currentGuildId = null;
+
+    // COUNTDOWN SETTINGS
+    // One week from December 9, 2026.
+    // Change this date to adjust the countdown.
+    const countdownTarget = new Date(
+      "2026-12-16T00:00:00+03:00"
+    ).getTime();
+
+    function updateCountdown() {
+      const remaining = countdownTarget - Date.now();
+
+      const timer = document.getElementById("countdownTimer");
+      const title = document.getElementById("countdownTitle");
+      const release = document.getElementById("countdownRelease");
+      const released = document.getElementById("countdownReleased");
+
+      if (remaining <= 0) {
+        timer.style.display = "none";
+        title.textContent = "The Update Is Released!";
+        release.style.display = "none";
+        released.style.display = "block";
+        return;
+      }
+
+      const days = Math.floor(remaining / 86400000);
+      const hours = Math.floor((remaining % 86400000) / 3600000);
+      const minutes = Math.floor((remaining % 3600000) / 60000);
+      const seconds = Math.floor((remaining % 60000) / 1000);
+
+      document.getElementById("countdownDays").textContent =
+        String(days).padStart(2, "0");
+
+      document.getElementById("countdownHours").textContent =
+        String(hours).padStart(2, "0");
+
+      document.getElementById("countdownMinutes").textContent =
+        String(minutes).padStart(2, "0");
+
+      document.getElementById("countdownSeconds").textContent =
+        String(seconds).padStart(2, "0");
+    }
+
+    updateCountdown();
+    setInterval(updateCountdown, 1000);
 
     function avatarUrl(user) {
       if (!user || !user.avatar) return "";
@@ -237,7 +580,9 @@
       if (response.status === 401) {
         throw new Error("Your session expired. Please log in again.");
       }
+
       if (!response.ok) throw new Error(data.error || "Request failed.");
+
       return data;
     }
 
@@ -251,11 +596,13 @@
         document.getElementById("logoutBtn").classList.remove("hidden");
 
         const user = data.user;
+
         document.getElementById("navUsername").textContent =
           user.global_name || user.username || "";
 
         const avatar = document.getElementById("navAvatar");
         const image = avatarUrl(user);
+
         if (image) {
           avatar.src = image;
           avatar.classList.remove("hidden");
@@ -273,7 +620,10 @@
     function showLogin(message = "") {
       dashboard.classList.add("hidden");
       loginScreen.classList.remove("hidden");
-      if (message) document.getElementById("loginMessage").textContent = message;
+
+      if (message) {
+        document.getElementById("loginMessage").textContent = message;
+      }
     }
 
     async function loadServers() {
@@ -301,19 +651,23 @@
             "https://cdn.discordapp.com/embed/avatars/0.png";
 
           const details = document.createElement("div");
+
           const name = document.createElement("div");
           name.className = "server-name";
           name.textContent = server.name;
 
           const status = document.createElement("div");
           status.className = "status " + (server.botInstalled ? "online" : "");
-          status.textContent = server.botInstalled ? "Bot is installed" : "Bot not installed";
+          status.textContent = server.botInstalled
+            ? "Bot is installed"
+            : "Bot not installed";
 
           details.append(name, status);
           top.append(icon, details);
 
           const button = document.createElement("button");
-          button.className = "btn " + (server.botInstalled ? "primary" : "secondary");
+          button.className = "btn " +
+            (server.botInstalled ? "primary" : "secondary");
 
           if (server.botInstalled) {
             button.textContent = "Configure";
@@ -336,23 +690,37 @@
         "?client_id=1573590108014379128" +
         "&scope=bot%20applications.commands" +
         "&permissions=0&guild_id=" + encodeURIComponent(guildId);
+
       window.location.href = url;
     }
 
     async function openSettings(server) {
       currentGuildId = server.id;
-      document.getElementById("settingsTitle").textContent = server.name + " settings";
+
+      document.getElementById("settingsTitle").textContent =
+        server.name + " settings";
+
       document.getElementById("settingsMessage").textContent = "Loading settings...";
+
       document.getElementById("serverSection").classList.add("hidden");
       document.getElementById("settingsSection").classList.remove("hidden");
 
       try {
-        const data = await api("/api/dashboard/guilds/" + encodeURIComponent(server.id));
+        const data = await api(
+          "/api/dashboard/guilds/" + encodeURIComponent(server.id)
+        );
+
         const settings = data.settings || data;
 
-        document.getElementById("automod").checked = settings.automod !== false;
-        document.getElementById("blockLinks").checked = settings.block_links === true;
-        document.getElementById("prefix").value = settings.prefix || "!";
+        document.getElementById("automod").checked =
+          settings.automod !== false;
+
+        document.getElementById("blockLinks").checked =
+          settings.block_links === true;
+
+        document.getElementById("prefix").value =
+          settings.prefix || "!";
+
         document.getElementById("settingsMessage").textContent = "";
       } catch (error) {
         document.getElementById("settingsMessage").textContent = error.message;
@@ -371,15 +739,22 @@
       }
 
       message.textContent = "Saving...";
+
       try {
-        await api("/api/dashboard/guilds/" + encodeURIComponent(currentGuildId) + "/settings", {
-          method: "PATCH",
-          body: JSON.stringify({
-            automod: document.getElementById("automod").checked,
-            block_links: document.getElementById("blockLinks").checked,
-            prefix
-          })
-        });
+        await api(
+          "/api/dashboard/guilds/" +
+          encodeURIComponent(currentGuildId) +
+          "/settings",
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              automod: document.getElementById("automod").checked,
+              block_links: document.getElementById("blockLinks").checked,
+              prefix
+            })
+          }
+        );
+
         message.textContent = "Settings saved successfully.";
       } catch (error) {
         message.textContent = error.message;
@@ -398,11 +773,17 @@
       }
 
       message.textContent = "Saving profile...";
+
       try {
         await api("/api/dashboard/profile", {
           method: "PATCH",
-          body: JSON.stringify({ status, activity_type: activityType, activity })
+          body: JSON.stringify({
+            status,
+            activity_type: activityType,
+            activity
+          })
         });
+
         message.textContent = "Bot profile updated.";
       } catch (error) {
         message.textContent = error.message +
@@ -422,10 +803,11 @@
       } catch (error) {
         console.error(error);
       }
+
       window.location.reload();
     }
 
     startDashboard();
   </script>
 </body>
-</html>
+    </html>
