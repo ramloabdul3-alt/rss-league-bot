@@ -55,18 +55,144 @@
       z-index:30;
     }
 
+    /* RSS LEAGUE BRAND */
     .brand {
       position:relative;
+      display:inline-flex;
+      align-items:center;
+      gap:7px;
       font-size:21px;
       font-weight:800;
       letter-spacing:1px;
+      white-space:nowrap;
+      isolation:isolate;
     }
 
-    .brand span {
-      background:linear-gradient(100deg,var(--green),var(--gold),#f06b75);
+    .brand-name {
+      position:relative;
+      display:inline-block;
+      background:linear-gradient(
+        110deg,
+        var(--green),
+        var(--gold),
+        #f06b75,
+        #e9f8ff,
+        var(--green)
+      );
+      background-size:300% 100%;
       -webkit-background-clip:text;
       background-clip:text;
       color:transparent;
+      animation:
+        brandGradient 12s ease-in-out infinite,
+        brandGlow 5s ease-in-out infinite;
+    }
+
+    /* Small drifting snow around the letters */
+    .brand-name::before,
+    .brand-name::after {
+      content:"";
+      position:absolute;
+      width:4px;
+      height:4px;
+      border-radius:50%;
+      background:#f1f8ff;
+      pointer-events:none;
+      box-shadow:0 0 7px #dceeff;
+    }
+
+    .brand-name::before {
+      top:1px;
+      left:15%;
+      animation:brandSnowOne 4s ease-in-out infinite;
+    }
+
+    .brand-name::after {
+      top:5px;
+      right:12%;
+      animation:brandSnowTwo 5s ease-in-out infinite;
+    }
+
+    /* CSS-DRAWN SANTA HAT — NO EMOJI */
+    .santa-hat {
+      position:relative;
+      display:inline-block;
+      width:31px;
+      height:29px;
+      flex-shrink:0;
+      transform-origin:bottom center;
+      animation:hatFloat 3.5s ease-in-out infinite;
+      filter:drop-shadow(0 2px 5px #e34b4b55);
+      margin-left:1px;
+    }
+
+    .santa-hat .hat-body {
+      position:absolute;
+      width:0;
+      height:0;
+      left:5px;
+      top:1px;
+      border-left:3px solid transparent;
+      border-right:20px solid transparent;
+      border-bottom:24px solid #d93645;
+      transform:rotate(13deg);
+      border-radius:3px;
+    }
+
+    .santa-hat .hat-trim {
+      position:absolute;
+      width:27px;
+      height:8px;
+      left:1px;
+      bottom:3px;
+      background:linear-gradient(180deg,#fff,#e7edf4);
+      border-radius:10px;
+      box-shadow:0 0 6px #ffffff55;
+      transform:rotate(-5deg);
+    }
+
+    .santa-hat .hat-pom {
+      position:absolute;
+      width:9px;
+      height:9px;
+      right:0;
+      top:0;
+      background:#fff;
+      border-radius:50%;
+      box-shadow:0 0 7px #ffffff99;
+    }
+
+    @keyframes brandGradient {
+      0%,100% { background-position:0% 50%; }
+      50% { background-position:100% 50%; }
+    }
+
+    @keyframes brandGlow {
+      0%,100% {
+        text-shadow:0 0 4px #68c99a22;
+      }
+      50% {
+        text-shadow:
+          0 0 8px #68c99a66,
+          0 0 15px #dceeff44;
+      }
+    }
+
+    @keyframes hatFloat {
+      0%,100% { transform:rotate(-7deg) translateY(0); }
+      50% { transform:rotate(5deg) translateY(-3px); }
+    }
+
+    @keyframes brandSnowOne {
+      0%,100% { opacity:0; transform:translate(0,0); }
+      30% { opacity:.9; }
+      75% { opacity:.5; transform:translate(-5px,12px); }
+    }
+
+    @keyframes brandSnowTwo {
+      0%,100% { opacity:0; transform:translate(0,0); }
+      35% { opacity:.8; }
+      80% { opacity:.4; transform:translate(5px,10px); }
     }
 
     .nav-right {
@@ -482,6 +608,8 @@
       .countdown-timer { gap:7px; }
       .countdown-box { padding:16px 3px; }
       .countdown-unit { font-size:9px; }
+      .brand { font-size:18px; gap:5px; }
+      .santa-hat { transform:scale(.9); }
     }
 
     @media(prefers-reduced-motion:reduce) {
@@ -499,7 +627,15 @@
   <canvas id="snowfall" aria-hidden="true"></canvas>
 
   <nav class="navbar">
-    <div class="brand">RSS <span>LEAGUE</span></div>
+    <div class="brand">
+      RSS
+      <span class="brand-name">LEAGUE</span>
+      <span class="santa-hat" aria-label="Santa hat">
+        <span class="hat-body"></span>
+        <span class="hat-trim"></span>
+        <span class="hat-pom"></span>
+      </span>
+    </div>
 
     <div class="nav-right">
       <span id="navUsername" class="muted"></span>
@@ -684,7 +820,7 @@
 
     let currentGuildId = null;
 
-    // Update release date
+    // Update release date — unchanged
     const countdownTarget = new Date(
       "2026-12-16T00:00:00+03:00"
     ).getTime();
@@ -749,7 +885,7 @@
     updateCountdown();
     setInterval(updateCountdown, 1000);
 
-    // Snowfall effect
+    // Existing full-page snowfall effect
     (() => {
       const canvas = document.getElementById("snowfall");
       const ctx = canvas.getContext("2d");
