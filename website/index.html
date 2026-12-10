@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -8,491 +9,488 @@
 
   <style>
     :root {
-      --bg: #101114;
-      --panel: #191a20;
-      --panel-2: #202127;
-      --border: #2b2c34;
-      --text: #f5f5f5;
-      --muted: #999ba7;
-      --blue: #7289ff;
-      --red: #f06b75;
-      --green: #68c99a;
-      --gold: #f2c879;
+      --bg:#101114;
+      --panel:#191a20;
+      --panel2:#202127;
+      --border:#2b2c34;
+      --text:#f5f5f5;
+      --muted:#999ba7;
+      --green:#68c99a;
+      --gold:#f2c879;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing:border-box; margin:0; padding:0; }
 
     body {
-      background: var(--bg);
-      color: var(--text);
-      font-family: Arial, sans-serif;
-      min-height: 100vh;
-      overflow-x: hidden;
+      background:var(--bg);
+      color:var(--text);
+      font-family:Arial,sans-serif;
+      min-height:100vh;
+      overflow-x:hidden;
     }
 
-    button, input, select { font: inherit; }
-    button { cursor: pointer; }
+    button,input,select { font:inherit; }
+    button { cursor:pointer; }
 
-    /* Decorative snowfall layer */
     #snowfall {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      z-index: 20;
-      opacity: .55;
+      position:fixed;
+      inset:0;
+      width:100%;
+      height:100%;
+      pointer-events:none;
+      z-index:20;
+      opacity:.45;
     }
 
     .navbar {
-      min-height: 70px;
-      padding: 0 7%;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      border-bottom: 1px solid #292a30;
-      background: rgba(20, 21, 25, .94);
-      backdrop-filter: blur(14px);
-      position: relative;
-      z-index: 30;
+      min-height:70px;
+      padding:0 7%;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      border-bottom:1px solid #292a30;
+      background:rgba(20,21,25,.96);
+      backdrop-filter:blur(14px);
+      position:relative;
+      z-index:30;
     }
 
     .brand {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      font-size: 21px;
-      font-weight: 800;
-      letter-spacing: 1px;
-      white-space: nowrap;
+      position:relative;
+      font-size:21px;
+      font-weight:800;
+      letter-spacing:1px;
     }
 
     .brand span {
-      background: linear-gradient(100deg, var(--green), var(--gold), var(--red));
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-
-    /* Animated Santa hat above the brand */
-    .santa-hat {
-      position: absolute;
-      width: 31px;
-      height: 28px;
-      top: -18px;
-      right: -7px;
-      z-index: 2;
-      transform-origin: 80% 90%;
-      animation: santa-hat-sway 2.8s ease-in-out infinite;
-      pointer-events: none;
-      overflow: visible;
-    }
-
-    @keyframes santa-hat-sway {
-      0%, 100% { transform: rotate(8deg) translateY(0); }
-      50% { transform: rotate(-7deg) translateY(-2px); }
+      background:linear-gradient(100deg,var(--green),var(--gold),#f06b75);
+      -webkit-background-clip:text;
+      background-clip:text;
+      color:transparent;
     }
 
     .nav-right {
-      display: flex;
-      align-items: center;
-      gap: 12px;
+      display:flex;
+      align-items:center;
+      gap:12px;
     }
 
     .user-avatar {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      object-fit: cover;
-      border: 1px solid #ffffff25;
+      width:34px;
+      height:34px;
+      border-radius:50%;
+      object-fit:cover;
+      border:1px solid #ffffff25;
     }
 
     .container {
-      width: 90%;
-      max-width: 1100px;
-      margin: 40px auto;
-      position: relative;
-      z-index: 1;
+      width:90%;
+      max-width:1100px;
+      margin:40px auto;
+      position:relative;
+      z-index:1;
     }
 
-    .welcome { margin-bottom: 25px; }
+    .welcome { margin-bottom:25px; }
 
-    h1 {
-      font-size: 29px;
-      margin-bottom: 9px;
-    }
+    h1 { font-size:29px; margin-bottom:9px; }
+    h2 { font-size:19px; margin-bottom:8px; }
 
-    h2 {
-      font-size: 19px;
-      margin-bottom: 8px;
-    }
-
-    .muted, .welcome p {
-      color: var(--muted);
-      line-height: 1.6;
+    .muted,.welcome p {
+      color:var(--muted);
+      line-height:1.6;
     }
 
     .panel {
-      background: rgba(25, 26, 32, .94);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 24px;
-      margin-bottom: 22px;
-      box-shadow: 0 8px 30px #00000012;
-      animation: panel-enter .55s ease both;
+      background:rgba(25,26,32,.96);
+      border:1px solid var(--border);
+      border-radius:16px;
+      padding:24px;
+      margin-bottom:22px;
+      box-shadow:0 8px 30px #00000012;
+      animation:enter .45s ease both;
     }
 
-    /* Seasonal update countdown */
     .countdown-panel {
-      position: relative;
-      overflow: hidden;
+      position:relative;
+      overflow:hidden;
       background:
-        radial-gradient(ellipse at 100% 0%, #f2c87918, transparent 38%),
-        radial-gradient(ellipse at 0% 100%, #68c99a18, transparent 42%),
-        linear-gradient(135deg, #191a20, #202b50);
-      border: 1px solid #65704b66;
-      box-shadow: 0 12px 38px #00000025;
+        radial-gradient(ellipse at 100% 0%,#f2c87918,transparent 38%),
+        radial-gradient(ellipse at 0% 100%,#68c99a18,transparent 42%),
+        linear-gradient(135deg,#191a20,#202b50);
+      border:1px solid #65704b66;
     }
 
     .countdown-panel::before {
-      content: "✦";
-      position: absolute;
-      top: 16px;
-      right: 22px;
-      color: #f2c87999;
-      font-size: 34px;
-      animation: twinkle 3s ease-in-out infinite;
+      content:"✦";
+      position:absolute;
+      top:16px;
+      right:22px;
+      color:#f2c87999;
+      font-size:34px;
+      animation:twinkle 3s infinite;
     }
 
     .countdown-label {
-      color: #b6d8b9;
-      font-size: 12px;
-      font-weight: 800;
-      letter-spacing: 2px;
-      margin-bottom: 12px;
+      color:#b6d8b9;
+      font-size:12px;
+      font-weight:800;
+      letter-spacing:2px;
+      margin-bottom:12px;
     }
 
     .countdown-panel h2 {
-      font-size: clamp(23px, 4vw, 32px);
-      margin-bottom: 12px;
+      font-size:clamp(23px,4vw,32px);
+      margin-bottom:12px;
     }
 
     .countdown-description {
-      color: #b8bac8;
-      line-height: 1.6;
-      margin-bottom: 25px;
-      max-width: 650px;
+      color:#b8bac8;
+      line-height:1.6;
+      margin-bottom:25px;
+      max-width:650px;
     }
 
     .countdown-timer {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
+      display:grid;
+      grid-template-columns:repeat(4,minmax(0,1fr));
+      gap:12px;
     }
 
     .countdown-box {
-      background: rgba(10, 12, 20, .52);
-      border: 1px solid #ffffff17;
-      border-radius: 12px;
-      padding: 20px 8px;
-      text-align: center;
-      transition: transform .2s ease, border-color .2s ease;
-    }
-
-    .countdown-box:hover {
-      transform: translateY(-3px);
-      border-color: #f2c87977;
+      background:rgba(10,12,20,.52);
+      border:1px solid #ffffff17;
+      border-radius:12px;
+      padding:20px 8px;
+      text-align:center;
     }
 
     .countdown-number {
-      display: block;
-      font-size: clamp(26px, 5vw, 40px);
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-      color: #fff;
+      display:block;
+      font-size:clamp(26px,5vw,40px);
+      font-weight:800;
+      font-variant-numeric:tabular-nums;
     }
 
     .countdown-unit {
-      display: block;
-      color: #c4c6d2;
-      font-size: 11px;
-      letter-spacing: 1px;
-      text-transform: uppercase;
-      margin-top: 8px;
+      display:block;
+      color:#c4c6d2;
+      font-size:11px;
+      letter-spacing:1px;
+      text-transform:uppercase;
+      margin-top:8px;
     }
 
     .countdown-release {
-      color: #b9bdcc;
-      font-size: 12px;
-      margin-top: 22px;
-    }
-
-    .countdown-released {
-      display: none;
-      color: #7ee6a2;
-      font-weight: 700;
-      margin-top: 20px;
+      color:#b9bdcc;
+      font-size:12px;
+      margin-top:22px;
     }
 
     .seasonal-note {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      margin-top: 18px;
-      color: #e5d7b4;
-      font-size: 12px;
-      line-height: 1.5;
+      display:flex;
+      align-items:center;
+      gap:9px;
+      margin-top:18px;
+      color:#e5d7b4;
+      font-size:12px;
+      line-height:1.5;
     }
 
     .seasonal-note span {
-      color: var(--green);
-      font-size: 18px;
+      color:var(--green);
+      font-size:18px;
     }
 
     .servers {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 15px;
-      margin-top: 20px;
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+      gap:15px;
+      margin-top:20px;
     }
 
     .server {
-      background: var(--panel-2);
-      border: 1px solid #30313a;
-      border-radius: 12px;
-      padding: 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 13px;
-      transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+      background:var(--panel2);
+      border:1px solid #30313a;
+      border-radius:12px;
+      padding:18px;
+      display:flex;
+      flex-direction:column;
+      gap:13px;
+      transition:.2s;
     }
 
     .server:hover {
-      transform: translateY(-3px);
-      border-color: #68c99a66;
-      box-shadow: 0 10px 25px #00000020;
+      transform:translateY(-3px);
+      border-color:#68c99a66;
     }
 
     .server-top {
-      display: flex;
-      align-items: center;
-      gap: 12px;
+      display:flex;
+      align-items:center;
+      gap:12px;
     }
 
     .server-icon {
-      width: 48px;
-      height: 48px;
-      border-radius: 12px;
-      background: #30313a;
-      object-fit: cover;
-      flex-shrink: 0;
+      width:48px;
+      height:48px;
+      border-radius:12px;
+      background:#30313a;
+      object-fit:cover;
+      flex-shrink:0;
     }
 
     .server-name {
-      font-weight: 700;
-      overflow-wrap: anywhere;
+      font-weight:700;
+      overflow-wrap:anywhere;
     }
 
     .status {
-      font-size: 12px;
-      color: #a5a6b0;
-      margin-top: 5px;
+      font-size:12px;
+      color:#a5a6b0;
+      margin-top:5px;
     }
 
-    .status.online { color: #58d68d; }
+    .status.online { color:#58d68d; }
 
     .btn {
-      border: 0;
-      border-radius: 9px;
-      padding: 11px 16px;
-      font-weight: 700;
-      transition: transform .18s ease, filter .18s ease, box-shadow .18s ease;
+      border:0;
+      border-radius:9px;
+      padding:11px 16px;
+      font-weight:700;
+      transition:.18s;
     }
 
-    .btn:hover {
-      filter: brightness(1.08);
-      transform: translateY(-1px);
-    }
-
-    .btn:active { transform: scale(.98); }
+    .btn:hover { filter:brightness(1.08); transform:translateY(-1px); }
+    .btn:active { transform:scale(.98); }
 
     .primary {
-      background: linear-gradient(110deg, #5865f2, #6b79f7);
-      color: white;
-      box-shadow: 0 5px 16px #5865f233;
+      background:linear-gradient(110deg,#5865f2,#6b79f7);
+      color:white;
     }
 
     .secondary {
-      background: #30313a;
-      color: white;
+      background:#30313a;
+      color:white;
     }
 
-    .small {
-      padding: 8px 12px;
-      font-size: 13px;
-    }
-
-    .hidden { display: none !important; }
+    .small { padding:8px 12px; font-size:13px; }
+    .hidden { display:none !important; }
 
     .login-screen {
-      min-height: calc(100vh - 70px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 25px;
-      position: relative;
-      z-index: 1;
+      min-height:calc(100vh - 70px);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:25px;
+      position:relative;
+      z-index:1;
     }
 
     .login-card {
-      width: 100%;
-      max-width: 430px;
-      text-align: center;
-      padding: 38px 28px;
-      background: rgba(25, 26, 32, .95);
-      border: 1px solid #2b2c34;
-      border-radius: 18px;
-      box-shadow: 0 18px 60px #00000030;
-      animation: panel-enter .6s ease both;
+      width:100%;
+      max-width:430px;
+      text-align:center;
+      padding:38px 28px;
+      background:rgba(25,26,32,.96);
+      border:1px solid #2b2c34;
+      border-radius:18px;
     }
 
-    .login-card h1 { margin-bottom: 12px; }
+    .login-card h1 { margin-bottom:12px; }
 
     .login-card p {
-      color: var(--muted);
-      line-height: 1.6;
-      margin-bottom: 22px;
+      color:var(--muted);
+      line-height:1.6;
+      margin-bottom:22px;
     }
 
-    .login-card .btn { width: 100%; }
+    .login-card .btn { width:100%; }
 
     .settings-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-      padding: 17px 0;
-      border-bottom: 1px solid #30313a;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:20px;
+      padding:17px 0;
+      border-bottom:1px solid #30313a;
     }
 
-    .settings-row:last-child { border-bottom: 0; }
+    .settings-row:last-child { border-bottom:0; }
 
     .settings-row p {
-      color: var(--muted);
-      font-size: 13px;
-      margin-top: 5px;
+      color:var(--muted);
+      font-size:13px;
+      margin-top:5px;
     }
 
     .switch {
-      width: 48px;
-      height: 26px;
-      appearance: none;
-      background: #454650;
-      border-radius: 20px;
-      position: relative;
-      flex-shrink: 0;
-      cursor: pointer;
-      transition: background .2s ease;
+      width:48px;
+      height:26px;
+      appearance:none;
+      background:#454650;
+      border-radius:20px;
+      position:relative;
+      flex-shrink:0;
+      cursor:pointer;
     }
 
     .switch::after {
-      content: "";
-      position: absolute;
-      width: 20px;
-      height: 20px;
-      top: 3px;
-      left: 3px;
-      background: white;
-      border-radius: 50%;
-      transition: .2s;
+      content:"";
+      position:absolute;
+      width:20px;
+      height:20px;
+      top:3px;
+      left:3px;
+      background:white;
+      border-radius:50%;
+      transition:.2s;
     }
 
-    .switch:checked { background: #68a987; }
-    .switch:checked::after { left: 25px; }
+    .switch:checked { background:#68a987; }
+    .switch:checked::after { left:25px; }
 
     .field {
-      width: 100%;
-      background: #101114;
-      color: white;
-      border: 1px solid #393a44;
-      border-radius: 9px;
-      padding: 12px;
-      margin-top: 9px;
-      outline: none;
-      transition: border-color .2s ease, box-shadow .2s ease;
+      width:100%;
+      background:#101114;
+      color:white;
+      border:1px solid #393a44;
+      border-radius:9px;
+      padding:12px;
+      margin-top:9px;
+      outline:none;
     }
 
-    .field:focus {
-      border-color: #68c99a;
-      box-shadow: 0 0 0 3px #68c99a18;
-    }
+    .field:focus { border-color:#68c99a; }
 
     .field-label {
-      display: block;
-      margin-top: 17px;
-      font-weight: 700;
+      display:block;
+      margin-top:17px;
+      font-weight:700;
     }
 
     .actions {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-top: 20px;
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+      margin-top:20px;
     }
 
     .message {
-      color: #aeb2c0;
-      margin-top: 14px;
-      font-size: 13px;
-      line-height: 1.5;
+      color:#aeb2c0;
+      margin-top:14px;
+      font-size:13px;
+      line-height:1.5;
     }
 
     .footer {
-      text-align: center;
-      color: #777985;
-      padding: 25px;
-      border-top: 1px solid #292a30;
-      font-size: 13px;
-      position: relative;
-      z-index: 1;
+      text-align:center;
+      color:#777985;
+      padding:25px;
+      border-top:1px solid #292a30;
+      font-size:13px;
+      position:relative;
+      z-index:1;
     }
 
-    @keyframes panel-enter {
-      from { opacity: 0; transform: translateY(9px); }
-      to { opacity: 1; transform: translateY(0); }
+    /* What's New popup */
+    .modal-backdrop {
+      position:fixed;
+      inset:0;
+      z-index:100;
+      background:rgba(0,0,0,.78);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:20px;
+      backdrop-filter:blur(7px);
+    }
+
+    .modal {
+      width:100%;
+      max-width:480px;
+      background:linear-gradient(145deg,#20232d,#171920);
+      border:1px solid #68c99a55;
+      border-radius:18px;
+      padding:28px;
+      box-shadow:0 25px 90px #0009;
+      animation:popup .35s ease both;
+      position:relative;
+    }
+
+    .modal-tag {
+      color:var(--green);
+      font-size:11px;
+      font-weight:800;
+      letter-spacing:2px;
+      margin-bottom:12px;
+    }
+
+    .modal h2 {
+      font-size:26px;
+      margin-bottom:12px;
+    }
+
+    .modal p {
+      color:#b8bac8;
+      line-height:1.6;
+      margin-bottom:16px;
+    }
+
+    .news-list {
+      list-style:none;
+      margin:18px 0 22px;
+    }
+
+    .news-list li {
+      color:#e4e5eb;
+      padding:10px 0;
+      border-bottom:1px solid #ffffff12;
+      line-height:1.5;
+    }
+
+    .news-list li::before {
+      content:"✓";
+      color:var(--green);
+      font-weight:bold;
+      margin-right:10px;
+    }
+
+    .modal .btn { width:100%; }
+
+    @keyframes enter {
+      from { opacity:0; transform:translateY(9px); }
+      to { opacity:1; transform:translateY(0); }
+    }
+
+    @keyframes popup {
+      from { opacity:0; transform:translateY(15px) scale(.97); }
+      to { opacity:1; transform:translateY(0) scale(1); }
     }
 
     @keyframes twinkle {
-      0%, 100% { opacity: .45; transform: rotate(0deg) scale(.9); }
-      50% { opacity: 1; transform: rotate(18deg) scale(1.12); }
+      0%,100% { opacity:.45; transform:rotate(0) scale(.9); }
+      50% { opacity:1; transform:rotate(18deg) scale(1.12); }
     }
 
-    @media (max-width: 600px) {
-      .navbar { padding: 0 5%; }
-      .brand { font-size: 19px; }
-      .santa-hat {
-        width: 27px;
-        height: 25px;
-        top: -16px;
-        right: -6px;
-      }
-      .container { margin: 28px auto; }
-      h1 { font-size: 25px; }
-      .panel { padding: 18px; }
-      .settings-row { gap: 12px; }
-      .countdown-timer { gap: 7px; }
-      .countdown-box { padding: 16px 3px; }
-      .countdown-unit { font-size: 9px; }
+    @media(max-width:600px) {
+      .navbar { padding:0 5%; }
+      .container { margin:28px auto; }
+      h1 { font-size:25px; }
+      .panel { padding:18px; }
+      .settings-row { gap:12px; }
+      .countdown-timer { gap:7px; }
+      .countdown-box { padding:16px 3px; }
+      .countdown-unit { font-size:9px; }
     }
 
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        animation-duration: .01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: .01ms !important;
+    @media(prefers-reduced-motion:reduce) {
+      *,*::before,*::after {
+        animation-duration:.01ms !important;
+        animation-iteration-count:1 !important;
+        transition-duration:.01ms !important;
       }
-
-      #snowfall { display: none; }
+      #snowfall { display:none; }
     }
   </style>
 </head>
@@ -501,15 +499,7 @@
   <canvas id="snowfall" aria-hidden="true"></canvas>
 
   <nav class="navbar">
-    <div class="brand">
-      RSS <span>LEAGUE</span>
-      <svg class="santa-hat" viewBox="0 0 64 58" role="img" aria-label="Animated Santa hat">
-        <path d="M8 42 C14 22 30 7 49 4 C46 19 49 31 59 38 L8 42Z" fill="#d92f3d"/>
-        <path d="M8 42 C21 35 43 32 59 38 L57 48 C39 43 20 47 6 51 C2 49 3 44 8 42Z" fill="#fff"/>
-        <path d="M49 4 C54 3 60 7 60 13 C60 19 55 22 50 20 C45 18 44 12 46 8Z" fill="#fff"/>
-        <path d="M17 33 C24 22 34 14 45 9" fill="none" stroke="#f8757e" stroke-width="3" stroke-linecap="round" opacity=".55"/>
-      </svg>
-    </div>
+    <div class="brand">RSS <span>LEAGUE</span></div>
 
     <div class="nav-right">
       <span id="navUsername" class="muted"></span>
@@ -530,18 +520,21 @@
       <p class="message" id="loginMessage">
         Secure Discord authentication required.
       </p>
+
+      <button id="retryBtn" class="btn secondary hidden" onclick="startDashboard()">
+        Retry session check
+      </button>
     </div>
   </section>
 
   <main id="dashboard" class="container hidden">
     <div class="welcome">
-      <h1 id="welcomeTitle">Dashboard</h1>
+      <h1 id="welcomeTitle">Welcome back</h1>
       <p>Manage your servers and configure RSS League Bot.</p>
     </div>
 
     <section class="panel countdown-panel" id="countdownPanel">
       <div class="countdown-label">RSS LEAGUE BOT</div>
-
       <h2 id="countdownTitle">The Next Update Is Coming</h2>
 
       <p class="countdown-description">
@@ -572,7 +565,7 @@
         Planned release: December 16, 2026
       </p>
 
-      <p class="countdown-released" id="countdownReleased">
+      <p class="countdown-released hidden" id="countdownReleased">
         The update is now released. Thank you for your support!
       </p>
 
@@ -620,7 +613,8 @@
       <p id="settingsMessage" class="message"></p>
     </section>
 
-    <section id="profileSection" class="panel">
+    <!-- Only shown to the bot owner -->
+    <section id="profileSection" class="panel hidden">
       <h2>Bot profile</h2>
       <p class="muted">Set the bot’s Discord status and activity.</p>
 
@@ -655,20 +649,47 @@
     </section>
   </main>
 
+  <!-- What's New popup -->
+  <div id="whatsNewModal" class="modal-backdrop hidden" role="dialog"
+       aria-modal="true" aria-labelledby="whatsNewTitle">
+    <div class="modal">
+      <div class="modal-tag">RSS LEAGUE BOT · UPDATE</div>
+      <h2 id="whatsNewTitle">What's New?</h2>
+      <p>The latest RSS League Bot update is here. Here's what's new:</p>
+
+      <ul class="news-list">
+        <li>Improved AutoMod and moderation tools.</li>
+        <li>More advanced server permissions.</li>
+        <li>Dashboard improvements and settings updates.</li>
+        <li>Further security and performance improvements.</li>
+      </ul>
+
+      <button class="btn primary" onclick="closeWhatsNew()">
+        Got it — let's go
+      </button>
+    </div>
+  </div>
+
   <footer class="footer">RSS League Bot · Dashboard</footer>
 
   <script>
     const AUTH = "https://rss-league-auth.onrender.com";
+
+    // Your Discord account ID
+    const OWNER_ID = "1510670623754686514";
+
     const loginScreen = document.getElementById("loginScreen");
     const dashboard = document.getElementById("dashboard");
     const serversContainer = document.getElementById("servers");
 
     let currentGuildId = null;
 
-    // Update countdown target
+    // Update release date
     const countdownTarget = new Date(
       "2026-12-16T00:00:00+03:00"
     ).getTime();
+
+    const NEWS_VERSION = "rss-update-2026-12-16";
 
     function updateCountdown() {
       const remaining = countdownTarget - Date.now();
@@ -679,10 +700,11 @@
       const released = document.getElementById("countdownReleased");
 
       if (remaining <= 0) {
-        timer.style.display = "none";
+        timer.classList.add("hidden");
         title.textContent = "The Update Is Released!";
-        release.style.display = "none";
-        released.style.display = "block";
+        release.classList.add("hidden");
+        released.classList.remove("hidden");
+        showWhatsNewIfNeeded();
         return;
       }
 
@@ -704,18 +726,35 @@
         String(seconds).padStart(2, "0");
     }
 
+    function showWhatsNewIfNeeded() {
+      try {
+        if (localStorage.getItem(NEWS_VERSION) !== "dismissed") {
+          document.getElementById("whatsNewModal").classList.remove("hidden");
+        }
+      } catch (error) {
+        document.getElementById("whatsNewModal").classList.remove("hidden");
+      }
+    }
+
+    function closeWhatsNew() {
+      document.getElementById("whatsNewModal").classList.add("hidden");
+
+      try {
+        localStorage.setItem(NEWS_VERSION, "dismissed");
+      } catch (error) {
+        // The popup can still be closed if browser storage is unavailable.
+      }
+    }
+
     updateCountdown();
     setInterval(updateCountdown, 1000);
 
-    // Lightweight snowfall effect
+    // Snowfall effect
     (() => {
       const canvas = document.getElementById("snowfall");
       const ctx = canvas.getContext("2d");
-      const reducedMotion = window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-      ).matches;
 
-      if (reducedMotion) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
       let width = 0;
       let height = 0;
@@ -733,13 +772,14 @@
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 
         const amount = Math.min(75, Math.floor(width / 10));
+
         flakes = Array.from({ length: amount }, () => ({
           x: Math.random() * width,
           y: Math.random() * height,
-          radius: Math.random() * 2 + 0.6,
-          speed: Math.random() * 0.7 + 0.25,
-          drift: Math.random() * 0.5 - 0.25,
-          opacity: Math.random() * 0.45 + 0.2
+          radius: Math.random() * 2 + .6,
+          speed: Math.random() * .7 + .25,
+          drift: Math.random() * .5 - .25,
+          opacity: Math.random() * .45 + .2
         }));
       }
 
@@ -749,7 +789,7 @@
         for (const flake of flakes) {
           ctx.beginPath();
           ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(235, 242, 255, ${flake.opacity})`;
+          ctx.fillStyle = `rgba(235,242,255,${flake.opacity})`;
           ctx.fill();
 
           flake.y += flake.speed;
@@ -797,24 +837,40 @@
       const data = await response.json().catch(() => ({}));
 
       if (response.status === 401) {
-        throw new Error("Your session expired. Please log in again.");
+        const error = new Error("Your Discord session has expired. Please log in again.");
+        error.status = 401;
+        throw error;
       }
 
-      if (!response.ok) throw new Error(data.error || "Request failed.");
+      if (!response.ok) {
+        const error = new Error(data.error || "Request failed.");
+        error.status = response.status;
+        throw error;
+      }
 
       return data;
     }
 
     async function startDashboard() {
+      const loginMessage = document.getElementById("loginMessage");
+      const retryBtn = document.getElementById("retryBtn");
+
+      loginMessage.textContent = "Checking your saved Discord session...";
+      retryBtn.classList.add("hidden");
+
       try {
         const data = await api("/api/me");
-        if (!data.user) return showLogin();
+
+        if (!data.user) {
+          showLogin("Please log in with Discord.");
+          return;
+        }
+
+        const user = data.user;
 
         loginScreen.classList.add("hidden");
         dashboard.classList.remove("hidden");
         document.getElementById("logoutBtn").classList.remove("hidden");
-
-        const user = data.user;
 
         document.getElementById("navUsername").textContent =
           user.global_name || user.username || "";
@@ -828,11 +884,32 @@
         }
 
         document.getElementById("welcomeTitle").textContent =
-          "Welcome, " + (user.global_name || user.username || "User");
+          "Welcome back, " + (user.global_name || user.username || "User");
+
+        // Only your Discord account sees the Bot Profile section.
+        if (String(user.id) === OWNER_ID) {
+          document.getElementById("profileSection").classList.remove("hidden");
+        } else {
+          document.getElementById("profileSection").classList.add("hidden");
+        }
 
         await loadServers();
+
+        // Show the release announcement after the update date.
+        if (Date.now() >= countdownTarget) {
+          showWhatsNewIfNeeded();
+        }
+
       } catch (error) {
-        showLogin(error.message);
+        if (error.status === 401) {
+          showLogin("Your session has expired. Please log in again.");
+          return;
+        }
+
+        // Do not treat temporary server errors as an automatic logout.
+        loginMessage.textContent =
+          "We couldn't verify your saved session because the server is temporarily unavailable. Try again.";
+        retryBtn.classList.remove("hidden");
       }
     }
 
@@ -899,6 +976,7 @@
           card.append(top, button);
           serversContainer.append(card);
         });
+
       } catch (error) {
         document.getElementById("serverMessage").textContent = error.message;
       }
@@ -919,7 +997,8 @@
       document.getElementById("settingsTitle").textContent =
         server.name + " settings";
 
-      document.getElementById("settingsMessage").textContent = "Loading settings...";
+      document.getElementById("settingsMessage").textContent =
+        "Loading settings...";
 
       document.getElementById("serverSection").classList.add("hidden");
       document.getElementById("settingsSection").classList.remove("hidden");
@@ -941,6 +1020,7 @@
           settings.prefix || "!";
 
         document.getElementById("settingsMessage").textContent = "";
+
       } catch (error) {
         document.getElementById("settingsMessage").textContent = error.message;
       }
@@ -975,6 +1055,7 @@
         );
 
         message.textContent = "Settings saved successfully.";
+
       } catch (error) {
         message.textContent = error.message;
       }
@@ -1004,9 +1085,9 @@
         });
 
         message.textContent = "Bot profile updated.";
+
       } catch (error) {
-        message.textContent = error.message +
-          " The auth server must support the profile route before this can save.";
+        message.textContent = error.message;
       }
     }
 
