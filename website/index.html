@@ -20,7 +20,6 @@
     }
 
     * { box-sizing:border-box; margin:0; padding:0; }
-
     html { scroll-behavior:smooth; }
 
     body {
@@ -34,7 +33,6 @@
     button,input,select { font:inherit; }
     button { cursor:pointer; }
 
-    /* Slim page progress indicator */
     .scroll-progress {
       position:fixed;
       top:0;
@@ -43,7 +41,6 @@
       height:3px;
       z-index:120;
       pointer-events:none;
-      background:transparent;
     }
 
     .scroll-progress span {
@@ -53,7 +50,6 @@
       background:var(--green);
       transform:scaleX(0);
       transform-origin:left;
-      will-change:transform;
     }
 
     #snowfall {
@@ -77,6 +73,7 @@
       backdrop-filter:blur(14px);
       position:relative;
       z-index:30;
+      gap:12px;
     }
 
     .brand {
@@ -137,7 +134,7 @@
       margin-left:1px;
     }
 
-    .santa-hat .hat-body {
+    .hat-body {
       position:absolute;
       width:0;
       height:0;
@@ -150,7 +147,7 @@
       border-radius:3px;
     }
 
-    .santa-hat .hat-trim {
+    .hat-trim {
       position:absolute;
       width:27px;
       height:8px;
@@ -162,7 +159,7 @@
       transform:rotate(-5deg);
     }
 
-    .santa-hat .hat-pom {
+    .hat-pom {
       position:absolute;
       width:9px;
       height:9px;
@@ -201,6 +198,21 @@
       gap:12px;
     }
 
+    .language-select {
+      width:auto;
+      min-width:115px;
+      margin:0;
+      padding:9px 10px;
+      background:#202127;
+      color:white;
+      border:1px solid #393a44;
+      border-radius:8px;
+      outline:none;
+      font-size:13px;
+    }
+
+    .language-select:focus { border-color:var(--green); }
+
     .user-avatar {
       width:34px;
       height:34px;
@@ -235,13 +247,10 @@
       box-shadow:0 8px 30px #00000012;
     }
 
-    /* Scroll reveal animations */
     body.motion-ready .reveal {
       opacity:0;
       transform:translateY(22px);
-      transition:
-        opacity .55s ease,
-        transform .55s cubic-bezier(.2,.7,.2,1);
+      transition:opacity .55s ease,transform .55s cubic-bezier(.2,.7,.2,1);
       will-change:opacity,transform;
     }
 
@@ -362,10 +371,7 @@
       display:flex;
       flex-direction:column;
       gap:13px;
-      transition:
-        transform .22s ease,
-        border-color .22s ease,
-        background .22s ease;
+      transition:transform .22s ease,border-color .22s ease,background .22s ease;
     }
 
     .server:hover {
@@ -407,10 +413,7 @@
       border-radius:9px;
       padding:11px 16px;
       font-weight:700;
-      transition:
-        transform .18s ease,
-        filter .18s ease,
-        background .18s ease;
+      transition:transform .18s ease,filter .18s ease,background .18s ease;
     }
 
     .btn:hover {
@@ -419,17 +422,8 @@
     }
 
     .btn:active { transform:scale(.97); }
-
-    .primary {
-      background:linear-gradient(110deg,#5865f2,#6b79f7);
-      color:white;
-    }
-
-    .secondary {
-      background:#30313a;
-      color:white;
-    }
-
+    .primary { background:linear-gradient(110deg,#5865f2,#6b79f7); color:white; }
+    .secondary { background:#30313a; color:white; }
     .small { padding:8px 12px; font-size:13px; }
     .hidden { display:none !important; }
 
@@ -559,7 +553,6 @@
       z-index:1;
     }
 
-    /* What's New popup */
     .modal-backdrop {
       position:fixed;
       inset:0;
@@ -593,10 +586,7 @@
       margin-bottom:12px;
     }
 
-    .modal h2 {
-      font-size:25px;
-      margin-bottom:12px;
-    }
+    .modal h2 { font-size:25px; margin-bottom:12px; }
 
     .modal p {
       color:#b8bac8;
@@ -625,7 +615,6 @@
 
     .modal .btn { width:100%; }
 
-    /* Compact update notification */
     .update-alert-backdrop {
       position:fixed;
       inset:0;
@@ -685,12 +674,6 @@
       background:#ffffff0b;
       font-size:17px;
       line-height:1;
-      transition:background .2s,color .2s;
-    }
-
-    .alert-close:hover {
-      background:#ffffff18;
-      color:white;
     }
 
     .update-alert h2 {
@@ -719,10 +702,7 @@
       margin-bottom:13px;
     }
 
-    .alert-time {
-      text-align:center;
-      flex:1;
-    }
+    .alert-time { text-align:center; flex:1; }
 
     .alert-time-number {
       display:block;
@@ -770,9 +750,7 @@
       white-space:nowrap;
     }
 
-    .alert-ready:hover {
-      background:#806a40;
-    }
+    .alert-ready:hover { background:#806a40; }
 
     @keyframes noticeIn {
       from { opacity:0; transform:translateY(-12px) translateX(8px); }
@@ -805,34 +783,22 @@
       .countdown-unit { font-size:9px; }
       .brand { font-size:18px; gap:5px; }
       .santa-hat { transform:scale(.9); }
-
-      .update-alert-backdrop {
-        padding:80px 12px 12px;
-      }
-
-      .update-alert {
-        max-width:100%;
-        padding:16px;
-      }
-
+      .nav-right { gap:7px; }
+      .language-select { min-width:90px; max-width:105px; padding:8px 5px; }
+      .update-alert-backdrop { padding:80px 12px 12px; }
+      .update-alert { max-width:100%; padding:16px; }
       .alert-time-number { font-size:18px; }
     }
 
     @media(prefers-reduced-motion:reduce) {
       html { scroll-behavior:auto; }
-
       *,*::before,*::after {
         animation-duration:.01ms !important;
         animation-iteration-count:1 !important;
         transition-duration:.01ms !important;
       }
-
       #snowfall { display:none; }
-
-      body.motion-ready .reveal {
-        opacity:1;
-        transform:none;
-      }
+      body.motion-ready .reveal { opacity:1; transform:none; }
     }
   </style>
 </head>
@@ -856,42 +822,49 @@
     </div>
 
     <div class="nav-right">
+      <select id="languageSelect" class="language-select" aria-label="Language">
+        <option value="en">English</option>
+        <option value="fr">Français</option>
+        <option value="so">Soomaali</option>
+        <option value="sw">Kiswahili</option>
+      </select>
+
       <span id="navUsername" class="muted"></span>
       <img id="navAvatar" class="user-avatar hidden" alt="User avatar">
-      <button id="logoutBtn" class="btn secondary small hidden" onclick="logout()">Logout</button>
+      <button id="logoutBtn" class="btn secondary small hidden"
+        onclick="logout()" data-i18n="logout">Logout</button>
     </div>
   </nav>
 
   <section id="loginScreen" class="login-screen">
     <div class="login-card">
-      <h1>RSS League</h1>
-      <p>Manage your servers, moderation settings, and bot presence.</p>
+      <h1 data-i18n="loginTitle">RSS League</h1>
+      <p data-i18n="loginDescription">Manage your servers, moderation settings, and bot presence.</p>
 
       <a href="https://rss-league-auth.onrender.com/auth/discord">
-        <button class="btn primary">Login with Discord</button>
+        <button class="btn primary" data-i18n="loginButton">Login with Discord</button>
       </a>
 
-      <p class="message" id="loginMessage">
+      <p class="message" id="loginMessage" data-i18n="loginSecure">
         Secure Discord authentication required.
       </p>
 
-      <button id="retryBtn" class="btn secondary hidden" onclick="startDashboard()">
-        Retry session check
-      </button>
+      <button id="retryBtn" class="btn secondary hidden"
+        onclick="startDashboard()" data-i18n="retry">Retry session check</button>
     </div>
   </section>
 
   <main id="dashboard" class="container hidden">
     <div class="welcome reveal">
-      <h1 id="welcomeTitle">Welcome back</h1>
-      <p>Manage your servers and configure RSS League Bot.</p>
+      <h1 id="welcomeTitle" data-i18n="welcomeBack">Welcome back</h1>
+      <p data-i18n="welcomeDescription">Manage your servers and configure RSS League Bot.</p>
     </div>
 
     <section class="panel countdown-panel reveal" id="countdownPanel">
       <div class="countdown-label">RSS LEAGUE BOT</div>
-      <h2 id="countdownTitle">The Next Update Is Coming</h2>
+      <h2 id="countdownTitle" data-i18n="countdownTitle">The Next Update Is Coming</h2>
 
-      <p class="countdown-description">
+      <p class="countdown-description" data-i18n="countdownDescription">
         New moderation features, improved AutoMod,
         advanced permissions, and more.
       </p>
@@ -899,182 +872,181 @@
       <div class="countdown-timer" id="countdownTimer">
         <div class="countdown-box">
           <span class="countdown-number" id="countdownDays">00</span>
-          <span class="countdown-unit">Days</span>
+          <span class="countdown-unit" data-i18n="days">Days</span>
         </div>
         <div class="countdown-box">
           <span class="countdown-number" id="countdownHours">00</span>
-          <span class="countdown-unit">Hours</span>
+          <span class="countdown-unit" data-i18n="hours">Hours</span>
         </div>
         <div class="countdown-box">
           <span class="countdown-number" id="countdownMinutes">00</span>
-          <span class="countdown-unit">Minutes</span>
+          <span class="countdown-unit" data-i18n="minutes">Minutes</span>
         </div>
         <div class="countdown-box">
           <span class="countdown-number" id="countdownSeconds">00</span>
-          <span class="countdown-unit">Seconds</span>
+          <span class="countdown-unit" data-i18n="seconds">Seconds</span>
         </div>
       </div>
 
-      <p class="countdown-release" id="countdownRelease">
+      <p class="countdown-release" id="countdownRelease" data-i18n="releaseDate">
         Planned release: December 16, 2026
       </p>
 
-      <p class="countdown-released hidden" id="countdownReleased">
+      <p class="countdown-released hidden" id="countdownReleased"
+        data-i18n="releasedMessage">
         The update is now released. Thank you for your support!
       </p>
 
       <div class="seasonal-note">
         <span>❄</span>
-        <p>A little festive season styling for the RSS League dashboard.</p>
+        <p data-i18n="seasonalNote">A little festive season styling for the RSS League dashboard.</p>
       </div>
     </section>
 
     <section id="serverSection" class="panel reveal">
-      <h2>Your servers</h2>
-      <p class="muted">Choose a server to configure the bot.</p>
+      <h2 data-i18n="yourServers">Your servers</h2>
+      <p class="muted" data-i18n="chooseServer">Choose a server to configure the bot.</p>
       <div id="servers" class="servers"></div>
       <p id="serverMessage" class="message"></p>
     </section>
 
     <section id="settingsSection" class="panel hidden reveal">
-      <h2 id="settingsTitle">Server settings</h2>
-      <p class="muted">Configure moderation settings for this server.</p>
+      <h2 id="settingsTitle" data-i18n="serverSettings">Server settings</h2>
+      <p class="muted" data-i18n="settingsDescription">Configure moderation settings for this server.</p>
 
       <div class="settings-row">
         <div>
-          <strong>AutoMod</strong>
-          <p>Enable automatic moderation.</p>
+          <strong data-i18n="automod">AutoMod</strong>
+          <p data-i18n="automodDescription">Enable automatic moderation.</p>
         </div>
         <input id="automod" class="switch" type="checkbox">
       </div>
 
       <div class="settings-row">
         <div>
-          <strong>Block links</strong>
-          <p>Enable the link filter.</p>
+          <strong data-i18n="blockLinks">Block links</strong>
+          <p data-i18n="blockLinksDescription">Enable the link filter.</p>
         </div>
         <input id="blockLinks" class="switch" type="checkbox">
       </div>
 
-      <label class="field-label" for="prefix">Command prefix</label>
-      <input id="prefix" class="field" maxlength="5" placeholder="Enter prefix">
+      <label class="field-label" for="prefix" data-i18n="commandPrefix">Command prefix</label>
+      <input id="prefix" class="field" maxlength="5" placeholder="Enter prefix"
+        data-i18n-placeholder="enterPrefix">
 
       <div class="actions">
-        <button class="btn primary" onclick="saveSettings()">Save changes</button>
-        <button class="btn secondary" onclick="backToServers()">Back to servers</button>
+        <button class="btn primary" onclick="saveSettings()" data-i18n="saveChanges">Save changes</button>
+        <button class="btn secondary" onclick="backToServers()" data-i18n="backToServers">Back to servers</button>
       </div>
 
       <p id="settingsMessage" class="message"></p>
     </section>
 
     <section id="profileSection" class="panel hidden reveal">
-      <h2>Bot profile</h2>
-      <p class="muted">Set the bot’s Discord status and activity.</p>
+      <h2 data-i18n="botProfile">Bot profile</h2>
+      <p class="muted" data-i18n="botProfileDescription">Set the bot’s Discord status and activity.</p>
 
-      <label class="field-label" for="botStatus">Status</label>
+      <label class="field-label" for="botStatus" data-i18n="status">Status</label>
       <select id="botStatus" class="field">
-        <option value="online">Online</option>
-        <option value="idle">Idle</option>
-        <option value="dnd">Do Not Disturb</option>
-        <option value="invisible">Invisible</option>
+        <option value="online" data-i18n="online">Online</option>
+        <option value="idle" data-i18n="idle">Idle</option>
+        <option value="dnd" data-i18n="dnd">Do Not Disturb</option>
+        <option value="invisible" data-i18n="invisible">Invisible</option>
       </select>
 
-      <label class="field-label" for="activityType">Activity type</label>
+      <label class="field-label" for="activityType" data-i18n="activityType">Activity type</label>
       <select id="activityType" class="field">
-        <option value="none">No activity</option>
-        <option value="playing">Playing</option>
-        <option value="watching">Watching</option>
-        <option value="listening">Listening to</option>
-        <option value="competing">Competing in</option>
+        <option value="none" data-i18n="noActivity">No activity</option>
+        <option value="playing" data-i18n="playing">Playing</option>
+        <option value="watching" data-i18n="watching">Watching</option>
+        <option value="listening" data-i18n="listening">Listening to</option>
+        <option value="competing" data-i18n="competing">Competing in</option>
       </select>
 
-      <label class="field-label" for="activityText">Activity text</label>
+      <label class="field-label" for="activityText" data-i18n="activityText">Activity text</label>
       <input id="activityText" class="field" maxlength="128"
-        placeholder="Example: RSS League">
+        placeholder="Example: RSS League" data-i18n-placeholder="activityPlaceholder">
 
       <div class="actions">
-        <button class="btn primary" onclick="saveProfile()">Save bot profile</button>
+        <button class="btn primary" onclick="saveProfile()" data-i18n="saveProfile">Save bot profile</button>
       </div>
 
-      <p id="profileMessage" class="message">
+      <p id="profileMessage" class="message" data-i18n="profileHint">
         Profile changes apply to the bot wherever it is installed.
       </p>
     </section>
   </main>
 
-  <!-- Compact update notice -->
   <div id="updateAlertModal" class="update-alert-backdrop hidden"
-       role="dialog" aria-modal="false" aria-labelledby="updateAlertTitle">
+    role="dialog" aria-modal="false" aria-labelledby="updateAlertTitle">
     <div class="update-alert">
       <div class="update-alert-top">
         <div class="alert-tag">
           <span class="alert-dot"></span>
-          UPDATE NOTICE
+          <span data-i18n="updateNotice">UPDATE NOTICE</span>
         </div>
         <button class="alert-close" aria-label="Close notification"
           onclick="closeUpdateAlert()">×</button>
       </div>
 
-      <h2 id="updateAlertTitle">The December update is almost here.</h2>
+      <h2 id="updateAlertTitle" data-i18n="alertTitle">The December update is almost here.</h2>
 
-      <p class="alert-description">
-        A few more days until the next RSS League Bot update.
-        Here's the countdown.
+      <p class="alert-description" data-i18n="alertDescription">
+        A few more days until the next RSS League Bot update. Here's the countdown.
       </p>
 
       <div class="alert-countdown">
         <div class="alert-time">
           <span class="alert-time-number" id="alertDays">00</span>
-          <span class="alert-time-label">Days</span>
+          <span class="alert-time-label" data-i18n="days">Days</span>
         </div>
         <span class="alert-separator">:</span>
         <div class="alert-time">
           <span class="alert-time-number" id="alertHours">00</span>
-          <span class="alert-time-label">Hours</span>
+          <span class="alert-time-label" data-i18n="hours">Hours</span>
         </div>
         <span class="alert-separator">:</span>
         <div class="alert-time">
           <span class="alert-time-number" id="alertMinutes">00</span>
-          <span class="alert-time-label">Mins</span>
+          <span class="alert-time-label" data-i18n="shortMinutes">Mins</span>
         </div>
         <span class="alert-separator">:</span>
         <div class="alert-time">
           <span class="alert-time-number" id="alertSeconds">00</span>
-          <span class="alert-time-label">Secs</span>
+          <span class="alert-time-label" data-i18n="shortSeconds">Secs</span>
         </div>
       </div>
 
       <div class="alert-bottom">
-        <span class="alert-release">December 16, 2026</span>
-        <button class="btn alert-ready" onclick="closeUpdateAlert()">
+        <span class="alert-release" data-i18n="releaseDateShort">December 16, 2026</span>
+        <button class="btn alert-ready" onclick="closeUpdateAlert()" data-i18n="gotIt">
           Got it
         </button>
       </div>
     </div>
   </div>
 
-  <!-- What's New popup -->
   <div id="whatsNewModal" class="modal-backdrop hidden" role="dialog"
-       aria-modal="true" aria-labelledby="whatsNewTitle">
+    aria-modal="true" aria-labelledby="whatsNewTitle">
     <div class="modal">
       <div class="modal-tag">RSS LEAGUE BOT · UPDATE</div>
-      <h2 id="whatsNewTitle">What's New?</h2>
-      <p>The latest RSS League Bot update is here. Here's what's new:</p>
+      <h2 id="whatsNewTitle" data-i18n="whatsNew">What's New?</h2>
+      <p data-i18n="whatsNewDescription">The latest RSS League Bot update is here. Here's what's new:</p>
 
       <ul class="news-list">
-        <li>Improved AutoMod and moderation tools.</li>
-        <li>More advanced server permissions.</li>
-        <li>Dashboard improvements and settings updates.</li>
-        <li>Further security and performance improvements.</li>
+        <li data-i18n="news1">Improved AutoMod and moderation tools.</li>
+        <li data-i18n="news2">More advanced server permissions.</li>
+        <li data-i18n="news3">Dashboard improvements and settings updates.</li>
+        <li data-i18n="news4">Further security and performance improvements.</li>
       </ul>
 
-      <button class="btn primary" onclick="closeWhatsNew()">
+      <button class="btn primary" onclick="closeWhatsNew()" data-i18n="gotItGo">
         Got it — let's go
       </button>
     </div>
   </div>
 
-  <footer class="footer">RSS League Bot · Dashboard</footer>
+  <footer class="footer" data-i18n="footer">RSS League Bot · Dashboard</footer>
 
   <script>
     const AUTH = "https://rss-league-auth.onrender.com";
@@ -1083,6 +1055,273 @@
     const loginScreen = document.getElementById("loginScreen");
     const dashboard = document.getElementById("dashboard");
     const serversContainer = document.getElementById("servers");
+
+    let currentGuildId = null;
+    let currentLanguage = "en";
+
+    const translations = {
+      en: {
+        logout:"Logout", loginTitle:"RSS League",
+        loginDescription:"Manage your servers, moderation settings, and bot presence.",
+        loginButton:"Login with Discord", loginSecure:"Secure Discord authentication required.",
+        retry:"Retry session check", welcomeBack:"Welcome back",
+        welcomeDescription:"Manage your servers and configure RSS League Bot.",
+        countdownTitle:"The Next Update Is Coming",
+        countdownDescription:"New moderation features, improved AutoMod, advanced permissions, and more.",
+        days:"Days", hours:"Hours", minutes:"Minutes", seconds:"Seconds",
+        releaseDate:"Planned release: December 16, 2026",
+        releaseDateShort:"December 16, 2026",
+        releasedMessage:"The update is now released. Thank you for your support!",
+        seasonalNote:"A little festive season styling for the RSS League dashboard.",
+        yourServers:"Your servers", chooseServer:"Choose a server to configure the bot.",
+        serverSettings:"Server settings",
+        settingsDescription:"Configure moderation settings for this server.",
+        automod:"AutoMod", automodDescription:"Enable automatic moderation.",
+        blockLinks:"Block links", blockLinksDescription:"Enable the link filter.",
+        commandPrefix:"Command prefix", enterPrefix:"Enter prefix",
+        saveChanges:"Save changes", backToServers:"Back to servers",
+        botProfile:"Bot profile", botProfileDescription:"Set the bot’s Discord status and activity.",
+        status:"Status", online:"Online", idle:"Idle",
+        dnd:"Do Not Disturb", invisible:"Invisible",
+        activityType:"Activity type", noActivity:"No activity",
+        playing:"Playing", watching:"Watching", listening:"Listening to",
+        competing:"Competing in", activityText:"Activity text",
+        activityPlaceholder:"Example: RSS League", saveProfile:"Save bot profile",
+        profileHint:"Profile changes apply to the bot wherever it is installed.",
+        updateNotice:"UPDATE NOTICE",
+        alertTitle:"The December update is almost here.",
+        alertDescription:"A few more days until the next RSS League Bot update. Here's the countdown.",
+        shortMinutes:"Mins", shortSeconds:"Secs", gotIt:"Got it",
+        whatsNew:"What's New?",
+        whatsNewDescription:"The latest RSS League Bot update is here. Here's what's new:",
+        news1:"Improved AutoMod and moderation tools.",
+        news2:"More advanced server permissions.",
+        news3:"Dashboard improvements and settings updates.",
+        news4:"Further security and performance improvements.",
+        gotItGo:"Got it — let's go", footer:"RSS League Bot · Dashboard",
+        loadingServers:"Loading servers...",
+        noServers:"No manageable servers were found.",
+        botInstalled:"Bot is installed", botMissing:"Bot not installed",
+        configure:"Configure", inviteBot:"Invite Bot",
+        sessionChecking:"Checking your saved Discord session...",
+        loginAgain:"Please log in with Discord.",
+        sessionExpired:"Your Discord session has expired. Please log in again.",
+        sessionUnavailable:"We couldn't verify your saved session because the server is temporarily unavailable. Try again.",
+        settingsLoading:"Loading settings...", prefixInvalid:"Prefix must be between 1 and 5 characters.",
+        saving:"Saving...", saved:"Settings saved successfully.",
+        profileSaving:"Saving profile...", profileSaved:"Bot profile updated.",
+        activityTooLong:"Activity text must be 128 characters or fewer."
+      },
+
+      fr: {
+        logout:"Déconnexion", loginTitle:"RSS League",
+        loginDescription:"Gérez vos serveurs, les paramètres de modération et le bot.",
+        loginButton:"Se connecter avec Discord", loginSecure:"Authentification Discord sécurisée requise.",
+        retry:"Réessayer la vérification", welcomeBack:"Bon retour",
+        welcomeDescription:"Gérez vos serveurs et configurez RSS League Bot.",
+        countdownTitle:"La prochaine mise à jour arrive",
+        countdownDescription:"Nouvelles fonctions de modération, AutoMod amélioré, permissions avancées et plus encore.",
+        days:"Jours", hours:"Heures", minutes:"Minutes", seconds:"Secondes",
+        releaseDate:"Sortie prévue : 16 décembre 2026",
+        releaseDateShort:"16 décembre 2026",
+        releasedMessage:"La mise à jour est disponible. Merci pour votre soutien !",
+        seasonalNote:"Une petite touche festive pour le tableau de bord RSS League.",
+        yourServers:"Vos serveurs", chooseServer:"Choisissez un serveur pour configurer le bot.",
+        serverSettings:"Paramètres du serveur",
+        settingsDescription:"Configurez les paramètres de modération de ce serveur.",
+        automod:"AutoMod", automodDescription:"Activer la modération automatique.",
+        blockLinks:"Bloquer les liens", blockLinksDescription:"Activer le filtre de liens.",
+        commandPrefix:"Préfixe des commandes", enterPrefix:"Saisissez un préfixe",
+        saveChanges:"Enregistrer", backToServers:"Retour aux serveurs",
+        botProfile:"Profil du bot", botProfileDescription:"Définissez le statut et l'activité Discord du bot.",
+        status:"Statut", online:"En ligne", idle:"Inactif",
+        dnd:"Ne pas déranger", invisible:"Invisible",
+        activityType:"Type d'activité", noActivity:"Aucune activité",
+        playing:"Joue à", watching:"Regarde", listening:"Écoute",
+        competing:"Participe à", activityText:"Texte de l'activité",
+        activityPlaceholder:"Exemple : RSS League", saveProfile:"Enregistrer le profil",
+        profileHint:"Les modifications s'appliquent au bot sur tous les serveurs.",
+        updateNotice:"AVIS DE MISE À JOUR",
+        alertTitle:"La mise à jour de décembre approche.",
+        alertDescription:"Encore quelques jours avant la prochaine mise à jour de RSS League Bot.",
+        shortMinutes:"Min", shortSeconds:"Sec", gotIt:"Compris",
+        whatsNew:"Quoi de neuf ?",
+        whatsNewDescription:"La dernière mise à jour de RSS League Bot est disponible :",
+        news1:"AutoMod et outils de modération améliorés.",
+        news2:"Permissions de serveur plus avancées.",
+        news3:"Améliorations du tableau de bord et des paramètres.",
+        news4:"Améliorations de la sécurité et des performances.",
+        gotItGo:"Compris, continuons", footer:"RSS League Bot · Tableau de bord",
+        loadingServers:"Chargement des serveurs...",
+        noServers:"Aucun serveur gérable n'a été trouvé.",
+        botInstalled:"Bot installé", botMissing:"Bot non installé",
+        configure:"Configurer", inviteBot:"Inviter le bot",
+        sessionChecking:"Vérification de votre session Discord...",
+        loginAgain:"Veuillez vous connecter avec Discord.",
+        sessionExpired:"Votre session Discord a expiré. Veuillez vous reconnecter.",
+        sessionUnavailable:"Impossible de vérifier votre session. Le serveur est peut-être temporairement indisponible.",
+        settingsLoading:"Chargement des paramètres...", prefixInvalid:"Le préfixe doit contenir entre 1 et 5 caractères.",
+        saving:"Enregistrement...", saved:"Paramètres enregistrés.",
+        profileSaving:"Enregistrement du profil...", profileSaved:"Profil du bot mis à jour.",
+        activityTooLong:"Le texte de l'activité ne doit pas dépasser 128 caractères."
+      },
+
+      so: {
+        logout:"Ka bax", loginTitle:"RSS League",
+        loginDescription:"Maamul server-radaada, dejimaha moderation-ka iyo bot-ka.",
+        loginButton:"Ku gal Discord", loginSecure:"Waxaa loo baahan yahay xaqiijin Discord oo ammaan ah.",
+        retry:"Mar kale hubi", welcomeBack:"Soo dhawoow",
+        welcomeDescription:"Maamul server-radaada oo habee RSS League Bot.",
+        countdownTitle:"Cusboonaysiinta xigta way soo socotaa",
+        countdownDescription:"Astaamo moderation cusub, AutoMod la hagaajiyay, rukhsado horumarsan iyo waxyaabo kale.",
+        days:"Maalmo", hours:"Saacado", minutes:"Daqiiqado", seconds:"Ilbiriqsi",
+        releaseDate:"Taariikhda la qorsheeyay: 16 Diseembar 2026",
+        releaseDateShort:"16 Diseembar 2026",
+        releasedMessage:"Cusboonaysiinta waa la sii daayay. Waad ku mahadsan tahay taageeradaada!",
+        seasonalNote:"Qurxin yar oo xilli-ciyaareed ah oo loogu talagalay RSS League dashboard-ka.",
+        yourServers:"Server-radaada", chooseServer:"Dooro server si aad u habayso bot-ka.",
+        serverSettings:"Dejimaha server-ka",
+        settingsDescription:"Habaynta dejimaha moderation-ka ee server-kan.",
+        automod:"AutoMod", automodDescription:"Daar moderation-ka otomaatiga ah.",
+        blockLinks:"Xannib links", blockLinksDescription:"Daar shaandhaynta links-ka.",
+        commandPrefix:"Prefix-ka amarrada", enterPrefix:"Geli prefix",
+        saveChanges:"Kaydi isbeddellada", backToServers:"Ku laabo server-rada",
+        botProfile:"Astaanta bot-ka", botProfileDescription:"Deji status-ka iyo activity-ga Discord ee bot-ka.",
+        status:"Status", online:"Online", idle:"Idle",
+        dnd:"Ha la i dhibin", invisible:"Aan muuqan",
+        activityType:"Nooca activity-ga", noActivity:"Activity ma jiro",
+        playing:"Ciyaaraya", watching:"Daawanaya", listening:"Dhagaysanaya",
+        competing:"Tartamaya", activityText:"Qoraalka activity-ga",
+        activityPlaceholder:"Tusaale: RSS League", saveProfile:"Kaydi astaanta bot-ka",
+        profileHint:"Isbeddellada profile-ka waxay khuseeyaan bot-ka dhammaan server-rada.",
+        updateNotice:"OGEYSIIS CUSBOONAYSIIN",
+        alertTitle:"Cusboonaysiinta Diseembar way soo dhowdahay.",
+        alertDescription:"Dhowr maalmood ayaa ka harsan cusboonaysiinta xigta ee RSS League Bot.",
+        shortMinutes:"Daq", shortSeconds:"Ilb",
+        gotIt:"Waan fahmay", whatsNew:"Maxaa cusub?",
+        whatsNewDescription:"Cusboonaysiinta cusub ee RSS League Bot waa diyaar:",
+        news1:"AutoMod iyo qalabka moderation-ka oo la hagaajiyay.",
+        news2:"Rukhsado server oo horumarsan.",
+        news3:"Dashboard-ka iyo dejimaha oo la hagaajiyay.",
+        news4:"Amniga iyo waxqabadka oo la sii wanaajiyay.",
+        gotItGo:"Waan fahmay — aan bilowno", footer:"RSS League Bot · Dashboard",
+        loadingServers:"Server-rada ayaa la soo rarayaa...",
+        noServers:"Wax server ah oo aad maamuli karto lama helin.",
+        botInstalled:"Bot-ku wuu rakiban yahay", botMissing:"Bot-ku ma rakibna",
+        configure:"Habee", inviteBot:"Ku dar bot-ka",
+        sessionChecking:"Waxaan hubinaynaa session-kaaga Discord...",
+        loginAgain:"Fadlan ku gal Discord.",
+        sessionExpired:"Session-kaaga Discord wuu dhacay. Fadlan mar kale gal.",
+        sessionUnavailable:"Ma xaqiijin karno session-kaaga hadda. Server-ku si ku-meel-gaar ah ayuu u maqnaan karaa.",
+        settingsLoading:"Dejimaha ayaa la soo rarayaa...", prefixInvalid:"Prefix-ku waa inuu ahaadaa 1 ilaa 5 xaraf.",
+        saving:"Waa la kaydinayaa...", saved:"Dejimaha si guul leh ayaa loo kaydiyay.",
+        profileSaving:"Profile-ka ayaa la kaydinayaa...", profileSaved:"Profile-ka bot-ka waa la cusboonaysiiyay.",
+        activityTooLong:"Qoraalka activity-gu waa inuusan ka badnaan 128 xaraf."
+      },
+
+      sw: {
+        logout:"Toka", loginTitle:"RSS League",
+        loginDescription:"Dhibiti seva zako, mipangilio ya usimamizi na bot yako.",
+        loginButton:"Ingia kwa Discord", loginSecure:"Uthibitishaji salama wa Discord unahitajika.",
+        retry:"Jaribu tena kuthibitisha", welcomeBack:"Karibu tena",
+        welcomeDescription:"Dhibiti seva zako na usanidi RSS League Bot.",
+        countdownTitle:"Sasisho lijalo linakuja",
+        countdownDescription:"Vipengele vipya vya usimamizi, AutoMod iliyoboreshwa, ruhusa za hali ya juu na mengine.",
+        days:"Siku", hours:"Saa", minutes:"Dakika", seconds:"Sekunde",
+        releaseDate:"Tarehe iliyopangwa: 16 Desemba 2026",
+        releaseDateShort:"16 Desemba 2026",
+        releasedMessage:"Sasisho limetolewa. Asante kwa msaada wako!",
+        seasonalNote:"Mapambo madogo ya msimu kwenye dashibodi ya RSS League.",
+        yourServers:"Seva zako", chooseServer:"Chagua seva ili usanidi bot.",
+        serverSettings:"Mipangilio ya seva",
+        settingsDescription:"Sanidi mipangilio ya usimamizi kwa seva hii.",
+        automod:"AutoMod", automodDescription:"Washa usimamizi wa kiotomatiki.",
+        blockLinks:"Zuia viungo", blockLinksDescription:"Washa kichujio cha viungo.",
+        commandPrefix:"Kiambishi awali cha amri", enterPrefix:"Ingiza kiambishi awali",
+        saveChanges:"Hifadhi mabadiliko", backToServers:"Rudi kwenye seva",
+        botProfile:"Wasifu wa bot", botProfileDescription:"Weka hali na shughuli ya Discord ya bot.",
+        status:"Hali", online:"Mtandaoni", idle:"Haifanyi kazi",
+        dnd:"Usinisumbue", invisible:"Asionekane",
+        activityType:"Aina ya shughuli", noActivity:"Hakuna shughuli",
+        playing:"Anacheza", watching:"Anatazama", listening:"Anasikiliza",
+        competing:"Anashindana", activityText:"Maandishi ya shughuli",
+        activityPlaceholder:"Mfano: RSS League", saveProfile:"Hifadhi wasifu wa bot",
+        profileHint:"Mabadiliko ya wasifu yatatumika kwenye seva zote ambako bot imewekwa.",
+        updateNotice:"TAARIFA YA SASisho",
+        alertTitle:"Sasisho la Desemba linakaribia.",
+        alertDescription:"Zimesalia siku chache kabla ya sasisho lijalo la RSS League Bot.",
+        shortMinutes:"Dak", shortSeconds:"Sek",
+        gotIt:"Nimeelewa", whatsNew:"Nini kipya?",
+        whatsNewDescription:"Sasisho jipya la RSS League Bot limewasili:",
+        news1:"AutoMod na zana za usimamizi zimeboreshwa.",
+        news2:"Ruhusa za seva za hali ya juu zaidi.",
+        news3:"Dashibodi na mipangilio imeboreshwa.",
+        news4:"Usalama na utendaji umeboreshwa zaidi.",
+        gotItGo:"Nimeelewa — tuendelee", footer:"RSS League Bot · Dashibodi",
+        loadingServers:"Inapakia seva...",
+        noServers:"Hakuna seva unazoweza kudhibiti zilizopatikana.",
+        botInstalled:"Bot imewekwa", botMissing:"Bot haijawekwa",
+        configure:"Sanidi", inviteBot:"Alika bot",
+        sessionChecking:"Inakagua kipindi chako cha Discord...",
+        loginAgain:"Tafadhali ingia kwa Discord.",
+        sessionExpired:"Kipindi chako cha Discord kimeisha. Tafadhali ingia tena.",
+        sessionUnavailable:"Imeshindikana kuthibitisha kipindi chako. Seva inaweza kuwa haipatikani kwa muda.",
+        settingsLoading:"Inapakia mipangilio...", prefixInvalid:"Kiambishi awali lazima kiwe na herufi 1 hadi 5.",
+        saving:"Inahifadhi...", saved:"Mipangilio imehifadhiwa.",
+        profileSaving:"Inahifadhi wasifu...", profileSaved:"Wasifu wa bot umesasishwa.",
+        activityTooLong:"Maandishi ya shughuli hayawezi kuzidi herufi 128."
+      }
+    };
+
+    function tr(key) {
+      return translations[currentLanguage]?.[key] ||
+        translations.en[key] || key;
+    }
+
+    function applyLanguage(language) {
+      if (!translations[language]) language = "en";
+
+      currentLanguage = language;
+      document.documentElement.lang = language;
+
+      document.querySelectorAll("[data-i18n]").forEach(element => {
+        const key = element.dataset.i18n;
+        if (translations[language][key]) {
+          element.textContent = translations[language][key];
+        }
+      });
+
+      document.querySelectorAll("[data-i18n-placeholder]").forEach(element => {
+        const key = element.dataset.i18nPlaceholder;
+        if (translations[language][key]) {
+          element.placeholder = translations[language][key];
+        }
+      });
+
+      document.getElementById("languageSelect").value = language;
+
+      try {
+        localStorage.setItem("rss-language", language);
+      } catch (error) {
+        // Language still works for this visit.
+      }
+
+      const welcomeTitle = document.getElementById("welcomeTitle");
+      if (welcomeTitle.dataset.username) {
+        welcomeTitle.textContent =
+          tr("welcomeBack") + ", " + welcomeTitle.dataset.username;
+      }
+    }
+
+    document.getElementById("languageSelect").addEventListener("change", event => {
+      applyLanguage(event.target.value);
+    });
+
+    try {
+      applyLanguage(localStorage.getItem("rss-language") || "en");
+    } catch (error) {
+      applyLanguage("en");
+    }
 
     let currentGuildId = null;
 
@@ -1109,13 +1348,9 @@
       rootMargin:"0px 0px -35px 0px"
     });
 
-    function observeReveal(element) {
-      if (!element) return;
-      element.classList.add("reveal");
+    document.querySelectorAll(".reveal").forEach(element => {
       revealObserver.observe(element);
-    }
-
-    document.querySelectorAll(".reveal").forEach(observeReveal);
+    });
 
     /* Scroll progress */
     const progressBar = document.getElementById("scrollProgress");
@@ -1156,13 +1391,10 @@
 
       document.getElementById("alertDays").textContent =
         String(days).padStart(2, "0");
-
       document.getElementById("alertHours").textContent =
         String(hours).padStart(2, "0");
-
       document.getElementById("alertMinutes").textContent =
         String(minutes).padStart(2, "0");
-
       document.getElementById("alertSeconds").textContent =
         String(seconds).padStart(2, "0");
     }
@@ -1175,23 +1407,18 @@
 
       try {
         if (localStorage.getItem(ALERT_VERSION) === "dismissed") return;
-      } catch (error) {
-        // Continue if browser storage is unavailable.
-      }
+      } catch (error) {}
 
       updateAlertCountdown(remaining);
       document.getElementById("updateAlertModal").classList.remove("hidden");
     }
 
     function closeUpdateAlert() {
-      const notice = document.getElementById("updateAlertModal");
-      notice.classList.add("hidden");
+      document.getElementById("updateAlertModal").classList.add("hidden");
 
       try {
         localStorage.setItem(ALERT_VERSION, "dismissed");
-      } catch (error) {
-        // The notification can still be closed.
-      }
+      } catch (error) {}
     }
 
     function updateCountdown() {
@@ -1204,13 +1431,17 @@
 
       if (remaining <= 0) {
         timer.classList.add("hidden");
-        title.textContent = "The Update Is Released!";
+        title.textContent = currentLanguage === "en"
+          ? "The Update Is Released!"
+          : tr("releasedMessage");
         release.classList.add("hidden");
         released.classList.remove("hidden");
         document.getElementById("updateAlertModal").classList.add("hidden");
         showWhatsNewIfNeeded();
         return;
       }
+
+      title.textContent = tr("countdownTitle");
 
       const days = Math.ceil(remaining / 86400000);
       const hours = Math.floor((remaining % 86400000) / 3600000);
@@ -1219,13 +1450,10 @@
 
       document.getElementById("countdownDays").textContent =
         String(days).padStart(2, "0");
-
       document.getElementById("countdownHours").textContent =
         String(hours).padStart(2, "0");
-
       document.getElementById("countdownMinutes").textContent =
         String(minutes).padStart(2, "0");
-
       document.getElementById("countdownSeconds").textContent =
         String(seconds).padStart(2, "0");
 
@@ -1247,9 +1475,7 @@
 
       try {
         localStorage.setItem(NEWS_VERSION, "dismissed");
-      } catch (error) {
-        // The popup can still be closed.
-      }
+      } catch (error) {}
     }
 
     updateCountdown();
@@ -1343,9 +1569,7 @@
       const data = await response.json().catch(() => ({}));
 
       if (response.status === 401) {
-        const error = new Error(
-          "Your Discord session has expired. Please log in again."
-        );
+        const error = new Error(tr("sessionExpired"));
         error.status = 401;
         throw error;
       }
@@ -1363,14 +1587,14 @@
       const loginMessage = document.getElementById("loginMessage");
       const retryBtn = document.getElementById("retryBtn");
 
-      loginMessage.textContent = "Checking your saved Discord session...";
+      loginMessage.textContent = tr("sessionChecking");
       retryBtn.classList.add("hidden");
 
       try {
         const data = await api("/api/me");
 
         if (!data.user) {
-          showLogin("Please log in with Discord.");
+          showLogin(tr("loginAgain"));
           return;
         }
 
@@ -1391,8 +1615,10 @@
           avatar.classList.remove("hidden");
         }
 
-        document.getElementById("welcomeTitle").textContent =
-          "Welcome back, " + (user.global_name || user.username || "User");
+        const username = user.global_name || user.username || "User";
+        const welcomeTitle = document.getElementById("welcomeTitle");
+        welcomeTitle.dataset.username = username;
+        welcomeTitle.textContent = tr("welcomeBack") + ", " + username;
 
         if (String(user.id) === OWNER_ID) {
           document.getElementById("profileSection").classList.remove("hidden");
@@ -1416,12 +1642,11 @@
 
       } catch (error) {
         if (error.status === 401) {
-          showLogin("Your session has expired. Please log in again.");
+          showLogin(tr("sessionExpired"));
           return;
         }
 
-        loginMessage.textContent =
-          "We couldn't verify your saved session because the server is temporarily unavailable. Try again.";
+        loginMessage.textContent = tr("sessionUnavailable");
         retryBtn.classList.remove("hidden");
       }
     }
@@ -1437,14 +1662,14 @@
 
     async function loadServers() {
       serversContainer.innerHTML = "";
-      document.getElementById("serverMessage").textContent = "Loading servers...";
+      document.getElementById("serverMessage").textContent = tr("loadingServers");
 
       try {
         const data = await api("/api/servers");
         const servers = data.servers || [];
 
         document.getElementById("serverMessage").textContent =
-          servers.length ? "" : "No manageable servers were found.";
+          servers.length ? "" : tr("noServers");
 
         servers.forEach((server, index) => {
           const card = document.createElement("div");
@@ -1469,8 +1694,8 @@
           const status = document.createElement("div");
           status.className = "status " + (server.botInstalled ? "online" : "");
           status.textContent = server.botInstalled
-            ? "Bot is installed"
-            : "Bot not installed";
+            ? tr("botInstalled")
+            : tr("botMissing");
 
           details.append(name, status);
           top.append(icon, details);
@@ -1480,16 +1705,15 @@
             (server.botInstalled ? "primary" : "secondary");
 
           if (server.botInstalled) {
-            button.textContent = "Configure";
+            button.textContent = tr("configure");
             button.onclick = () => openSettings(server);
           } else {
-            button.textContent = "Invite Bot";
+            button.textContent = tr("inviteBot");
             button.onclick = () => inviteBot(server.id);
           }
 
           card.append(top, button);
           serversContainer.append(card);
-
           revealObserver.observe(card);
         });
 
@@ -1511,14 +1735,13 @@
       currentGuildId = server.id;
 
       document.getElementById("settingsTitle").textContent =
-        server.name + " settings";
+        server.name + " " + tr("serverSettings");
 
       document.getElementById("settingsMessage").textContent =
-        "Loading settings...";
+        tr("settingsLoading");
 
       document.getElementById("serverSection").classList.add("hidden");
       document.getElementById("settingsSection").classList.remove("hidden");
-
       revealObserver.observe(document.getElementById("settingsSection"));
 
       try {
@@ -1556,11 +1779,11 @@
       const prefix = document.getElementById("prefix").value.trim();
 
       if (!prefix || prefix.length > 5) {
-        message.textContent = "Prefix must be between 1 and 5 characters.";
+        message.textContent = tr("prefixInvalid");
         return;
       }
 
-      message.textContent = "Saving...";
+      message.textContent = tr("saving");
 
       try {
         await api(
@@ -1577,7 +1800,7 @@
           }
         );
 
-        message.textContent = "Settings saved successfully.";
+        message.textContent = tr("saved");
 
       } catch (error) {
         message.textContent = error.message;
@@ -1591,11 +1814,11 @@
       const activity = document.getElementById("activityText").value.trim();
 
       if (activity.length > 128) {
-        message.textContent = "Activity text must be 128 characters or fewer.";
+        message.textContent = tr("activityTooLong");
         return;
       }
 
-      message.textContent = "Saving profile...";
+      message.textContent = tr("profileSaving");
 
       try {
         await api("/api/dashboard/profile", {
@@ -1607,7 +1830,7 @@
           })
         });
 
-        message.textContent = "Bot profile updated.";
+        message.textContent = tr("profileSaved");
 
       } catch (error) {
         message.textContent = error.message;
