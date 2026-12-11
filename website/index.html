@@ -55,7 +55,6 @@
       z-index:30;
     }
 
-    /* RSS LEAGUE BRAND */
     .brand {
       position:relative;
       display:inline-flex;
@@ -71,26 +70,15 @@
     .brand-name {
       position:relative;
       display:inline-block;
-      background:linear-gradient(
-        110deg,
-        var(--green),
-        var(--gold),
-        #f06b75,
-        #e9f8ff,
-        var(--green)
-      );
+      background:linear-gradient(110deg,var(--green),var(--gold),#f06b75,#e9f8ff,var(--green));
       background-size:300% 100%;
       -webkit-background-clip:text;
       background-clip:text;
       color:transparent;
-      animation:
-        brandGradient 12s ease-in-out infinite,
-        brandGlow 5s ease-in-out infinite;
+      animation:brandGradient 12s ease-in-out infinite,brandGlow 5s ease-in-out infinite;
     }
 
-    /* Small drifting snow around the letters */
-    .brand-name::before,
-    .brand-name::after {
+    .brand-name::before,.brand-name::after {
       content:"";
       position:absolute;
       width:4px;
@@ -113,7 +101,6 @@
       animation:brandSnowTwo 5s ease-in-out infinite;
     }
 
-    /* CSS-DRAWN SANTA HAT — NO EMOJI */
     .santa-hat {
       position:relative;
       display:inline-block;
@@ -168,14 +155,8 @@
     }
 
     @keyframes brandGlow {
-      0%,100% {
-        text-shadow:0 0 4px #68c99a22;
-      }
-      50% {
-        text-shadow:
-          0 0 8px #68c99a66,
-          0 0 15px #dceeff44;
-      }
+      0%,100% { text-shadow:0 0 4px #68c99a22; }
+      50% { text-shadow:0 0 8px #68c99a66,0 0 15px #dceeff44; }
     }
 
     @keyframes hatFloat {
@@ -218,7 +199,6 @@
     }
 
     .welcome { margin-bottom:25px; }
-
     h1 { font-size:29px; margin-bottom:9px; }
     h2 { font-size:19px; margin-bottom:8px; }
 
@@ -519,7 +499,7 @@
       z-index:1;
     }
 
-    /* What's New popup */
+    /* Existing What's New popup */
     .modal-backdrop {
       position:fixed;
       inset:0;
@@ -584,6 +564,156 @@
 
     .modal .btn { width:100%; }
 
+    /* NEW: UPDATE APPROACHING WARNING */
+    .update-alert-backdrop {
+      position:fixed;
+      inset:0;
+      z-index:110;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:20px;
+      background:rgba(3,5,12,.86);
+      backdrop-filter:blur(10px);
+    }
+
+    .update-alert {
+      width:100%;
+      max-width:470px;
+      position:relative;
+      overflow:hidden;
+      text-align:center;
+      padding:30px 25px;
+      border-radius:20px;
+      border:1px solid #ffbd5b88;
+      background:
+        radial-gradient(ellipse at 50% 0%,#ff9d3625,transparent 55%),
+        linear-gradient(145deg,#25202a,#141720 75%);
+      box-shadow:0 0 25px #ff9d3622,0 25px 100px #000c;
+      animation:alertEntrance .65s cubic-bezier(.2,.8,.2,1) both;
+    }
+
+    .update-alert::before {
+      content:"";
+      position:absolute;
+      top:0;
+      left:-100%;
+      width:70%;
+      height:2px;
+      background:linear-gradient(90deg,transparent,#ffe0a3,transparent);
+      animation:alertSweep 3s ease-in-out infinite;
+    }
+
+    .alert-icon {
+      width:66px;
+      height:66px;
+      margin:0 auto 17px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      border-radius:50%;
+      font-size:30px;
+      color:#ffd18a;
+      background:#ffad3920;
+      border:1px solid #ffbd5b66;
+      box-shadow:0 0 25px #ffad3933;
+      animation:alertPulse 2s ease-in-out infinite;
+    }
+
+    .alert-tag {
+      color:#ffc46d;
+      font-size:11px;
+      font-weight:900;
+      letter-spacing:3px;
+      margin-bottom:12px;
+    }
+
+    .update-alert h2 {
+      font-size:clamp(25px,6vw,34px);
+      line-height:1.15;
+      margin-bottom:12px;
+      color:#fff5e7;
+    }
+
+    .alert-description {
+      color:#c1c3cf;
+      line-height:1.6;
+      font-size:14px;
+      margin-bottom:22px;
+    }
+
+    .alert-countdown {
+      display:grid;
+      grid-template-columns:repeat(4,minmax(0,1fr));
+      gap:8px;
+      margin:20px 0;
+    }
+
+    .alert-time-box {
+      background:#0c101a;
+      border:1px solid #ffffff18;
+      border-radius:11px;
+      padding:13px 4px;
+    }
+
+    .alert-time-number {
+      display:block;
+      color:#ffd18a;
+      font-size:clamp(22px,5vw,30px);
+      font-weight:900;
+      font-variant-numeric:tabular-nums;
+    }
+
+    .alert-time-label {
+      display:block;
+      color:#969baa;
+      font-size:9px;
+      letter-spacing:1px;
+      text-transform:uppercase;
+      margin-top:5px;
+    }
+
+    .alert-release {
+      color:#e4c99f;
+      font-size:12px;
+      margin:17px 0 22px;
+    }
+
+    .alert-ready {
+      width:100%;
+      color:#21170b;
+      background:linear-gradient(110deg,#ffbd61,#ffe0a3);
+      box-shadow:0 5px 22px #ffb84d30;
+      font-weight:900;
+      letter-spacing:.5px;
+    }
+
+    .alert-ready:hover {
+      box-shadow:0 5px 28px #ffb84d55;
+    }
+
+    .alert-footnote {
+      color:#888d9d;
+      font-size:11px;
+      margin-top:14px;
+    }
+
+    @keyframes alertEntrance {
+      0% { opacity:0; transform:translateY(25px) scale(.92); }
+      65% { opacity:1; transform:translateY(-3px) scale(1.01); }
+      100% { opacity:1; transform:translateY(0) scale(1); }
+    }
+
+    @keyframes alertPulse {
+      0%,100% { box-shadow:0 0 15px #ffad3922; }
+      50% { box-shadow:0 0 32px #ffad3966; }
+    }
+
+    @keyframes alertSweep {
+      0% { left:-100%; }
+      60%,100% { left:150%; }
+    }
+
     @keyframes enter {
       from { opacity:0; transform:translateY(9px); }
       to { opacity:1; transform:translateY(0); }
@@ -610,6 +740,9 @@
       .countdown-unit { font-size:9px; }
       .brand { font-size:18px; gap:5px; }
       .santa-hat { transform:scale(.9); }
+      .update-alert { padding:25px 17px; }
+      .alert-countdown { gap:5px; }
+      .alert-time-box { padding:12px 2px; }
     }
 
     @media(prefers-reduced-motion:reduce) {
@@ -749,7 +882,6 @@
       <p id="settingsMessage" class="message"></p>
     </section>
 
-    <!-- Only shown to the bot owner -->
     <section id="profileSection" class="panel hidden">
       <h2>Bot profile</h2>
       <p class="muted">Set the bot’s Discord status and activity.</p>
@@ -785,7 +917,50 @@
     </section>
   </main>
 
-  <!-- What's New popup -->
+  <!-- NEW: UPDATE APPROACHING POPUP -->
+  <div id="updateAlertModal" class="update-alert-backdrop hidden"
+       role="dialog" aria-modal="true" aria-labelledby="updateAlertTitle">
+    <div class="update-alert">
+      <div class="alert-icon">⚠</div>
+      <div class="alert-tag">RSS LEAGUE SYSTEM ALERT</div>
+
+      <h2 id="updateAlertTitle">UPDATE APPROACHING</h2>
+
+      <p class="alert-description">
+        A major RSS League Bot update is almost here.
+        Get ready for new features, improvements and changes.
+      </p>
+
+      <div class="alert-countdown">
+        <div class="alert-time-box">
+          <span class="alert-time-number" id="alertDays">00</span>
+          <span class="alert-time-label">Days</span>
+        </div>
+        <div class="alert-time-box">
+          <span class="alert-time-number" id="alertHours">00</span>
+          <span class="alert-time-label">Hours</span>
+        </div>
+        <div class="alert-time-box">
+          <span class="alert-time-number" id="alertMinutes">00</span>
+          <span class="alert-time-label">Minutes</span>
+        </div>
+        <div class="alert-time-box">
+          <span class="alert-time-number" id="alertSeconds">00</span>
+          <span class="alert-time-label">Seconds</span>
+        </div>
+      </div>
+
+      <p class="alert-release">SCHEDULED RELEASE · DECEMBER 16, 2026</p>
+
+      <button class="btn alert-ready" onclick="closeUpdateAlert()">
+        I'M READY
+      </button>
+
+      <p class="alert-footnote">The countdown is on. Stay tuned.</p>
+    </div>
+  </div>
+
+  <!-- Existing What's New popup -->
   <div id="whatsNewModal" class="modal-backdrop hidden" role="dialog"
        aria-modal="true" aria-labelledby="whatsNewTitle">
     <div class="modal">
@@ -810,8 +985,6 @@
 
   <script>
     const AUTH = "https://rss-league-auth.onrender.com";
-
-    // Your Discord account ID
     const OWNER_ID = "1510670623754686514";
 
     const loginScreen = document.getElementById("loginScreen");
@@ -820,12 +993,59 @@
 
     let currentGuildId = null;
 
-    // Update release date — unchanged
     const countdownTarget = new Date(
       "2026-12-16T00:00:00+03:00"
     ).getTime();
 
     const NEWS_VERSION = "rss-update-2026-12-16";
+    const ALERT_VERSION = "rss-update-alert-2026-12-16";
+
+    function updateAlertCountdown(remaining) {
+      if (remaining <= 0) return;
+
+      const days = Math.floor(remaining / 86400000);
+      const hours = Math.floor((remaining % 86400000) / 3600000);
+      const minutes = Math.floor((remaining % 3600000) / 60000);
+      const seconds = Math.floor((remaining % 60000) / 1000);
+
+      document.getElementById("alertDays").textContent =
+        String(days).padStart(2, "0");
+
+      document.getElementById("alertHours").textContent =
+        String(hours).padStart(2, "0");
+
+      document.getElementById("alertMinutes").textContent =
+        String(minutes).padStart(2, "0");
+
+      document.getElementById("alertSeconds").textContent =
+        String(seconds).padStart(2, "0");
+    }
+
+    function showUpdateAlertIfNeeded() {
+      const remaining = countdownTarget - Date.now();
+      const fiveDays = 5 * 24 * 60 * 60 * 1000;
+
+      if (remaining <= 0 || remaining > fiveDays) return;
+
+      try {
+        if (localStorage.getItem(ALERT_VERSION) === "dismissed") return;
+      } catch (error) {
+        // Continue if browser storage is unavailable.
+      }
+
+      updateAlertCountdown(remaining);
+      document.getElementById("updateAlertModal").classList.remove("hidden");
+    }
+
+    function closeUpdateAlert() {
+      document.getElementById("updateAlertModal").classList.add("hidden");
+
+      try {
+        localStorage.setItem(ALERT_VERSION, "dismissed");
+      } catch (error) {
+        // The popup can still be closed if storage is unavailable.
+      }
+    }
 
     function updateCountdown() {
       const remaining = countdownTarget - Date.now();
@@ -840,6 +1060,7 @@
         title.textContent = "The Update Is Released!";
         release.classList.add("hidden");
         released.classList.remove("hidden");
+        document.getElementById("updateAlertModal").classList.add("hidden");
         showWhatsNewIfNeeded();
         return;
       }
@@ -860,6 +1081,8 @@
 
       document.getElementById("countdownSeconds").textContent =
         String(seconds).padStart(2, "0");
+
+      updateAlertCountdown(remaining);
     }
 
     function showWhatsNewIfNeeded() {
@@ -1022,7 +1245,6 @@
         document.getElementById("welcomeTitle").textContent =
           "Welcome back, " + (user.global_name || user.username || "User");
 
-        // Only your Discord account sees the Bot Profile section.
         if (String(user.id) === OWNER_ID) {
           document.getElementById("profileSection").classList.remove("hidden");
         } else {
@@ -1030,6 +1252,11 @@
         }
 
         await loadServers();
+
+        // Show the approaching-update alert during the final five days.
+        if (Date.now() < countdownTarget) {
+          showUpdateAlertIfNeeded();
+        }
 
         // Show the release announcement after the update date.
         if (Date.now() >= countdownTarget) {
@@ -1042,7 +1269,6 @@
           return;
         }
 
-        // Do not treat temporary server errors as an automatic logout.
         loginMessage.textContent =
           "We couldn't verify your saved session because the server is temporarily unavailable. Try again.";
         retryBtn.classList.remove("hidden");
