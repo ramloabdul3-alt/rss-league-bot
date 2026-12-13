@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -41,6 +40,44 @@ h2{font-size:19px;margin-bottom:8px}
 .panel{background:rgba(25,26,32,.96);border:1px solid var(--border);border-radius:16px;padding:24px;margin-bottom:22px;box-shadow:0 8px 30px #00000012}
 body.motion-ready .reveal{opacity:0;transform:translateY(22px);transition:opacity .55s ease,transform .55s cubic-bezier(.2,.7,.2,1);will-change:opacity,transform}
 body.motion-ready .reveal.is-visible{opacity:1;transform:translateY(0)}
+
+/* SELF-CONTAINED RSS LEAGUE SECURITY TRAILER */
+.security-trailer{position:relative;overflow:hidden;padding:0;background:#080d18;border:1px solid #34465e;border-radius:17px;margin-bottom:22px;isolation:isolate}
+.trailer-screen{position:relative;min-height:390px;padding:34px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#17365b 0%,#0b1729 43%,#070b13 100%)}
+.trailer-grid{position:absolute;inset:-50%;opacity:.18;background-image:linear-gradient(#69a9d522 1px,transparent 1px),linear-gradient(90deg,#69a9d522 1px,transparent 1px);background-size:42px 42px;transform:perspective(500px) rotateX(58deg) scale(1.5);animation:trailerGrid 18s linear infinite}
+.trailer-glow{position:absolute;width:360px;height:360px;border-radius:50%;background:#2876c955;filter:blur(65px);animation:trailerGlow 6s ease-in-out infinite alternate}
+.trailer-orbit{position:absolute;width:270px;height:270px;border:1px solid #7bbcff22;border-radius:50%;animation:trailerOrbit 18s linear infinite}
+.trailer-orbit:before,.trailer-orbit:after{content:"";position:absolute;width:7px;height:7px;border-radius:50%;background:#8bcaff;box-shadow:0 0 16px #8bcaff}
+.trailer-orbit:before{top:25px;left:34px}
+.trailer-orbit:after{bottom:30px;right:20px;background:#68c99a;box-shadow:0 0 16px #68c99a}
+.trailer-content{position:relative;z-index:2;width:100%;max-width:760px;text-align:center}
+.trailer-brand{font-size:11px;font-weight:800;letter-spacing:4px;color:#9fc8f3;margin-bottom:18px;animation:trailerFade 1s both}
+.trailer-shield{width:82px;height:92px;margin:0 auto 19px;position:relative;display:grid;place-items:center;clip-path:polygon(50% 0%,94% 17%,88% 68%,50% 100%,12% 68%,6% 17%);background:linear-gradient(145deg,#8ac9ff,#315b9b 52%,#172b4e);filter:drop-shadow(0 0 20px #5aaeff88);animation:shieldPulse 3s ease-in-out infinite}
+.trailer-shield:after{content:"";position:absolute;inset:5px;clip-path:polygon(50% 0%,94% 17%,88% 68%,50% 100%,12% 68%,6% 17%);background:linear-gradient(145deg,#172e4c,#0b1424)}
+.trailer-shield span{position:relative;z-index:1;font-size:34px;font-weight:900;color:#bce1ff}
+.trailer-title{font-size:clamp(27px,5vw,48px);font-weight:900;letter-spacing:1px;line-height:1.1;margin-bottom:12px;text-shadow:0 0 28px #60a9ff55;animation:trailerFade 1.1s both}
+.trailer-title em{font-style:normal;color:#7ec4ff}
+.trailer-subtitle{max-width:560px;margin:0 auto;color:#b7c7dc;font-size:14px;line-height:1.7;animation:trailerFade 1.4s both}
+.trailer-status{display:inline-flex;align-items:center;gap:8px;margin-top:24px;padding:9px 14px;border:1px solid #68c99a55;border-radius:30px;background:#68c99a12;color:#b5e8cc;font-size:11px;font-weight:800;letter-spacing:1.6px;animation:trailerFade 1.7s both}
+.trailer-status i{width:7px;height:7px;background:#68c99a;border-radius:50%;box-shadow:0 0 10px #68c99a;animation:statusBlink 1.6s infinite}
+.trailer-bottom{position:absolute;z-index:3;left:0;right:0;bottom:0;padding:15px 22px;display:flex;justify-content:space-between;gap:12px;color:#8194ad;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;border-top:1px solid #ffffff12;background:linear-gradient(90deg,#08101ddd,#101b2ddd)}
+.trailer-bottom span:last-child{color:#9bc8f2}
+.trailer-features{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:17px;background:#101725;border-top:1px solid #ffffff12}
+.trailer-feature{padding:15px 12px;border:1px solid #ffffff12;border-radius:11px;background:#ffffff05;text-align:center;animation:featureRise .8s both}
+.trailer-feature:nth-child(2){animation-delay:.25s}
+.trailer-feature:nth-child(3){animation-delay:.5s}
+.trailer-feature strong{display:block;color:#dcecff;font-size:12px;margin-bottom:6px}
+.trailer-feature p{font-size:11px;line-height:1.5;color:#899bb3}
+.trailer-feature-icon{font-size:20px;display:block;margin-bottom:8px}
+.trailer-caption{padding:12px 18px;text-align:center;color:#7f8da2;font-size:11px;line-height:1.5;background:#0b111d}
+@keyframes trailerGrid{from{background-position:0 0}to{background-position:0 84px}}
+@keyframes trailerGlow{from{transform:translate(-65px,-20px) scale(.8);opacity:.45}to{transform:translate(65px,25px) scale(1.15);opacity:.9}}
+@keyframes trailerOrbit{to{transform:rotate(360deg)}}
+@keyframes trailerFade{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@keyframes shieldPulse{0%,100%{transform:scale(1);filter:drop-shadow(0 0 13px #5aaeff66)}50%{transform:scale(1.06);filter:drop-shadow(0 0 27px #5aaeffcc)}}
+@keyframes statusBlink{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes featureRise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+
 .countdown-panel{position:relative;overflow:hidden;background:radial-gradient(ellipse at 100% 0%,#f2c87918,transparent 38%),radial-gradient(ellipse at 0% 100%,#68c99a18,transparent 42%),linear-gradient(135deg,#191a20,#202b50);border:1px solid #65704b66}
 .countdown-panel:before{content:"✦";position:absolute;top:16px;right:22px;color:#f2c87999;font-size:34px;animation:twinkle 3s infinite}
 .countdown-label{color:#b6d8b9;font-size:12px;font-weight:800;letter-spacing:2px;margin-bottom:12px}
@@ -119,8 +156,14 @@ body.motion-ready .reveal.is-visible{opacity:1;transform:translateY(0)}
 @keyframes backdropIn{from{opacity:0}to{opacity:1}}
 @keyframes popup{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes twinkle{0%,100%{opacity:.45;transform:rotate(0) scale(.9)}50%{opacity:1;transform:rotate(18deg) scale(1.12)}}
-@media(max-width:600px){.navbar{padding:0 5%}.container{margin:28px auto}h1{font-size:25px}.panel{padding:18px}.settings-row{gap:12px}.countdown-timer{gap:7px}.countdown-box{padding:16px 3px}.countdown-unit{font-size:9px}.brand{font-size:18px;gap:5px}.santa-hat{transform:scale(.9)}.update-alert-backdrop{padding:80px 12px 12px}.update-alert{max-width:100%;padding:16px}.alert-time-number{font-size:18px}.nav-right{gap:7px}.language-select{max-width:105px;padding:7px 5px;font-size:11px}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}#snowfall{display:none}body.motion-ready .reveal{opacity:1;transform:none}}
+
+@media(max-width:600px){
+.navbar{padding:0 5%}.container{margin:28px auto}h1{font-size:25px}.panel{padding:18px}.settings-row{gap:12px}.countdown-timer{gap:7px}.countdown-box{padding:16px 3px}.countdown-unit{font-size:9px}.brand{font-size:18px;gap:5px}.santa-hat{transform:scale(.9)}.update-alert-backdrop{padding:80px 12px 12px}.update-alert{max-width:100%;padding:16px}.alert-time-number{font-size:18px}.nav-right{gap:7px}.language-select{max-width:105px;padding:7px 5px;font-size:11px}
+.trailer-screen{min-height:350px;padding:24px 16px}.trailer-orbit{width:210px;height:210px}.trailer-features{grid-template-columns:1fr;gap:9px;padding:12px}.trailer-feature{display:flex;align-items:center;text-align:left;gap:12px;padding:12px}.trailer-feature-icon{margin:0}.trailer-bottom{font-size:8px;padding:12px}
+}
+@media(prefers-reduced-motion:reduce){
+html{scroll-behavior:auto}*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}#snowfall{display:none}body.motion-ready .reveal{opacity:1;transform:none}
+}
 </style>
 </head>
 
@@ -163,6 +206,56 @@ body.motion-ready .reveal.is-visible{opacity:1;transform:translateY(0)}
     <h1 id="welcomeTitle">Welcome back</h1>
     <p data-i18n="welcomeDescription">Manage your servers and configure RSS League Bot.</p>
   </div>
+
+  <!-- SELF-CONTAINED ANIMATED TRAILER -->
+  <section class="security-trailer reveal" aria-label="RSS League Security animated introduction">
+    <div class="trailer-screen">
+      <div class="trailer-grid"></div>
+      <div class="trailer-glow"></div>
+      <div class="trailer-orbit"></div>
+
+      <div class="trailer-content">
+        <div class="trailer-brand">RSS LEAGUE PRESENTS</div>
+        <div class="trailer-shield"><span>R</span></div>
+        <h2 class="trailer-title">RSS LEAGUE <em>SECURITY</em></h2>
+        <p class="trailer-subtitle">
+          Server moderation and security tools, brought together in one dashboard.
+          Configure your server and manage your bot from one place.
+        </p>
+        <div class="trailer-status"><i></i> SECURITY SYSTEM · DASHBOARD INTRODUCTION</div>
+      </div>
+
+      <div class="trailer-bottom">
+        <span>MODERATION · CONTROL · SECURITY</span>
+        <span>MADE BY DATA</span>
+      </div>
+    </div>
+
+    <div class="trailer-features">
+      <div class="trailer-feature">
+        <span class="trailer-feature-icon">🛡️</span>
+        <div>
+          <strong>AutoMod protection</strong>
+          <p>Automatic moderation and server protection settings.</p>
+        </div>
+      </div>
+      <div class="trailer-feature">
+        <span class="trailer-feature-icon">⚙️</span>
+        <div>
+          <strong>Server controls</strong>
+          <p>Configure supported bot settings for your server.</p>
+        </div>
+      </div>
+      <div class="trailer-feature">
+        <span class="trailer-feature-icon">📊</span>
+        <div>
+          <strong>Dashboard management</strong>
+          <p>View your servers and manage available settings.</p>
+        </div>
+      </div>
+    </div>
+    <div class="trailer-caption">RSS League Security · Animated dashboard introduction</div>
+  </section>
 
   <section class="panel countdown-panel reveal" id="countdownPanel">
     <div class="countdown-label">RSS LEAGUE BOT</div>
@@ -784,4 +877,4 @@ applyLanguage(currentLanguage);
 startDashboard();
 </script>
 </body>
-</html>
+      </html>
