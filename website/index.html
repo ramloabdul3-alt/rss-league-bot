@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,8 +8,8 @@
 <title>RSS League — Dashboard</title>
 
 <style>
-:root {
-  color-scheme: dark;
+:root{
+  color-scheme:dark;
   --bg:#101114;
   --panel:#191a20;
   --panel2:#202127;
@@ -21,11 +22,10 @@
   --nav:rgba(20,21,25,.96);
   --shadow:#00000030;
 }
-
-body.light {
+body.light{
   color-scheme:light;
   --bg:#f3f5f7;
-  --panel:#ffffff;
+  --panel:#fff;
   --panel2:#f0f2f5;
   --border:#dce0e6;
   --text:#20232a;
@@ -36,23 +36,17 @@ body.light {
   --nav:rgba(255,255,255,.96);
   --shadow:#26334a12;
 }
-
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 body{
-  background:var(--bg);
-  color:var(--text);
-  font-family:Arial,sans-serif;
-  min-height:100vh;
-  overflow-x:hidden;
-  transition:background .2s,color .2s;
+  background:var(--bg);color:var(--text);
+  font-family:Arial,sans-serif;min-height:100vh;
+  overflow-x:hidden;transition:background .2s,color .2s
 }
 button,input,select{font:inherit}
 button{cursor:pointer}
 a{color:inherit}
-
 .hidden{display:none!important}
-
 .scroll-progress{
   position:fixed;top:0;left:0;width:100%;height:3px;
   z-index:150;pointer-events:none
@@ -62,9 +56,8 @@ a{color:inherit}
   background:var(--green);transform:scaleX(0);
   transform-origin:left
 }
-
 .navbar{
-  min-height:70px;padding:0 6%;
+  min-height:70px;padding:0 5%;
   display:flex;align-items:center;justify-content:space-between;
   border-bottom:1px solid var(--border);
   background:var(--nav);backdrop-filter:blur(14px);
@@ -82,14 +75,12 @@ a{color:inherit}
   color:transparent;animation:gradient 8s linear infinite
 }
 @keyframes gradient{to{background-position:200% 50%}}
-
 .nav-right{display:flex;align-items:center;gap:12px}
 .user-avatar{
   width:34px;height:34px;border-radius:50%;
   object-fit:cover;border:1px solid var(--border)
 }
 .nav-username{font-size:13px;color:var(--muted)}
-
 .menu-button{
   width:42px;height:40px;border:1px solid var(--border);
   border-radius:9px;background:var(--panel2);
@@ -98,32 +89,28 @@ a{color:inherit}
 }
 .menu-button span{
   display:block;width:19px;height:2px;
-  border-radius:3px;background:var(--text);
-  transition:.2s
+  border-radius:3px;background:var(--text);transition:.2s
 }
 .menu-button.active span:first-child{transform:translateY(7px) rotate(45deg)}
 .menu-button.active span:nth-child(2){opacity:0}
 .menu-button.active span:last-child{transform:translateY(-7px) rotate(-45deg)}
-
 .language-select,.field{
   background:var(--input);color:var(--text);
   border:1px solid var(--border);border-radius:9px;
   padding:11px;outline:none
 }
 .language-select{padding:8px 10px;max-width:115px;font-size:12px}
-
 .drawer-overlay{
-  position:fixed;inset:0;background:#0008;
-  z-index:80;opacity:0;pointer-events:none;transition:.2s
+  position:fixed;inset:0;background:#0008;z-index:80;
+  opacity:0;pointer-events:none;transition:.2s
 }
 .drawer-overlay.open{opacity:1;pointer-events:auto}
 .drawer{
-  position:fixed;z-index:90;right:0;top:0;
-  height:100%;width:min(340px,88vw);
-  background:var(--panel);border-left:1px solid var(--border);
-  padding:24px;transform:translateX(105%);
-  transition:transform .25s ease;overflow-y:auto;
-  box-shadow:-15px 0 45px var(--shadow)
+  position:fixed;z-index:90;right:0;top:0;height:100%;
+  width:min(340px,88vw);background:var(--panel);
+  border-left:1px solid var(--border);padding:24px;
+  transform:translateX(105%);transition:transform .25s ease;
+  overflow-y:auto;box-shadow:-15px 0 45px var(--shadow)
 }
 .drawer.open{transform:translateX(0)}
 .drawer-header{
@@ -137,17 +124,15 @@ a{color:inherit}
   width:35px;height:35px;font-size:20px
 }
 .drawer-label{
-  color:var(--muted);font-size:11px;
-  font-weight:800;letter-spacing:1.5px;
-  margin:22px 0 10px
+  color:var(--muted);font-size:11px;font-weight:800;
+  letter-spacing:1.5px;margin:22px 0 10px
 }
 .drawer-link{
   display:flex;align-items:center;gap:12px;
   width:100%;padding:13px;margin-bottom:7px;
   border:1px solid var(--border);border-radius:10px;
   background:var(--panel2);color:var(--text);
-  text-decoration:none;text-align:left;font-size:14px;
-  transition:border-color .2s
+  text-decoration:none;text-align:left;font-size:14px
 }
 .drawer-link:hover{border-color:var(--green)}
 .drawer-link .symbol{width:22px;text-align:center;font-size:17px}
@@ -159,20 +144,16 @@ a{color:inherit}
 }
 .theme-choice.selected{border:2px solid var(--green)}
 .theme-preview{
-  display:block;width:100%;height:36px;
-  border-radius:6px;margin-bottom:9px;
-  border:1px solid #7775
+  display:block;width:100%;height:36px;border-radius:6px;
+  margin-bottom:9px;border:1px solid #7775
 }
 .dark-preview{background:linear-gradient(135deg,#101114,#292b33)}
 .light-preview{background:linear-gradient(135deg,#fff,#dce1e8)}
-
-.container{
-  width:90%;max-width:1100px;
-  margin:38px auto;position:relative
-}
+.container{width:92%;max-width:1180px;margin:35px auto}
 .welcome{margin-bottom:23px}
 h1{font-size:29px;margin-bottom:9px}
 h2{font-size:19px;margin-bottom:9px}
+h3{font-size:15px;margin-bottom:8px}
 p{line-height:1.6}
 .muted{color:var(--muted)}
 .panel{
@@ -180,21 +161,24 @@ p{line-height:1.6}
   border-radius:15px;padding:23px;margin-bottom:21px;
   box-shadow:0 8px 30px var(--shadow)
 }
-
 .btn{
   border:0;border-radius:9px;padding:11px 16px;
   font-weight:700;transition:filter .2s,transform .2s
 }
 .btn:hover{filter:brightness(1.08);transform:translateY(-1px)}
+.btn:disabled{opacity:.55;cursor:not-allowed;transform:none}
 .primary{background:#5865f2;color:white}
-.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--border)}
+.green{background:#27865c;color:white}
+.secondary{
+  background:var(--panel2);color:var(--text);
+  border:1px solid var(--border)
+}
+.danger{background:#9c3434;color:white}
 .small{padding:8px 12px;font-size:12px}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
-
 .login-screen{
-  min-height:calc(100vh - 70px);
-  display:flex;align-items:center;justify-content:center;
-  padding:25px
+  min-height:calc(100vh - 70px);display:flex;
+  align-items:center;justify-content:center;padding:25px
 }
 .login-card{
   width:100%;max-width:430px;text-align:center;
@@ -202,24 +186,25 @@ p{line-height:1.6}
   border:1px solid var(--border);border-radius:17px
 }
 .login-card p{color:var(--muted);margin:12px 0 22px}
-.login-card .btn{width:100%;display:block;text-align:center;text-decoration:none}
-
+.login-card .btn{
+  width:100%;display:block;text-align:center;text-decoration:none
+}
 .trailer{
-  overflow:hidden;border:1px solid #34465e;
-  border-radius:16px;margin-bottom:22px;
+  overflow:hidden;border:1px solid #34465e;border-radius:16px;
+  margin-bottom:22px;
   background:radial-gradient(ellipse at center,#17365b,#070b13 75%);
   color:#f5f5f5;position:relative
 }
 .trailer-main{
-  min-height:340px;padding:35px 20px;
+  min-height:310px;padding:35px 20px;
   display:flex;align-items:center;justify-content:center;
   text-align:center;position:relative;overflow:hidden
 }
 .trailer-main:before{
   content:"";position:absolute;inset:-50%;
   background-image:
-  linear-gradient(#69a9d522 1px,transparent 1px),
-  linear-gradient(90deg,#69a9d522 1px,transparent 1px);
+    linear-gradient(#69a9d522 1px,transparent 1px),
+    linear-gradient(90deg,#69a9d522 1px,transparent 1px);
   background-size:40px 40px;
   transform:perspective(500px) rotateX(58deg);
   animation:gridMove 15s linear infinite
@@ -262,25 +247,17 @@ p{line-height:1.6}
 }
 .feature strong{display:block;font-size:12px;margin:7px 0}
 .feature p{font-size:11px;color:#9aabc0}
-
-.countdown-panel{
-  background:linear-gradient(135deg,#191a20,#202b50);
-  border-color:#65704b66;color:#fff
+.update-panel{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:15px;background:linear-gradient(120deg,#19231f,#202b50);
+  color:white;border-color:#55745e
 }
-.countdown-panel p{color:#b8bac8}
-.countdown-label{color:#b6d8b9;font-size:12px;font-weight:800;letter-spacing:2px;margin-bottom:12px}
-.countdown-timer{
-  display:grid;grid-template-columns:repeat(4,1fr);
-  gap:10px;margin-top:22px
+.update-panel p{color:#c4d2ce;font-size:13px}
+.update-mark{
+  width:48px;height:48px;border-radius:13px;
+  background:#68c99a22;display:grid;place-items:center;
+  color:#8ee0b5;font-size:24px;flex-shrink:0
 }
-.countdown-box{
-  background:#0a0c1488;border:1px solid #ffffff17;
-  border-radius:11px;padding:17px 5px;text-align:center
-}
-.countdown-number{display:block;font-size:clamp(24px,5vw,38px);font-weight:800}
-.countdown-unit{font-size:10px;color:#c4c6d2;text-transform:uppercase}
-.countdown-release{font-size:12px;margin-top:18px}
-
 .servers{
   display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
   gap:14px;margin-top:20px
@@ -298,7 +275,35 @@ p{line-height:1.6}
 .server-name{font-weight:700;overflow-wrap:anywhere}
 .status{font-size:12px;color:var(--muted);margin-top:5px}
 .status.online{color:#36b978}
-
+.settings-layout{
+  display:grid;grid-template-columns:225px minmax(0,1fr);
+  gap:18px;margin-top:20px
+}
+.settings-sidebar{
+  background:var(--panel2);border:1px solid var(--border);
+  border-radius:12px;padding:12px;height:max-content;
+  position:sticky;top:88px
+}
+.settings-sidebar h3{
+  color:var(--muted);font-size:11px;
+  letter-spacing:1.2px;padding:9px 8px
+}
+.setting-nav{
+  display:flex;align-items:center;gap:10px;
+  width:100%;padding:11px 10px;margin-bottom:5px;
+  border:1px solid transparent;border-radius:8px;
+  background:transparent;color:var(--text);
+  text-align:left;font-size:13px
+}
+.setting-nav:hover{background:var(--panel);border-color:var(--border)}
+.setting-nav.active{
+  background:#68c99a18;border-color:#68c99a66;color:var(--green)
+}
+.setting-nav span{width:19px;text-align:center}
+.settings-content{min-width:0}
+.settings-content .panel{margin-bottom:0}
+.settings-page{display:none}
+.settings-page.active{display:block}
 .settings-row{
   display:flex;align-items:center;justify-content:space-between;
   gap:15px;padding:16px 0;border-bottom:1px solid var(--border)
@@ -319,31 +324,53 @@ p{line-height:1.6}
 .field-label{display:block;margin-top:17px;font-weight:700;font-size:13px}
 .field{width:100%;margin-top:8px}
 .field:focus{border-color:var(--green)}
+.field-help{font-size:11px;color:var(--muted);margin-top:6px}
 .message{font-size:13px;color:var(--muted);margin-top:13px;line-height:1.5}
-
+.section-heading{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:12px;flex-wrap:wrap;margin-bottom:12px
+}
+.info-note{
+  padding:13px;border:1px solid var(--border);
+  background:var(--panel2);border-radius:10px;
+  font-size:12px;color:var(--muted);margin-top:16px;line-height:1.6
+}
+.ticket-step{
+  display:flex;gap:12px;padding:13px 0;
+  border-bottom:1px solid var(--border)
+}
+.ticket-step:last-child{border-bottom:0}
+.step-number{
+  width:27px;height:27px;flex-shrink:0;
+  border-radius:8px;background:#68c99a20;
+  color:var(--green);display:grid;place-items:center;
+  font-weight:800;font-size:12px
+}
 .footer{
   text-align:center;color:var(--muted);
-  padding:25px;border-top:1px solid var(--border);
-  font-size:13px
+  padding:25px;border-top:1px solid var(--border);font-size:13px
 }
 .footer a{color:var(--green);text-decoration:none}
-
 .modal-backdrop{
-  position:fixed;inset:0;z-index:120;
-  background:#000b;display:flex;align-items:center;
-  justify-content:center;padding:20px
+  position:fixed;inset:0;z-index:120;background:#000b;
+  display:flex;align-items:center;justify-content:center;padding:20px
 }
 .modal{
   width:100%;max-width:450px;background:var(--panel);
-  border:1px solid var(--green);border-radius:15px;
-  padding:25px
+  border:1px solid var(--green);border-radius:15px;padding:25px
 }
 .modal h2{font-size:24px;margin-bottom:12px}
 .modal p{color:var(--muted);margin-bottom:15px}
 .news-list{padding-left:20px;margin:15px 0 22px}
 .news-list li{padding:7px 0;line-height:1.5}
 .modal .btn{width:100%}
-
+@media(max-width:760px){
+  .settings-layout{grid-template-columns:1fr}
+  .settings-sidebar{position:static}
+  .settings-sidebar nav{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px
+  }
+}
 @media(max-width:600px){
   .navbar{padding:0 4%}
   .container{margin:25px auto}
@@ -356,9 +383,11 @@ p{line-height:1.6}
   .features{grid-template-columns:1fr}
   .feature{display:flex;align-items:center;text-align:left;gap:12px}
   .feature strong{margin:0 0 4px}
-  .countdown-timer{gap:6px}
-  .countdown-box{padding:14px 3px}
-  .countdown-unit{font-size:9px}
+  .update-panel{align-items:flex-start}
+  .settings-sidebar nav{grid-template-columns:1fr 1fr}
+}
+@media(max-width:390px){
+  .settings-sidebar nav{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){
   *,*:before,*:after{animation:none!important;transition:none!important}
@@ -372,7 +401,6 @@ p{line-height:1.6}
 
 <nav class="navbar">
   <div class="brand">RSS <span class="brand-name">LEAGUE</span></div>
-
   <div class="nav-right">
     <select id="languageSelect" class="language-select" aria-label="Language">
       <option value="en">English</option>
@@ -380,10 +408,8 @@ p{line-height:1.6}
       <option value="so">Soomaali</option>
       <option value="sw">Kiswahili</option>
     </select>
-
     <span id="navUsername" class="nav-username"></span>
     <img id="navAvatar" class="user-avatar hidden" alt="Discord avatar">
-
     <button id="menuButton" class="menu-button" aria-label="Open menu" aria-expanded="false">
       <span></span><span></span><span></span>
     </button>
@@ -397,27 +423,18 @@ p{line-height:1.6}
     <strong>RSS League Menu</strong>
     <button id="closeDrawer" class="close-drawer" aria-label="Close menu">×</button>
   </div>
-
   <div class="drawer-label">NAVIGATION</div>
-  <a class="drawer-link" href="#dashboard" data-nav="home">
-    <span class="symbol">⌂</span> Home
-  </a>
-  <a class="drawer-link" href="#serverSection" data-nav="servers">
-    <span class="symbol">▦</span> Your servers
-  </a>
-  <button id="drawerLogout" class="drawer-link hidden">
-    <span class="symbol">↪</span> Logout
-  </button>
+  <a class="drawer-link" href="#dashboard" data-nav="home"><span class="symbol">⌂</span> Dashboard</a>
+  <a class="drawer-link" href="#serverSection" data-nav="servers"><span class="symbol">▦</span> Your servers</a>
+  <button id="drawerLogout" class="drawer-link hidden"><span class="symbol">↪</span> Logout</button>
 
   <div class="drawer-label">APPEARANCE</div>
   <div class="theme-options">
     <button id="darkTheme" class="theme-choice">
-      <span class="theme-preview dark-preview"></span>
-      Dark
+      <span class="theme-preview dark-preview"></span>Dark
     </button>
     <button id="lightTheme" class="theme-choice">
-      <span class="theme-preview light-preview"></span>
-      Light
+      <span class="theme-preview light-preview"></span>Light
     </button>
   </div>
 
@@ -425,20 +442,17 @@ p{line-height:1.6}
   <a class="drawer-link" href="https://discord.gg/QEBmSnPQcc" target="_blank" rel="noopener noreferrer">
     <span class="symbol">◉</span> Support Server
   </a>
-  <a class="drawer-link" href="https://rss-league-bot-1.onrender.com" target="_blank" rel="noopener noreferrer">
-    <span class="symbol">🌐</span> RSS League Website
+  <a class="drawer-link" href="https://github.com/ramloabdul3-alt/rss-league-bot" target="_blank" rel="noopener noreferrer">
+    <span class="symbol">⌘</span> GitHub Repository
   </a>
-
   <p class="message">RSS League Security · Made by data</p>
 </aside>
 
 <section id="loginScreen" class="login-screen">
   <div class="login-card">
     <h1>RSS League</h1>
-    <p>Manage your servers, moderation settings, and bot presence from one dashboard.</p>
-    <a class="btn primary" href="https://rss-league-auth.onrender.com/auth/discord">
-      Login with Discord
-    </a>
+    <p>Manage your servers, moderation settings, tickets and bot security from one dashboard.</p>
+    <a class="btn primary" href="https://rss-league-auth.onrender.com/auth/discord">Login with Discord</a>
     <p id="loginMessage" class="message">Secure Discord authentication required.</p>
     <button id="retryBtn" class="btn secondary hidden">Retry session check</button>
     <p style="font-size:12px;margin-top:18px">
@@ -448,7 +462,7 @@ p{line-height:1.6}
 </section>
 
 <main id="dashboard" class="container hidden">
-  <section class="welcome">
+  <section class="welcome" id="homeSection">
     <h1 id="welcomeTitle">Welcome back</h1>
     <p class="muted">Manage your servers and configure RSS League Security.</p>
   </section>
@@ -471,77 +485,225 @@ p{line-height:1.6}
       <span>MADE BY DATA</span>
     </div>
     <div class="features">
-      <div class="feature">
-        <span>🛡️</span><div>
-          <strong>AutoMod protection</strong>
-          <p>Automatic moderation settings.</p>
-        </div>
-      </div>
-      <div class="feature">
-        <span>⚙️</span><div>
-          <strong>Server controls</strong>
-          <p>Configure supported bot settings.</p>
-        </div>
-      </div>
-      <div class="feature">
-        <span>📊</span><div>
-          <strong>Dashboard management</strong>
-          <p>View and manage your servers.</p>
-        </div>
-      </div>
+      <div class="feature"><span>🛡️</span><div><strong>AutoMod protection</strong><p>Automatic moderation settings.</p></div></div>
+      <div class="feature"><span>🎫</span><div><strong>Ticket system</strong><p>Configure private support tickets.</p></div></div>
+      <div class="feature"><span>📊</span><div><strong>Server controls</strong><p>Manage supported bot settings.</p></div></div>
     </div>
   </section>
 
-  <section class="panel countdown-panel">
-    <div class="countdown-label">RSS LEAGUE SECURITY</div>
-    <h2 id="countdownTitle">The Next Update Is Coming</h2>
-    <p>New moderation features, improved AutoMod, advanced permissions, and more.</p>
-
-    <div class="countdown-timer" id="countdownTimer">
-      <div class="countdown-box"><span class="countdown-number" id="days">00</span><span class="countdown-unit">Days</span></div>
-      <div class="countdown-box"><span class="countdown-number" id="hours">00</span><span class="countdown-unit">Hours</span></div>
-      <div class="countdown-box"><span class="countdown-number" id="minutes">00</span><span class="countdown-unit">Minutes</span></div>
-      <div class="countdown-box"><span class="countdown-number" id="seconds">00</span><span class="countdown-unit">Seconds</span></div>
+  <section class="panel update-panel">
+    <div>
+      <div class="countdown-label">RSS LEAGUE SECURITY UPDATE</div>
+      <h2>Moderation and ticket controls</h2>
+      <p>Configure ticket channels, staff roles, spam protection, link filters and more.</p>
     </div>
-    <p id="countdownRelease" class="countdown-release">Planned release: December 16, 2026</p>
-    <p id="countdownReleased" class="hidden">The update is now released. Thank you for your support!</p>
+    <div class="update-mark">✓</div>
   </section>
 
   <section id="serverSection" class="panel">
-    <h2>Your servers</h2>
-    <p class="muted">Choose a server to configure the bot.</p>
+    <div class="section-heading">
+      <div>
+        <h2>Your servers</h2>
+        <p class="muted">Choose a server to configure the bot.</p>
+      </div>
+      <button id="refreshServersBtn" class="btn secondary small">Refresh</button>
+    </div>
     <div id="servers" class="servers"></div>
     <p id="serverMessage" class="message"></p>
   </section>
 
   <section id="settingsSection" class="panel hidden">
-    <h2 id="settingsTitle">Server settings</h2>
-    <p class="muted">Configure moderation settings for this server.</p>
-
-    <div class="settings-row">
-      <div><strong>AutoMod</strong><p>Enable automatic moderation.</p></div>
-      <input id="automod" class="switch" type="checkbox">
+    <div class="section-heading">
+      <div>
+        <h2 id="settingsTitle">Server settings</h2>
+        <p class="muted" id="settingsSubtitle">Configure this server's bot settings.</p>
+      </div>
+      <button id="backBtn" class="btn secondary small">← Servers</button>
     </div>
 
-    <div class="settings-row">
-      <div><strong>Block links</strong><p>Enable the link filter.</p></div>
-      <input id="blockLinks" class="switch" type="checkbox">
-    </div>
+    <div class="settings-layout">
+      <aside class="settings-sidebar">
+        <h3>SERVER CONFIGURATION</h3>
+        <nav id="settingsNav">
+          <button class="setting-nav active" data-page="overview"><span>⌂</span> Overview</button>
+          <button class="setting-nav" data-page="automod"><span>🛡</span> AutoMod</button>
+          <button class="setting-nav" data-page="spam"><span>⚡</span> Spam protection</button>
+          <button class="setting-nav" data-page="links"><span>🔗</span> Link protection</button>
+          <button class="setting-nav" data-page="moderation"><span>⚖</span> Moderation</button>
+          <button class="setting-nav" data-page="tickets"><span>🎫</span> Tickets</button>
+          <button class="setting-nav" data-page="staff"><span>👥</span> Staff roles</button>
+          <button class="setting-nav" data-page="logs"><span>📋</span> Mod logs</button>
+          <button class="setting-nav" data-page="other"><span>⚙</span> Other settings</button>
+        </nav>
+      </aside>
 
-    <label class="field-label" for="prefix">Command prefix</label>
-    <input id="prefix" class="field" maxlength="5" placeholder="Enter prefix">
+      <div class="settings-content">
+        <section class="settings-page active" data-section="overview">
+          <div class="panel">
+            <h2>Server overview</h2>
+            <p class="muted">You are configuring RSS League Security for this server.</p>
+            <div class="info-note">
+              Settings on this page apply to the selected server only. Make sure the bot has the required Discord permissions and its role is positioned correctly.
+            </div>
+            <div class="settings-row">
+              <div><strong>Automatic moderation</strong><p>Controls the main AutoMod setting.</p></div>
+              <span id="overviewAutomod" class="status">Not loaded</span>
+            </div>
+            <div class="settings-row">
+              <div><strong>Link protection</strong><p>Controls the link filter.</p></div>
+              <span id="overviewLinks" class="status">Not loaded</span>
+            </div>
+            <div class="settings-row">
+              <div><strong>Ticket system</strong><p>Configure ticket creation in the Tickets section.</p></div>
+              <span class="status">Configuration</span>
+            </div>
+            <div class="actions">
+              <button class="btn primary" data-goto="automod">Configure AutoMod</button>
+              <button class="btn secondary" data-goto="tickets">Configure tickets</button>
+            </div>
+          </div>
+        </section>
 
-    <div class="actions">
-      <button id="saveSettingsBtn" class="btn primary">Save changes</button>
-      <button id="backBtn" class="btn secondary">Back to servers</button>
+        <section class="settings-page" data-section="automod">
+          <div class="panel">
+            <h2>AutoMod protection</h2>
+            <p class="muted">Enable or disable the bot's automatic moderation.</p>
+            <div class="settings-row">
+              <div><strong>Enable AutoMod</strong><p>Allow the bot to automatically moderate messages.</p></div>
+              <input id="automod" class="switch" type="checkbox">
+            </div>
+            <div class="settings-row">
+              <div><strong>Block links</strong><p>Enable the link filter for regular messages.</p></div>
+              <input id="blockLinks" class="switch" type="checkbox">
+            </div>
+            <label class="field-label" for="mentionLimit">Mention limit</label>
+            <input id="mentionLimit" class="field" type="number" min="1" max="50" value="5">
+            <p class="field-help">Maximum mentions allowed in one message before the bot acts.</p>
+            <div class="actions"><button class="btn primary save-settings">Save changes</button></div>
+            <p class="message" id="automodMessage"></p>
+          </div>
+        </section>
+
+        <section class="settings-page" data-section="spam">
+          <div class="panel">
+            <h2>Spam protection</h2>
+            <p class="muted">Configure the bot's spam detection settings.</p>
+            <div class="settings-row">
+              <div><strong>Anti-spam</strong><p>Detect repeated messages and message flooding.</p></div>
+              <input id="antiSpam" class="switch" type="checkbox">
+            </div>
+            <div class="settings-row">
+              <div><strong>Automatic slowmode</strong><p>Allow the bot to use slowmode when spam is detected.</p></div>
+              <input id="slowmodeEnabled" class="switch" type="checkbox">
+            </div>
+            <label class="field-label" for="spamLimit">Spam message limit</label>
+            <input id="spamLimit" class="field" type="number" min="2" max="30" value="6">
+            <p class="field-help">Message threshold used by the bot's spam detection.</p>
+            <div class="actions"><button class="btn primary save-settings">Save changes</button></div>
+            <p class="message" id="spamMessage"></p>
+          </div>
+        </section>
+
+        <section class="settings-page" data-section="links">
+          <div class="panel">
+            <h2>Link protection</h2>
+            <p class="muted">Control link blocking and allowed channels.</p>
+            <div class="settings-row">
+              <div><strong>Block links</strong><p>Remove links that are not allowed by the bot.</p></div>
+              <input id="linksEnabled" class="switch" type="checkbox">
+            </div>
+            <label class="field-label" for="allowedLinkChannels">Allowed link channel IDs</label>
+            <textarea id="allowedLinkChannels" class="field" rows="4" placeholder="One channel ID per line"></textarea>
+            <p class="field-help">Enter Discord channel IDs, one per line. Leave blank if no channels should be exempt.</p>
+            <div class="actions"><button class="btn primary save-settings">Save changes</button></div>
+            <p class="message" id="linksMessage"></p>
+          </div>
+        </section>
+
+        <section class="settings-page" data-section="moderation">
+          <div class="panel">
+            <h2>Moderation settings</h2>
+            <p class="muted">Set the command prefix and moderation log destination.</p>
+            <label class="field-label" for="prefix">Command prefix</label>
+            <input id="prefix" class="field" maxlength="5" placeholder="!">
+            <p class="field-help">Use 1 to 5 characters.</p>
+            <label class="field-label" for="modlogChannel">Moderation log channel ID</label>
+            <input id="modlogChannel" class="field" inputmode="numeric" placeholder="Example: 123456789012345678">
+            <p class="field-help">Enter a channel ID where moderation logs should be sent. Leave blank to disable.</p>
+            <div class="actions"><button class="btn primary save-settings">Save changes</button></div>
+            <p class="message" id="moderationMessage"></p>
+          </div>
+        </section>
+
+        <section class="settings-page" data-section="tickets">
+          <div class="panel">
+            <h2>Ticket system</h2>
+            <p class="muted">Configure where tickets are created and where ticket records are sent.</p>
+            <div class="info-note">
+              Members create tickets using the bot's <strong>/ticket</strong> command in Discord. Staff can claim or close tickets using the ticket buttons. These settings configure the ticket system; they do not display a live list of open tickets.
+            </div>
+            <label class="field-label" for="ticketCategory">Ticket category ID</label>
+            <input id="ticketCategory" class="field" inputmode="numeric" placeholder="Discord category ID">
+            <p class="field-help">New ticket channels will be created under this category.</p>
+            <label class="field-label" for="ticketLogChannel">Ticket transcript log channel ID</label>
+            <input id="ticketLogChannel" class="field" inputmode="numeric" placeholder="Discord text channel ID">
+            <p class="field-help">Closed ticket transcripts are sent to this channel if configured.</p>
+            <label class="field-label" for="ticketStaffRoles">Ticket staff role IDs</label>
+            <textarea id="ticketStaffRoles" class="field" rows="4" placeholder="One role ID per line"></textarea>
+            <p class="field-help">Staff roles that should have access to ticket channels and ticket controls.</p>
+            <div class="actions">
+              <button class="btn primary save-settings">Save ticket settings</button>
+            </div>
+            <p class="message" id="ticketsMessage"></p>
+          </div>
+        </section>
+
+        <section class="settings-page" data-section="staff">
+          <div class="panel">
+            <h2>Staff roles</h2>
+            <p class="muted">Set the role IDs used by the bot's staff configuration.</p>
+            <label class="field-label" for="staffRoles">Staff role IDs</label>
+            <textarea id="staffRoles" class="field" rows="5" placeholder="One role ID per line"></textarea>
+            <p class="field-help">Enter the Discord role IDs, one per line. Only configure roles you trust to use moderation features.</p>
+            <div class="actions"><button class="btn primary save-settings">Save staff roles</button></div>
+            <p class="message" id="staffMessage"></p>
+          </div>
+        </section>
+
+        <section class="settings-page" data-section="logs">
+          <div class="panel">
+            <h2>Logging</h2>
+            <p class="muted">Choose the channel used for moderation logs.</p>
+            <label class="field-label" for="logsChannel">Mod log channel ID</label>
+            <input id="logsChannel" class="field" inputmode="numeric" placeholder="Discord text channel ID">
+            <div class="info-note">The bot needs permission to view and send messages in the selected channel.</div>
+            <div class="actions"><button class="btn primary save-settings">Save log settings</button></div>
+            <p class="message" id="logsMessage"></p>
+          </div>
+        </section>
+
+        <section class="settings-page" data-section="other">
+          <div class="panel">
+            <h2>Other security settings</h2>
+            <p class="muted">Configure additional protection for this server.</p>
+            <div class="settings-row">
+              <div><strong>Anti-nuke alerts</strong><p>Alert the server owner about rapid channel deletions.</p></div>
+              <input id="antiNuke" class="switch" type="checkbox">
+            </div>
+            <div class="info-note">
+              Anti-nuke alerts are intended to help the owner respond to suspicious activity. The bot does not automatically ban someone based only on a channel deletion burst.
+            </div>
+            <div class="actions"><button class="btn primary save-settings">Save changes</button></div>
+            <p class="message" id="otherMessage"></p>
+          </div>
+        </section>
+      </div>
     </div>
-    <p id="settingsMessage" class="message"></p>
   </section>
 
   <section id="profileSection" class="panel hidden">
-    <h2>Bot profile</h2>
-    <p class="muted">Set the bot's Discord status and activity.</p>
-
+    <h2>Developer bot profile</h2>
+    <p class="muted">Set the bot's global Discord status and activity. These controls are only shown to the configured bot owner.</p>
     <label class="field-label" for="botStatus">Status</label>
     <select id="botStatus" class="field">
       <option value="online">Online</option>
@@ -549,7 +711,6 @@ p{line-height:1.6}
       <option value="dnd">Do Not Disturb</option>
       <option value="invisible">Invisible</option>
     </select>
-
     <label class="field-label" for="activityType">Activity type</label>
     <select id="activityType" class="field">
       <option value="none">No activity</option>
@@ -558,26 +719,22 @@ p{line-height:1.6}
       <option value="listening">Listening to</option>
       <option value="competing">Competing in</option>
     </select>
-
     <label class="field-label" for="activityText">Activity text</label>
     <input id="activityText" class="field" maxlength="128" placeholder="Example: RSS League">
-
-    <div class="actions">
-      <button id="saveProfileBtn" class="btn primary">Save bot profile</button>
-    </div>
-    <p id="profileMessage" class="message">Profile changes apply to the bot wherever it is installed.</p>
+    <div class="actions"><button id="saveProfileBtn" class="btn primary">Save bot profile</button></div>
+    <p id="profileMessage" class="message">Profile changes apply globally wherever the bot is installed.</p>
   </section>
 </main>
 
 <div id="whatsNewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="modal">
     <h2>What's New?</h2>
-    <p>The latest RSS League Security update is here. Here's what's new:</p>
+    <p>RSS League Security dashboard updates:</p>
     <ul class="news-list">
-      <li>Improved AutoMod and moderation tools.</li>
-      <li>More advanced server permissions.</li>
-      <li>Dashboard improvements and settings updates.</li>
-      <li>Further security and performance improvements.</li>
+      <li>New server configuration navigation.</li>
+      <li>Ticket category, transcript channel and staff role settings.</li>
+      <li>Spam protection and slowmode controls.</li>
+      <li>Improved server-specific moderation settings.</li>
     </ul>
     <button id="closeNewsBtn" class="btn primary">Got it — let's go</button>
   </div>
@@ -585,7 +742,8 @@ p{line-height:1.6}
 
 <footer class="footer">
   RSS League Security · Dashboard ·
-  <a href="https://discord.gg/QEBmSnPQcc" target="_blank" rel="noopener noreferrer">Support</a>
+  <a href="https://discord.gg/QEBmSnPQcc" target="_blank" rel="noopener noreferrer">Support</a> ·
+  <a href="https://github.com/ramloabdul3-alt/rss-league-bot" target="_blank" rel="noopener noreferrer">GitHub</a>
 </footer>
 
 <script>
@@ -595,239 +753,138 @@ p{line-height:1.6}
 const AUTH = "https://rss-league-auth.onrender.com";
 const OWNER_ID = "1510670623754686514";
 const BOT_CLIENT_ID = "1573590108014379128";
-const SUPPORT_URL = "https://discord.gg/QEBmSnPQcc";
-const COUNTDOWN_TARGET = new Date("2026-12-16T00:00:00+03:00").getTime();
-const NEWS_VERSION = "rss-security-update-2026-12-16";
-
-/* ELEMENTS */
+const NEWS_VERSION = "rss-security-dashboard-tickets-2026-12";
 const $ = id => document.getElementById(id);
 
-const loginScreen = $("loginScreen");
-const dashboard = $("dashboard");
-const serversContainer = $("servers");
-const drawer = $("drawer");
-const drawerOverlay = $("drawerOverlay");
-const menuButton = $("menuButton");
-
+/* STATE */
 let currentUser = null;
 let currentGuildId = null;
 let currentSettingsServer = null;
 let cachedServers = [];
+let currentSettings = {};
 
 /* LANGUAGE */
 const translations = {
-  en: {
-    welcome:"Welcome back",
-    logout:"Logout",
-    servers:"Your servers",
-    choose:"Choose a server to configure the bot.",
-    loading:"Loading servers...",
-    none:"No manageable servers were found.",
-    installed:"Bot is installed",
-    notInstalled:"Bot not installed",
-    configure:"Configure",
-    invite:"Invite Bot",
-    serverSettings:"Server settings",
-    loadingSettings:"Loading settings...",
-    save:"Save changes",
-    saving:"Saving...",
-    saved:"Settings saved successfully.",
-    back:"Back to servers",
+  en:{
+    welcome:"Welcome back",logout:"Logout",servers:"Your servers",
+    loading:"Loading servers...",none:"No manageable servers were found.",
+    installed:"Bot is installed",notInstalled:"Bot not installed",
+    configure:"Configure",invite:"Invite Bot",
+    serverSettings:"Server settings",saving:"Saving...",
+    saved:"Settings saved successfully.",back:"Back to servers",
     prefixError:"Prefix must be between 1 and 5 characters.",
     sessionExpired:"Your Discord session has expired. Please log in again.",
     sessionUnavailable:"The server is temporarily unavailable. Please try again.",
-    loginRequired:"Please log in with Discord.",
-    requestFailed:"Request failed.",
-    savingProfile:"Saving profile...",
-    profileUpdated:"Bot profile updated.",
-    activityError:"Activity text must be 128 characters or fewer.",
-    released:"The update is released!",
-    days:"Days",hours:"Hours",minutes:"Minutes",seconds:"Seconds"
+    loginRequired:"Please log in with Discord.",requestFailed:"Request failed.",
+    savingProfile:"Saving profile...",profileUpdated:"Bot profile updated.",
+    activityError:"Activity text must be 128 characters or fewer."
   },
-  fr: {
-    welcome:"Bon retour",
-    logout:"Déconnexion",
-    servers:"Vos serveurs",
-    choose:"Choisissez un serveur pour configurer le bot.",
-    loading:"Chargement des serveurs...",
-    none:"Aucun serveur administrable trouvé.",
-    installed:"Bot installé",
-    notInstalled:"Bot non installé",
-    configure:"Configurer",
-    invite:"Inviter le bot",
-    serverSettings:"Paramètres du serveur",
-    loadingSettings:"Chargement des paramètres...",
-    save:"Enregistrer",
-    saving:"Enregistrement...",
-    saved:"Paramètres enregistrés.",
-    back:"Retour aux serveurs",
+  fr:{
+    welcome:"Bon retour",logout:"Déconnexion",servers:"Vos serveurs",
+    loading:"Chargement des serveurs...",none:"Aucun serveur administrable trouvé.",
+    installed:"Bot installé",notInstalled:"Bot non installé",
+    configure:"Configurer",invite:"Inviter le bot",
+    serverSettings:"Paramètres du serveur",saving:"Enregistrement...",
+    saved:"Paramètres enregistrés.",back:"Retour aux serveurs",
     prefixError:"Le préfixe doit contenir entre 1 et 5 caractères.",
     sessionExpired:"Votre session Discord a expiré. Veuillez vous reconnecter.",
     sessionUnavailable:"Le serveur est temporairement indisponible. Réessayez.",
-    loginRequired:"Veuillez vous connecter avec Discord.",
-    requestFailed:"La requête a échoué.",
-    savingProfile:"Enregistrement du profil...",
-    profileUpdated:"Profil du bot mis à jour.",
-    activityError:"Le texte ne peut pas dépasser 128 caractères.",
-    released:"La mise à jour est disponible !",
-    days:"Jours",hours:"Heures",minutes:"Minutes",seconds:"Secondes"
+    loginRequired:"Veuillez vous connecter avec Discord.",requestFailed:"La requête a échoué.",
+    savingProfile:"Enregistrement du profil...",profileUpdated:"Profil du bot mis à jour.",
+    activityError:"Le texte ne peut pas dépasser 128 caractères."
   },
-  so: {
-    welcome:"Soo dhawoow",
-    logout:"Ka bax",
-    servers:"Server-radaada",
-    choose:"Dooro server si aad u habayso bot-ka.",
-    loading:"Server-rada waa la soo rarayaa...",
-    none:"Lama helin server aad maamuli karto.",
-    installed:"Bot-ka waa la rakibay",
-    notInstalled:"Bot-ka lama rakibin",
-    configure:"Habee",
-    invite:"Casuum bot-ka",
-    serverSettings:"Dejimaha server-ka",
-    loadingSettings:"Dejimaha waa la soo rarayaa...",
-    save:"Kaydi isbeddellada",
-    saving:"Waa la kaydinayaa...",
-    saved:"Dejimaha waa la kaydiyay.",
-    back:"Ku noqo server-rada",
+  so:{
+    welcome:"Soo dhawoow",logout:"Ka bax",servers:"Server-radaada",
+    loading:"Server-rada waa la soo rarayaa...",none:"Lama helin server aad maamuli karto.",
+    installed:"Bot-ka waa la rakibay",notInstalled:"Bot-ka lama rakibin",
+    configure:"Habee",invite:"Casuum bot-ka",
+    serverSettings:"Dejimaha server-ka",saving:"Waa la kaydinayaa...",
+    saved:"Dejimaha waa la kaydiyay.",back:"Ku noqo server-rada",
     prefixError:"Horgaluhu waa inuu ahaadaa 1 ilaa 5 xaraf.",
     sessionExpired:"Gelitaanka Discord wuu dhacay. Mar kale gal.",
     sessionUnavailable:"Server-ku si ku-meel-gaar ah uma shaqaynayo. Mar kale isku day.",
-    loginRequired:"Fadlan ku gal Discord.",
-    requestFailed:"Codsiga wuu fashilmay.",
-    savingProfile:"Astaanta waa la kaydinayaa...",
-    profileUpdated:"Astaanta bot-ka waa la cusboonaysiiyay.",
-    activityError:"Qoraalku kama badnaan karo 128 xaraf.",
-    released:"Cusboonaysiinta waa la sii daayay!",
-    days:"Maalmo",hours:"Saacado",minutes:"Daqiiqo",seconds:"Ilbiriqsi"
+    loginRequired:"Fadlan ku gal Discord.",requestFailed:"Codsiga wuu fashilmay.",
+    savingProfile:"Astaanta waa la kaydinayaa...",profileUpdated:"Astaanta bot-ka waa la cusboonaysiiyay.",
+    activityError:"Qoraalku kama badnaan karo 128 xaraf."
   },
-  sw: {
-    welcome:"Karibu tena",
-    logout:"Toka",
-    servers:"Seva zako",
-    choose:"Chagua seva ili kusanidi bot.",
-    loading:"Inapakia seva...",
-    none:"Hakuna seva unazoweza kusimamia.",
-    installed:"Bot imewekwa",
-    notInstalled:"Bot haijawekwa",
-    configure:"Sanidi",
-    invite:"Alika Bot",
-    serverSettings:"Mipangilio ya seva",
-    loadingSettings:"Inapakia mipangilio...",
-    save:"Hifadhi mabadiliko",
-    saving:"Inahifadhi...",
-    saved:"Mipangilio imehifadhiwa.",
-    back:"Rudi kwenye seva",
+  sw:{
+    welcome:"Karibu tena",logout:"Toka",servers:"Seva zako",
+    loading:"Inapakia seva...",none:"Hakuna seva unazoweza kusimamia.",
+    installed:"Bot imewekwa",notInstalled:"Bot haijawekwa",
+    configure:"Sanidi",invite:"Alika Bot",
+    serverSettings:"Mipangilio ya seva",saving:"Inahifadhi...",
+    saved:"Mipangilio imehifadhiwa.",back:"Rudi kwenye seva",
     prefixError:"Kiambishi lazima kiwe na herufi 1 hadi 5.",
     sessionExpired:"Kipindi cha Discord kimeisha. Ingia tena.",
     sessionUnavailable:"Seva haipatikani kwa muda. Jaribu tena.",
-    loginRequired:"Tafadhali ingia kupitia Discord.",
-    requestFailed:"Ombi halikufaulu.",
-    savingProfile:"Inahifadhi wasifu...",
-    profileUpdated:"Wasifu wa bot umesasishwa.",
-    activityError:"Maandishi hayawezi kuzidi herufi 128.",
-    released:"Sasisho limetolewa!",
-    days:"Siku",hours:"Saa",minutes:"Dakika",seconds:"Sekunde"
+    loginRequired:"Tafadhali ingia kupitia Discord.",requestFailed:"Ombi halikufaulu.",
+    savingProfile:"Inahifadhi wasifu...",profileUpdated:"Wasifu wa bot umesasishwa.",
+    activityError:"Maandishi hayawezi kuzidi herufi 128."
   }
 };
-
 let language = "en";
-try {
+try{
   const saved = localStorage.getItem("rss-language");
-  if (saved && translations[saved]) language = saved;
-} catch(e) {}
-
-function t(key) {
-  return translations[language]?.[key] || translations.en[key] || key;
-}
-
-function applyLanguage(value) {
+  if(saved && translations[saved]) language = saved;
+}catch(e){}
+function t(key){return translations[language]?.[key] || translations.en[key] || key}
+function applyLanguage(value){
   language = translations[value] ? value : "en";
   $("languageSelect").value = language;
   document.documentElement.lang = language;
-
-  try {
-    localStorage.setItem("rss-language",language);
-  } catch(e) {}
-
-  $("welcomeTitle").textContent =
-    currentUser
-      ? t("welcome") + ", " + (currentUser.global_name || currentUser.username)
-      : t("welcome");
-
-  $("serverMessage").textContent =
-    cachedServers.length ? "" : $("serverMessage").textContent;
-
+  try{localStorage.setItem("rss-language",language)}catch(e){}
+  $("welcomeTitle").textContent = currentUser
+    ? t("welcome") + ", " + (currentUser.global_name || currentUser.username)
+    : t("welcome");
   refreshServerLabels();
-
-  if (currentSettingsServer) {
-    $("settingsTitle").textContent =
-      currentSettingsServer.name + " — " + t("serverSettings");
-  }
 }
-
-$("languageSelect").addEventListener("change",e => {
-  applyLanguage(e.target.value);
-});
+$("languageSelect").addEventListener("change",e=>applyLanguage(e.target.value));
 
 /* THEME */
-function applyTheme(theme) {
+function applyTheme(theme){
   const selected = theme === "light" ? "light" : "dark";
-
   document.body.classList.toggle("light",selected === "light");
-
   $("darkTheme").classList.toggle("selected",selected === "dark");
   $("lightTheme").classList.toggle("selected",selected === "light");
-
-  document.querySelector('meta[name="theme-color"]')
-    .setAttribute("content",selected === "light" ? "#f3f5f7" : "#101114");
-
-  try {
-    localStorage.setItem("rss-theme",selected);
-  } catch(e) {}
+  document.querySelector('meta[name="theme-color"]').setAttribute(
+    "content",selected === "light" ? "#f3f5f7" : "#101114"
+  );
+  try{localStorage.setItem("rss-theme",selected)}catch(e){}
 }
-
 let savedTheme = "dark";
-try {
-  savedTheme = localStorage.getItem("rss-theme") || "dark";
-} catch(e) {}
+try{savedTheme = localStorage.getItem("rss-theme") || "dark"}catch(e){}
 applyTheme(savedTheme);
+$("darkTheme").addEventListener("click",()=>applyTheme("dark"));
+$("lightTheme").addEventListener("click",()=>applyTheme("light"));
 
-$("darkTheme").addEventListener("click",() => applyTheme("dark"));
-$("lightTheme").addEventListener("click",() => applyTheme("light"));
-
-/* MENU */
-function openDrawer() {
+/* DRAWER */
+const drawer = $("drawer");
+const drawerOverlay = $("drawerOverlay");
+const menuButton = $("menuButton");
+function openDrawer(){
   drawer.classList.add("open");
   drawerOverlay.classList.add("open");
   menuButton.classList.add("active");
   menuButton.setAttribute("aria-expanded","true");
   document.body.style.overflow = "hidden";
 }
-
-function closeDrawer() {
+function closeDrawer(){
   drawer.classList.remove("open");
   drawerOverlay.classList.remove("open");
   menuButton.classList.remove("active");
   menuButton.setAttribute("aria-expanded","false");
   document.body.style.overflow = "";
 }
-
-menuButton.addEventListener("click",() => {
+menuButton.addEventListener("click",()=>{
   drawer.classList.contains("open") ? closeDrawer() : openDrawer();
 });
 $("closeDrawer").addEventListener("click",closeDrawer);
 drawerOverlay.addEventListener("click",closeDrawer);
-
-document.querySelectorAll("[data-nav]").forEach(link => {
-  link.addEventListener("click",() => closeDrawer());
-});
-
-document.addEventListener("keydown",e => {
-  if (e.key === "Escape") closeDrawer();
-});
+document.querySelectorAll("[data-nav]").forEach(link=>link.addEventListener("click",closeDrawer));
+document.addEventListener("keydown",e=>{if(e.key === "Escape") closeDrawer()});
 
 /* API */
-async function api(path,options={}) {
+async function api(path,options={}){
   const response = await fetch(AUTH + path,{
     credentials:"include",
     ...options,
@@ -836,388 +893,410 @@ async function api(path,options={}) {
       ...(options.headers || {})
     }
   });
-
-  const data = await response.json().catch(() => ({}));
-
-  if (response.status === 401) {
+  const data = await response.json().catch(()=>({}));
+  if(response.status === 401){
     const error = new Error(t("sessionExpired"));
     error.status = 401;
     throw error;
   }
-
-  if (!response.ok) {
+  if(!response.ok){
     const error = new Error(data.error || t("requestFailed"));
     error.status = response.status;
     throw error;
   }
-
   return data;
 }
 
-/* DISCORD IMAGES */
-function avatarUrl(user) {
-  if (!user?.avatar) return "";
+/* DISCORD IMAGE HELPERS */
+function avatarUrl(user){
+  if(!user?.avatar) return "";
   const ext = user.avatar.startsWith("a_") ? "gif" : "png";
   return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${ext}`;
 }
-
-function guildIcon(server) {
-  if (!server.icon) return "";
+function guildIcon(server){
+  if(!server.icon) return "";
   return `https://cdn.discordapp.com/icons/${server.id}/${server.icon}.png`;
 }
 
 /* SESSION */
-async function startDashboard() {
+async function startDashboard(){
   $("loginMessage").textContent = "Checking your Discord session...";
   $("retryBtn").classList.add("hidden");
-
-  try {
+  try{
     const data = await api("/api/me");
-
-    if (!data.user) {
+    if(!data.user){
       showLogin(t("loginRequired"));
       return;
     }
-
     currentUser = data.user;
-
-    loginScreen.classList.add("hidden");
-    dashboard.classList.remove("hidden");
-    $("logoutBtn")?.classList.remove("hidden");
+    $("loginScreen").classList.add("hidden");
+    $("dashboard").classList.remove("hidden");
     $("drawerLogout").classList.remove("hidden");
-
-    $("navUsername").textContent =
-      currentUser.global_name || currentUser.username || "";
-
+    $("navUsername").textContent = currentUser.global_name || currentUser.username || "";
     const avatar = avatarUrl(currentUser);
-
-    if (avatar) {
+    if(avatar){
       $("navAvatar").src = avatar;
       $("navAvatar").classList.remove("hidden");
     }
-
-    $("welcomeTitle").textContent =
-      t("welcome") + ", " +
+    $("welcomeTitle").textContent = t("welcome") + ", " +
       (currentUser.global_name || currentUser.username || "User");
-
-    if (String(currentUser.id) === OWNER_ID) {
-      $("profileSection").classList.remove("hidden");
-    } else {
-      $("profileSection").classList.add("hidden");
-    }
-
+    $("profileSection").classList.toggle("hidden",String(currentUser.id) !== OWNER_ID);
     await loadServers();
     applyLanguage(language);
-
-  } catch(error) {
-    if (error.status === 401) {
+    showWhatsNew();
+  }catch(error){
+    if(error.status === 401){
       showLogin(t("sessionExpired"));
       return;
     }
-
     $("loginMessage").textContent = t("sessionUnavailable");
     $("retryBtn").classList.remove("hidden");
   }
 }
-
-function showLogin(message) {
-  dashboard.classList.add("hidden");
-  loginScreen.classList.remove("hidden");
+function showLogin(message){
+  $("dashboard").classList.add("hidden");
+  $("loginScreen").classList.remove("hidden");
   $("loginMessage").textContent = message;
 }
 
-/* SERVERS */
-async function loadServers() {
-  serversContainer.innerHTML = "";
+/* SERVER LIST */
+async function loadServers(){
+  $("servers").innerHTML = "";
   $("serverMessage").textContent = t("loading");
-
-  try {
+  try{
     const data = await api("/api/servers");
-    cachedServers = data.servers || [];
-
-    $("serverMessage").textContent =
-      cachedServers.length ? "" : t("none");
-
-    cachedServers.forEach(server => {
+    cachedServers = Array.isArray(data.servers) ? data.servers : [];
+    $("serverMessage").textContent = cachedServers.length ? "" : t("none");
+    cachedServers.forEach(server=>{
       const card = document.createElement("div");
       card.className = "server";
-
       const top = document.createElement("div");
       top.className = "server-top";
-
       const icon = document.createElement("img");
       icon.className = "server-icon";
       icon.alt = "";
-      icon.src = guildIcon(server) ||
-        "https://cdn.discordapp.com/embed/avatars/0.png";
-
+      icon.src = guildIcon(server) || "https://cdn.discordapp.com/embed/avatars/0.png";
       const details = document.createElement("div");
-
       const name = document.createElement("div");
       name.className = "server-name";
-      name.textContent = server.name;
-
+      name.textContent = server.name || "Unnamed server";
       const status = document.createElement("div");
-      status.className = "status " +
-        (server.botInstalled ? "online" : "");
-      status.textContent = server.botInstalled
-        ? t("installed") : t("notInstalled");
-
+      status.className = "status " + (server.botInstalled ? "online" : "");
+      status.textContent = server.botInstalled ? t("installed") : t("notInstalled");
       details.append(name,status);
       top.append(icon,details);
-
       const button = document.createElement("button");
-      button.className = "btn " +
-        (server.botInstalled ? "primary" : "secondary");
-
-      button.textContent = server.botInstalled
-        ? t("configure") : t("invite");
-
-      if (server.botInstalled) {
-        button.addEventListener("click",() => openSettings(server));
-      } else {
-        button.addEventListener("click",() => inviteBot(server.id));
+      button.className = "btn " + (server.botInstalled ? "primary" : "secondary");
+      button.textContent = server.botInstalled ? t("configure") : t("invite");
+      if(server.botInstalled){
+        button.addEventListener("click",()=>openSettings(server));
+      }else{
+        button.addEventListener("click",()=>inviteBot(server.id));
       }
-
       card.append(top,button);
-      serversContainer.append(card);
+      $("servers").append(card);
     });
-
-  } catch(error) {
+  }catch(error){
     $("serverMessage").textContent = error.message;
   }
 }
-
-function refreshServerLabels() {
-  document.querySelectorAll(".server").forEach((card,index) => {
+function refreshServerLabels(){
+  document.querySelectorAll(".server").forEach((card,index)=>{
     const server = cachedServers[index];
-    if (!server) return;
-
+    if(!server) return;
     const status = card.querySelector(".status");
     const button = card.querySelector("button");
-
-    status.textContent = server.botInstalled
-      ? t("installed") : t("notInstalled");
-
-    button.textContent = server.botInstalled
-      ? t("configure") : t("invite");
+    status.textContent = server.botInstalled ? t("installed") : t("notInstalled");
+    button.textContent = server.botInstalled ? t("configure") : t("invite");
   });
 }
-
-function inviteBot(guildId) {
-  const url =
-    "https://discord.com/oauth2/authorize" +
+function inviteBot(guildId){
+  const url = "https://discord.com/oauth2/authorize" +
     "?client_id=" + BOT_CLIENT_ID +
     "&scope=bot%20applications.commands" +
     "&permissions=0&guild_id=" + encodeURIComponent(guildId);
-
   window.location.href = url;
 }
 
-/* SERVER SETTINGS */
-async function openSettings(server) {
-  currentGuildId = server.id;
+/* SETTINGS NAVIGATION */
+function showSettingsPage(page){
+  const valid = [
+    "overview","automod","spam","links","moderation",
+    "tickets","staff","logs","other"
+  ];
+  if(!valid.includes(page)) page = "overview";
+  document.querySelectorAll(".settings-page").forEach(section=>{
+    section.classList.toggle("active",section.dataset.section === page);
+  });
+  document.querySelectorAll(".setting-nav").forEach(button=>{
+    button.classList.toggle("active",button.dataset.page === page);
+  });
+}
+document.querySelectorAll(".setting-nav").forEach(button=>{
+  button.addEventListener("click",()=>showSettingsPage(button.dataset.page));
+});
+document.querySelectorAll("[data-goto]").forEach(button=>{
+  button.addEventListener("click",()=>showSettingsPage(button.dataset.goto));
+});
+
+/* HELPERS FOR SETTINGS */
+function setValue(id,value){
+  const element = $(id);
+  if(!element) return;
+  if(element.type === "checkbox") element.checked = Boolean(value);
+  else element.value = value === null || value === undefined ? "" : String(value);
+}
+function setMessage(ids,message){
+  ids.forEach(id=>{if($(id)) $(id).textContent = message});
+}
+function parseIdList(value){
+  return value.split(/[\n,;\s]+/).map(v=>v.trim()).filter(Boolean);
+}
+function validateIdList(values){
+  return values.every(value=>/^\d{5,25}$/.test(value));
+}
+function optionalId(value){
+  const clean = String(value || "").trim();
+  return clean || null;
+}
+function updateOverview(){
+  $("overviewAutomod").textContent = $("automod").checked ? "Enabled" : "Disabled";
+  $("overviewLinks").textContent = $("blockLinks").checked ? "Enabled" : "Disabled";
+}
+
+/* LOAD SERVER SETTINGS */
+async function openSettings(server){
+  currentGuildId = String(server.id);
   currentSettingsServer = server;
-
-  $("settingsTitle").textContent =
-    server.name + " — " + t("serverSettings");
-
-  $("settingsMessage").textContent = t("loadingSettings");
-
+  currentSettings = {};
+  $("settingsTitle").textContent = (server.name || "Server") + " — " + t("serverSettings");
+  $("settingsSubtitle").textContent = "Settings apply to this server only.";
   $("serverSection").classList.add("hidden");
   $("settingsSection").classList.remove("hidden");
-
-  $("settingsSection").scrollIntoView({
-    behavior:"smooth",block:"start"
-  });
-
-  try {
-    const data = await api(
-      "/api/dashboard/guilds/" + encodeURIComponent(server.id)
-    );
-
+  showSettingsPage("overview");
+  $("settingsSection").scrollIntoView({behavior:"smooth",block:"start"});
+  setMessage([
+    "automodMessage","spamMessage","linksMessage","moderationMessage",
+    "ticketsMessage","staffMessage","logsMessage","otherMessage"
+  ],"Loading server settings...");
+  try{
+    const data = await api("/api/dashboard/guilds/" + encodeURIComponent(currentGuildId));
     const settings = data.settings || data;
+    currentSettings = settings || {};
 
-    $("automod").checked = settings.automod !== false;
-    $("blockLinks").checked = settings.block_links === true;
-    $("prefix").value = settings.prefix || "!";
-
-    $("settingsMessage").textContent = "";
-
-  } catch(error) {
-    $("settingsMessage").textContent = error.message;
+    setValue("automod",settings.automod !== false);
+    setValue("blockLinks",settings.block_links === true);
+    setValue("linksEnabled",settings.block_links === true);
+    setValue("antiSpam",settings.anti_spam !== false);
+    setValue("slowmodeEnabled",settings.slowmode_enabled === true);
+    setValue("antiNuke",settings.anti_nuke === true);
+    setValue("prefix",settings.prefix || "!");
+    setValue("spamLimit",settings.spam_limit ?? 6);
+    setValue("mentionLimit",settings.mention_limit ?? 5);
+    setValue("modlogChannel",settings.modlog_channel || "");
+    setValue("logsChannel",settings.modlog_channel || "");
+    setValue("ticketCategory",settings.ticket_category_id || "");
+    setValue("ticketLogChannel",settings.ticket_log_channel || "");
+    setValue("ticketStaffRoles",(settings.ticket_staff_roles || []).join("\n"));
+    setValue("staffRoles",(settings.staff_role_ids || []).join("\n"));
+    setValue("allowedLinkChannels",(settings.allowed_link_channels || []).join("\n"));
+    updateOverview();
+    setMessage([
+      "automodMessage","spamMessage","linksMessage","moderationMessage",
+      "ticketsMessage","staffMessage","logsMessage","otherMessage"
+    ],"");
+  }catch(error){
+    setMessage([
+      "automodMessage","spamMessage","linksMessage","moderationMessage",
+      "ticketsMessage","staffMessage","logsMessage","otherMessage"
+    ],error.message);
   }
 }
 
-async function saveSettings() {
-  if (!currentGuildId) return;
-
+/* SAVE SETTINGS */
+async function saveSettings(){
+  if(!currentGuildId) return;
   const prefix = $("prefix").value.trim();
-
-  if (!prefix || prefix.length > 5) {
-    $("settingsMessage").textContent = t("prefixError");
+  if(!prefix || prefix.length > 5){
+    showSettingsPage("moderation");
+    $("moderationMessage").textContent = t("prefixError");
     return;
   }
 
-  $("saveSettingsBtn").disabled = true;
-  $("settingsMessage").textContent = t("saving");
+  const allowedChannels = parseIdList($("allowedLinkChannels").value);
+  const staffRoles = parseIdList($("staffRoles").value);
+  const ticketRoles = parseIdList($("ticketStaffRoles").value);
 
-  try {
+  const channelIds = [
+    ...allowedChannels,
+    ...staffRoles,
+    ...ticketRoles,
+    $("ticketCategory").value.trim(),
+    $("ticketLogChannel").value.trim(),
+    $("modlogChannel").value.trim(),
+    $("logsChannel").value.trim()
+  ].filter(Boolean);
+
+  if(!validateIdList(channelIds)){
+    setMessage([
+      "automodMessage","spamMessage","linksMessage","moderationMessage",
+      "ticketsMessage","staffMessage","logsMessage","otherMessage"
+    ],"One or more Discord IDs are invalid. Check the IDs and try again.");
+    return;
+  }
+
+  const spamLimit = Number($("spamLimit").value);
+  const mentionLimit = Number($("mentionLimit").value);
+  if(!Number.isInteger(spamLimit) || spamLimit < 2 || spamLimit > 30){
+    showSettingsPage("spam");
+    $("spamMessage").textContent = "Spam limit must be between 2 and 30.";
+    return;
+  }
+  if(!Number.isInteger(mentionLimit) || mentionLimit < 1 || mentionLimit > 50){
+    showSettingsPage("automod");
+    $("automodMessage").textContent = "Mention limit must be between 1 and 50.";
+    return;
+  }
+
+  const payload = {
+    automod:$("automod").checked,
+    block_links:$("linksEnabled").checked || $("blockLinks").checked,
+    prefix,
+    anti_spam:$("antiSpam").checked,
+    anti_nuke:$("antiNuke").checked,
+    slowmode_enabled:$("slowmodeEnabled").checked,
+    spam_limit:spamLimit,
+    mention_limit:mentionLimit,
+    modlog_channel:optionalId($("modlogChannel").value || $("logsChannel").value),
+    allowed_link_channels:allowedChannels,
+    staff_role_ids:staffRoles,
+    ticket_category_id:optionalId($("ticketCategory").value),
+    ticket_log_channel:optionalId($("ticketLogChannel").value),
+    ticket_staff_roles:ticketRoles
+  };
+
+  const buttons = document.querySelectorAll(".save-settings");
+  buttons.forEach(button=>button.disabled = true);
+  setMessage([
+    "automodMessage","spamMessage","linksMessage","moderationMessage",
+    "ticketsMessage","staffMessage","logsMessage","otherMessage"
+  ],t("saving"));
+
+  try{
     await api(
-      "/api/dashboard/guilds/" +
-      encodeURIComponent(currentGuildId) + "/settings",
-      {
-        method:"PATCH",
-        body:JSON.stringify({
-          automod:$("automod").checked,
-          block_links:$("blockLinks").checked,
-          prefix
-        })
-      }
+      "/api/dashboard/guilds/" + encodeURIComponent(currentGuildId) + "/settings",
+      {method:"PATCH",body:JSON.stringify(payload)}
     );
-
-    $("settingsMessage").textContent = t("saved");
-
-  } catch(error) {
-    $("settingsMessage").textContent = error.message;
-  } finally {
-    $("saveSettingsBtn").disabled = false;
+    currentSettings = {...currentSettings,...payload};
+    updateOverview();
+    setMessage([
+      "automodMessage","spamMessage","linksMessage","moderationMessage",
+      "ticketsMessage","staffMessage","logsMessage","otherMessage"
+    ],t("saved"));
+  }catch(error){
+    setMessage([
+      "automodMessage","spamMessage","linksMessage","moderationMessage",
+      "ticketsMessage","staffMessage","logsMessage","otherMessage"
+    ],error.message);
+  }finally{
+    buttons.forEach(button=>button.disabled = false);
   }
 }
+document.querySelectorAll(".save-settings").forEach(button=>{
+  button.addEventListener("click",saveSettings);
+});
 
-function backToServers() {
+/* BACK TO SERVERS */
+function backToServers(){
   currentGuildId = null;
   currentSettingsServer = null;
-
   $("settingsSection").classList.add("hidden");
   $("serverSection").classList.remove("hidden");
-
-  $("serverSection").scrollIntoView({
-    behavior:"smooth",block:"start"
-  });
+  $("serverSection").scrollIntoView({behavior:"smooth",block:"start"});
 }
+$("backBtn").addEventListener("click",backToServers);
 
-/* OWNER BOT PROFILE */
-async function saveProfile() {
-  if (!currentUser || String(currentUser.id) !== OWNER_ID) {
+/* GLOBAL BOT PROFILE */
+async function saveProfile(){
+  if(!currentUser || String(currentUser.id) !== OWNER_ID){
     $("profileMessage").textContent = "You are not authorized.";
     return;
   }
-
   const status = $("botStatus").value;
   const activityType = $("activityType").value;
   const activity = $("activityText").value.trim();
-
-  if (activity.length > 128) {
+  if(activity.length > 128){
     $("profileMessage").textContent = t("activityError");
     return;
   }
-
   $("saveProfileBtn").disabled = true;
   $("profileMessage").textContent = t("savingProfile");
-
-  try {
+  try{
     await api("/api/dashboard/profile",{
       method:"PATCH",
-      body:JSON.stringify({
-        status,
-        activity_type:activityType,
-        activity
-      })
+      body:JSON.stringify({status,activity_type:activityType,activity})
     });
-
     $("profileMessage").textContent = t("profileUpdated");
-
-  } catch(error) {
+  }catch(error){
     $("profileMessage").textContent = error.message;
-  } finally {
+  }finally{
     $("saveProfileBtn").disabled = false;
   }
 }
 
 /* LOGOUT */
-async function logout() {
-  try {
-    await api("/auth/logout",{method:"POST"});
-  } catch(error) {
-    console.error("Logout request failed:",error);
-  }
-
+async function logout(){
+  try{await api("/auth/logout",{method:"POST"})}
+  catch(error){console.error("Logout request failed:",error)}
   window.location.reload();
 }
 
-/* COUNTDOWN */
-function updateCountdown() {
-  const remaining = COUNTDOWN_TARGET - Date.now();
-
-  if (remaining <= 0) {
-    $("countdownTimer").classList.add("hidden");
-    $("countdownRelease").classList.add("hidden");
-    $("countdownTitle").textContent = t("released");
-    $("countdownReleased").classList.remove("hidden");
-    showWhatsNew();
-    return;
-  }
-
-  const days = Math.floor(remaining / 86400000);
-  const hours = Math.floor((remaining % 86400000) / 3600000);
-  const minutes = Math.floor((remaining % 3600000) / 60000);
-  const seconds = Math.floor((remaining % 60000) / 1000);
-
-  $("days").textContent = String(days).padStart(2,"0");
-  $("hours").textContent = String(hours).padStart(2,"0");
-  $("minutes").textContent = String(minutes).padStart(2,"0");
-  $("seconds").textContent = String(seconds).padStart(2,"0");
-}
-
-function showWhatsNew() {
-  try {
-    if (localStorage.getItem(NEWS_VERSION) === "dismissed") return;
-  } catch(e) {}
-
+/* WHAT'S NEW */
+function showWhatsNew(){
+  try{
+    if(localStorage.getItem(NEWS_VERSION) === "dismissed") return;
+  }catch(e){}
   $("whatsNewModal").classList.remove("hidden");
 }
-
-function closeWhatsNew() {
+function closeWhatsNew(){
   $("whatsNewModal").classList.add("hidden");
-
-  try {
-    localStorage.setItem(NEWS_VERSION,"dismissed");
-  } catch(e) {}
+  try{localStorage.setItem(NEWS_VERSION,"dismissed")}catch(e){}
 }
 
-updateCountdown();
-setInterval(updateCountdown,1000);
-
 /* SCROLL PROGRESS */
-function updateProgress() {
-  const total =
-    document.documentElement.scrollHeight - window.innerHeight;
-
+function updateProgress(){
+  const total = document.documentElement.scrollHeight - window.innerHeight;
   const progress = total > 0 ? window.scrollY / total : 0;
-
   $("scrollProgress").style.transform =
     `scaleX(${Math.min(1,Math.max(0,progress))})`;
 }
-
 window.addEventListener("scroll",updateProgress,{passive:true});
 window.addEventListener("resize",updateProgress);
-updateProgress();
 
-/* BUTTON EVENTS */
+/* EVENTS */
 $("retryBtn").addEventListener("click",startDashboard);
-$("saveSettingsBtn").addEventListener("click",saveSettings);
-$("backBtn").addEventListener("click",backToServers);
+$("refreshServersBtn").addEventListener("click",loadServers);
 $("saveProfileBtn").addEventListener("click",saveProfile);
-$("drawerLogout").addEventListener("click",() => {
-  closeDrawer();
-  logout();
-});
+$("drawerLogout").addEventListener("click",()=>{closeDrawer();logout()});
 $("closeNewsBtn").addEventListener("click",closeWhatsNew);
 
-/* START */
+/* Keep the two link switches synchronized. */
+$("blockLinks").addEventListener("change",()=>{
+  $("linksEnabled").checked = $("blockLinks").checked;
+});
+$("linksEnabled").addEventListener("change",()=>{
+  $("blockLinks").checked = $("linksEnabled").checked;
+});
+$("modlogChannel").addEventListener("input",()=>{
+  $("logsChannel").value = $("modlogChannel").value;
+});
+$("logsChannel").addEventListener("input",()=>{
+  $("modlogChannel").value = $("logsChannel").value;
+});
+
 applyLanguage(language);
+updateProgress();
 startDashboard();
 </script>
 </body>
-  </html>
+</html>
