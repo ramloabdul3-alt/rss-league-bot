@@ -1,4 +1,3 @@
-
 import os
 import re
 import io
@@ -77,32 +76,19 @@ LINK_PATTERN = re.compile(
     re.IGNORECASE
 )
 
-# Existing channel names the bot can recognize.
 MODLOG_NAMES = {
-    "rss-security-logs",
-    "mod-logs",
-    "mod-log",
-    "modlogs",
-    "moderation-logs",
-    "moderation-log",
-    "security-logs",
-    "security-log",
-    "logs"
+    "rss-security-logs", "mod-logs", "mod-log",
+    "modlogs", "moderation-logs", "moderation-log",
+    "security-logs", "security-log", "logs"
 }
 
 TICKET_LOG_NAMES = {
-    "rss-ticket-logs",
-    "ticket-logs",
-    "ticket-log",
-    "tickets-logs",
-    "tickets-log"
+    "rss-ticket-logs", "ticket-logs", "ticket-log",
+    "tickets-logs", "tickets-log"
 }
 
 TICKET_CATEGORY_NAMES = {
-    "rss tickets",
-    "tickets",
-    "support tickets",
-    "ticket"
+    "rss tickets", "tickets", "support tickets", "ticket"
 }
 
 
@@ -125,10 +111,7 @@ def read_json(path, fallback):
 def save_json(path, data):
     try:
         temp = path.with_suffix(path.suffix + ".tmp")
-        temp.write_text(
-            json.dumps(data, indent=4),
-            encoding="utf-8"
-        )
+        temp.write_text(json.dumps(data, indent=4), encoding="utf-8")
         temp.replace(path)
     except Exception:
         log.exception("Could not save %s", path)
@@ -303,7 +286,6 @@ def bot_can_moderate(guild, target):
 
 # =====================================================
 # CHANNEL DISCOVERY
-# IMPORTANT: THIS SECTION DOES NOT CREATE CHANNELS.
 # =====================================================
 
 def can_use_log_channel(channel):
@@ -366,11 +348,6 @@ def discover_staff_roles(guild):
 
 
 async def automatic_server_setup(guild):
-    """
-    Discover existing channels and roles.
-    This function NEVER creates channels or categories.
-    """
-
     config = get_settings(guild.id)
     changed = False
 
@@ -378,8 +355,6 @@ async def automatic_server_setup(guild):
     ticket_log = find_text_channel(guild, TICKET_LOG_NAMES)
     category = find_category(guild)
 
-    # Only replace a configured channel if it no longer exists
-    # or the bot can no longer use it.
     current_modlog_id = config.get("modlog_channel")
     current_modlog = (
         guild.get_channel(int(current_modlog_id))
@@ -472,10 +447,7 @@ class RSSBot(commands.Bot):
 
         app.router.add_get("/api/health", api_health)
         app.router.add_get("/api/guilds", api_guilds)
-        app.router.add_get(
-            "/api/guilds/{guild_id}",
-            api_get_guild
-        )
+        app.router.add_get("/api/guilds/{guild_id}", api_get_guild)
         app.router.add_get(
             "/api/guilds/{guild_id}/resources",
             api_guild_resources
@@ -485,19 +457,12 @@ class RSSBot(commands.Bot):
             api_update_settings
         )
         app.router.add_get("/api/profile", api_get_profile)
-        app.router.add_patch(
-            "/api/profile",
-            api_update_profile
-        )
+        app.router.add_patch("/api/profile", api_update_profile)
 
         self.api_runner = web.AppRunner(app)
         await self.api_runner.setup()
 
-        site = web.TCPSite(
-            self.api_runner,
-            "0.0.0.0",
-            PORT
-        )
+        site = web.TCPSite(self.api_runner, "0.0.0.0", PORT)
         await site.start()
 
         log.info("Dashboard API started on port %s", PORT)
@@ -698,11 +663,8 @@ async def api_update_settings(request):
     config = get_settings(guild.id)
 
     boolean_keys = {
-        "automod",
-        "block_links",
-        "anti_spam",
-        "anti_nuke",
-        "slowmode_enabled"
+        "automod", "block_links", "anti_spam",
+        "anti_nuke", "slowmode_enabled"
     }
 
     for key, value in payload.items():
@@ -823,15 +785,10 @@ async def api_update_profile(request):
 
     activity_text = payload.get(
         "activity_text",
-        payload.get(
-            "activity",
-            profile_settings["activity_text"]
-        )
+        payload.get("activity", profile_settings["activity_text"])
     )
 
-    if status_value not in {
-        "online", "idle", "dnd", "invisible"
-    }:
+    if status_value not in {"online", "idle", "dnd", "invisible"}:
         return web.json_response(
             {"error": "Invalid status"},
             status=400
@@ -845,10 +802,7 @@ async def api_update_profile(request):
             status=400
         )
 
-    if (
-        not isinstance(activity_text, str)
-        or len(activity_text) > 128
-    ):
+    if not isinstance(activity_text, str) or len(activity_text) > 128:
         return web.json_response(
             {"error": "Activity text must be 128 characters or fewer"},
             status=400
@@ -886,10 +840,7 @@ async def apply_profile_presence():
         "competing": discord.ActivityType.competing
     }
 
-    text_value = profile_settings.get(
-        "activity_text",
-        "RSS League"
-    )
+    text_value = profile_settings.get("activity_text", "RSS League")
 
     activity = (
         discord.Activity(
@@ -910,11 +861,6 @@ async def apply_profile_presence():
 # =====================================================
 
 async def notify_developer_removed(guild):
-    """
-    Immediately DM BOT_OWNER_ID when the bot leaves a server.
-    This is separate from any server-owner feedback process.
-    """
-
     try:
         developer = bot.get_user(BOT_OWNER_ID)
 
@@ -967,12 +913,246 @@ async def notify_developer_removed(guild):
         )
 
     except discord.Forbidden:
-        log.warning(
-            "Developer DMs are closed. Could not send removal alert."
-        )
+        log.warning("Developer DMs are closed.")
 
     except discord.HTTPException:
         log.exception("Could not send developer removal notification.")
+
+
+# =====================================================
+# SERVER OWNER REMOVAL FEEDBACK
+# =====================================================
+
+class RemovalFeedbackModal(discord.ui.Modal):
+
+    def __init__(self, guild_id, guild_name, owner_id, reason):
+        super().__init__(title="RSS League Security Feedback")
+
+        self.guild_id = guild_id
+        self.guild_name = guild_name
+        self.owner_id = owner_id
+        self.reason = reason
+
+        self.details = discord.ui.TextInput(
+            label="Additional feedback (optional)",
+            placeholder="Tell us what we could improve...",
+            style=discord.TextStyle.paragraph,
+            required=False,
+            max_length=1000
+        )
+
+        self.add_item(self.details)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message(
+                "This feedback form belongs to the server owner.",
+                ephemeral=True
+            )
+            return
+
+        details = self.details.value.strip()
+        feedback_text = self.reason
+
+        if details:
+            feedback_text += "\nAdditional details: " + details
+
+        try:
+            db.execute(
+                """INSERT INTO feedback
+                (guild_id, guild_name, server_owner_id, feedback, created_at)
+                VALUES (?, ?, ?, ?, ?)""",
+                (
+                    self.guild_id,
+                    self.guild_name[:100],
+                    self.owner_id,
+                    feedback_text[:1200],
+                    discord.utils.utcnow().isoformat()
+                )
+            )
+            db.commit()
+
+        except sqlite3.Error:
+            log.exception("Could not save removal feedback")
+
+            await interaction.response.send_message(
+                "Your feedback could not be saved. Please try again.",
+                ephemeral=True
+            )
+            return
+
+        await interaction.response.send_message(
+            "Thank you. Your feedback has been recorded.",
+            ephemeral=True
+        )
+
+        try:
+            developer = bot.get_user(BOT_OWNER_ID)
+
+            if developer is None:
+                developer = await bot.fetch_user(BOT_OWNER_ID)
+
+            embed = discord.Embed(
+                title="New Server Removal Feedback",
+                description=(
+                    f"Feedback received for **{self.guild_name}**."
+                ),
+                color=discord.Color.orange(),
+                timestamp=discord.utils.utcnow()
+            )
+
+            embed.add_field(
+                name="Server",
+                value=self.guild_name[:100],
+                inline=True
+            )
+
+            embed.add_field(
+                name="Server ID",
+                value=str(self.guild_id),
+                inline=True
+            )
+
+            embed.add_field(
+                name="Owner ID",
+                value=str(self.owner_id),
+                inline=False
+            )
+
+            embed.add_field(
+                name="Feedback",
+                value=feedback_text[:1000],
+                inline=False
+            )
+
+            await developer.send(embed=embed)
+
+        except discord.HTTPException:
+            log.exception("Could not forward feedback to developer")
+
+
+class RemovalReasonSelect(discord.ui.Select):
+
+    def __init__(self, guild_id, guild_name, owner_id):
+        self.guild_id = guild_id
+        self.guild_name = guild_name
+        self.owner_id = owner_id
+
+        options = [
+            discord.SelectOption(
+                label="Missing features",
+                value="Missing features"
+            ),
+            discord.SelectOption(
+                label="Bot permissions or setup problems",
+                value="Bot permissions or setup problems"
+            ),
+            discord.SelectOption(
+                label="Bot errors or bugs",
+                value="Bot errors or bugs"
+            ),
+            discord.SelectOption(
+                label="Not needed anymore",
+                value="Not needed anymore"
+            ),
+            discord.SelectOption(
+                label="Using another bot",
+                value="Using another bot"
+            ),
+            discord.SelectOption(
+                label="Other reason",
+                value="Other reason"
+            )
+        ]
+
+        super().__init__(
+            placeholder="Why did you remove RSS League Security?",
+            min_values=1,
+            max_values=1,
+            options=options
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message(
+                "Only the server owner can submit this feedback.",
+                ephemeral=True
+            )
+            return
+
+        await interaction.response.send_modal(
+            RemovalFeedbackModal(
+                self.guild_id,
+                self.guild_name,
+                self.owner_id,
+                self.values[0]
+            )
+        )
+
+
+class RemovalFeedbackView(discord.ui.View):
+
+    def __init__(self, guild_id, guild_name, owner_id):
+        super().__init__(timeout=86400)
+
+        self.add_item(
+            RemovalReasonSelect(
+                guild_id,
+                guild_name,
+                owner_id
+            )
+        )
+
+
+async def request_server_owner_feedback(guild):
+    try:
+        owner = bot.get_user(guild.owner_id)
+
+        if owner is None:
+            owner = await bot.fetch_user(guild.owner_id)
+
+        embed = discord.Embed(
+            title="Why was RSS League Security removed?",
+            description=(
+                f"RSS League Security is no longer in **{guild.name}**.\n\n"
+                "We would appreciate knowing why you removed the bot. "
+                "Your feedback helps us improve it.\n\n"
+                "Select a reason below. You can also provide an "
+                "optional explanation."
+            ),
+            color=discord.Color.orange(),
+            timestamp=discord.utils.utcnow()
+        )
+
+        embed.set_footer(
+            text="RSS League Security • Feedback"
+        )
+
+        await owner.send(
+            embed=embed,
+            view=RemovalFeedbackView(
+                guild.id,
+                guild.name,
+                guild.owner_id
+            )
+        )
+
+        log.info(
+            "Removal feedback request sent for %s",
+            guild.name
+        )
+
+    except discord.Forbidden:
+        log.info(
+            "Server owner DMs are closed for %s",
+            guild.name
+        )
+
+    except discord.HTTPException:
+        log.exception(
+            "Could not request removal feedback for %s",
+            guild.name
+        )
 
 
 # =====================================================
@@ -981,7 +1161,6 @@ async def notify_developer_removed(guild):
 
 async def send_modlog(guild, title, description):
     config = get_settings(guild.id)
-
     channel_id = config.get("modlog_channel")
 
     channel = (
@@ -993,9 +1172,7 @@ async def send_modlog(guild, title, description):
     if not isinstance(channel, discord.TextChannel):
         await automatic_server_setup(guild)
 
-        channel_id = get_settings(guild.id).get(
-            "modlog_channel"
-        )
+        channel_id = get_settings(guild.id).get("modlog_channel")
 
         channel = (
             guild.get_channel(int(channel_id))
@@ -1089,9 +1266,7 @@ async def temporary_slowmode(channel, seconds=5, duration=30):
             )
 
         except discord.Forbidden:
-            log.warning(
-                "Missing Manage Channels permission for slowmode."
-            )
+            log.warning("Missing Manage Channels permission for slowmode.")
 
         except discord.HTTPException:
             log.exception("Could not update temporary slowmode.")
@@ -1206,7 +1381,6 @@ class TicketView(discord.ui.View):
 
 async def send_ticket_transcript(guild, channel, ticket_row):
     config = get_settings(guild.id)
-
     log_channel_id = config.get("ticket_log_channel")
 
     log_channel = (
@@ -1218,9 +1392,7 @@ async def send_ticket_transcript(guild, channel, ticket_row):
     if not isinstance(log_channel, discord.TextChannel):
         await automatic_server_setup(guild)
 
-        log_channel_id = get_settings(guild.id).get(
-            "ticket_log_channel"
-        )
+        log_channel_id = get_settings(guild.id).get("ticket_log_channel")
 
         log_channel = (
             guild.get_channel(int(log_channel_id))
@@ -1252,7 +1424,6 @@ async def send_ticket_transcript(guild, channel, ticket_row):
         lines.append("Transcript could not be fully retrieved.")
 
     transcript = "\n".join(lines) or "No messages."
-
     data = transcript.encode("utf-8")[:7_500_000]
 
     file = discord.File(
@@ -1297,9 +1468,7 @@ async def ticket(interaction: discord.Interaction):
     ).fetchone()
 
     if existing:
-        existing_channel = guild.get_channel(
-            existing["channel_id"]
-        )
+        existing_channel = guild.get_channel(existing["channel_id"])
 
         if existing_channel:
             await interaction.response.send_message(
@@ -1317,9 +1486,7 @@ async def ticket(interaction: discord.Interaction):
 
     await interaction.response.defer(ephemeral=True)
 
-    # Discover existing category only. Never create one automatically.
     await automatic_server_setup(guild)
-
     config = get_settings(guild.id)
 
     category_id = config.get("ticket_category_id")
@@ -1371,7 +1538,6 @@ async def ticket(interaction: discord.Interaction):
     )[:20].strip("-") or "member"
 
     try:
-        # Ticket channels are created only when someone uses /ticket.
         channel = await guild.create_text_channel(
             name=f"ticket-{safe_name}",
             category=category,
@@ -1503,10 +1669,11 @@ async def on_guild_remove(guild):
         guild.id
     )
 
-    # Notify the developer immediately.
+    # Developer notification and owner feedback are independent.
+    # Failure to send one does not prevent attempting the other.
     await notify_developer_removed(guild)
+    await request_server_owner_feedback(guild)
 
-    # Remove this server's configuration.
     settings.pop(str(guild.id), None)
     save_settings()
 
@@ -1523,6 +1690,10 @@ async def on_guild_channel_create(channel):
 @bot.event
 async def on_guild_channel_update(before, after):
     await automatic_server_setup(after.guild)
+
+
+channel_deletions = defaultdict(deque)
+antinuke_alert_cooldown = defaultdict(float)
 
 
 @bot.event
@@ -1567,10 +1738,6 @@ async def on_guild_channel_delete(channel):
             )
 
 
-channel_deletions = defaultdict(deque)
-antinuke_alert_cooldown = defaultdict(float)
-
-
 # =====================================================
 # PREFIX COMMANDS
 # =====================================================
@@ -1598,10 +1765,7 @@ async def prefix_help(ctx):
         color=discord.Color.blurple()
     )
 
-    await ctx.reply(
-        embed=embed,
-        mention_author=False
-    )
+    await ctx.reply(embed=embed, mention_author=False)
 
 
 @bot.command(name="ping")
@@ -1616,7 +1780,6 @@ async def prefix_ping(ctx):
 @commands.has_guild_permissions(manage_guild=True)
 async def prefix_automod(ctx):
     config = get_settings(ctx.guild.id)
-
     status = "ON" if config["automod"] else "OFF"
 
     await ctx.reply(
@@ -1672,10 +1835,7 @@ async def slash_ping(interaction):
 )
 @app_commands.checks.has_permissions(manage_guild=True)
 @app_commands.describe(enabled="Turn AutoMod on or off.")
-async def automod(
-    interaction,
-    enabled: bool = None
-):
+async def automod(interaction, enabled: bool = None):
     if interaction.guild is None:
         await interaction.response.send_message(
             "Use this command in a server.",
@@ -1741,12 +1901,7 @@ async def warn(
         )
         return
 
-    add_warning(
-        guild.id,
-        member.id,
-        interaction.user.id,
-        reason
-    )
+    add_warning(guild.id, member.id, interaction.user.id, reason)
 
     count = len(get_warnings(guild.id, member.id))
     action = ""
@@ -1792,11 +1947,7 @@ async def warn(
     except discord.HTTPException:
         pass
 
-    await send_modlog(
-        guild,
-        "Warning Issued",
-        embed.description
-    )
+    await send_modlog(guild, "Warning Issued", embed.description)
 
 
 @bot.tree.command(
@@ -1805,10 +1956,7 @@ async def warn(
 )
 @app_commands.checks.has_permissions(manage_messages=True)
 async def warnings(interaction, member: discord.Member):
-    rows = get_warnings(
-        interaction.guild.id,
-        member.id
-    )
+    rows = get_warnings(interaction.guild.id, member.id)
 
     if not rows:
         await interaction.response.send_message(
@@ -1841,10 +1989,7 @@ async def warnings(interaction, member: discord.Member):
 )
 @app_commands.checks.has_permissions(manage_messages=True)
 async def clearwarnings(interaction, member: discord.Member):
-    clear_warnings(
-        interaction.guild.id,
-        member.id
-    )
+    clear_warnings(interaction.guild.id, member.id)
 
     await interaction.response.send_message(
         f"Cleared warnings for {member.mention}.",
@@ -2039,10 +2184,7 @@ async def purge(
 ):
     await interaction.response.defer(ephemeral=True)
 
-    if not isinstance(
-        interaction.channel,
-        discord.TextChannel
-    ):
+    if not isinstance(interaction.channel, discord.TextChannel):
         await interaction.followup.send(
             "This command only works in a text channel.",
             ephemeral=True
@@ -2072,10 +2214,7 @@ async def purge(
 # AUTOMOD AND ANTI-SPAM
 # =====================================================
 
-message_times = defaultdict(
-    lambda: defaultdict(deque)
-)
-
+message_times = defaultdict(lambda: defaultdict(deque))
 channel_message_times = defaultdict(deque)
 spam_strikes = defaultdict(int)
 spam_cooldowns = defaultdict(float)
@@ -2133,10 +2272,7 @@ async def handle_spam(message, config):
     while channel_times and now - channel_times[0] > 5:
         channel_times.popleft()
 
-    user_spam = (
-        len(user_times) >= config.get("spam_limit", 6)
-    )
-
+    user_spam = len(user_times) >= config.get("spam_limit", 6)
     channel_flood = len(channel_times) >= 20
 
     if not user_spam and not channel_flood:
@@ -2225,9 +2361,7 @@ async def on_message(message):
             blocked_link = (
                 config.get("block_links", True)
                 and str(message.channel.id) not in allowed
-                and bool(
-                    LINK_PATTERN.search(message.content or "")
-                )
+                and bool(LINK_PATTERN.search(message.content or ""))
             )
 
             mentions_exceeded = (
@@ -2254,17 +2388,11 @@ async def on_message(message):
             and config.get("automod", True)
             and config.get("anti_spam", True)
         ):
-            spam_blocked = await handle_spam(
-                message,
-                config
-            )
+            spam_blocked = await handle_spam(message, config)
 
             if spam_blocked:
                 blocked = True
 
-    # Do not use message.deleted: discord.py Message has no
-    # reliable deleted property. Process commands only when
-    # AutoMod did not block the message.
     if not blocked:
         await bot.process_commands(message)
 
@@ -2284,13 +2412,8 @@ async def command_error(interaction, error):
     else:
         log.error(
             "Slash command error",
-            exc_info=(
-                type(error),
-                error,
-                error.__traceback__
-            )
+            exc_info=(type(error), error, error.__traceback__)
         )
-
         message = "The command failed. Check the bot host logs."
 
     try:
@@ -2322,11 +2445,7 @@ async def on_command_error(ctx, error):
 
     log.error(
         "Prefix command error",
-        exc_info=(
-            type(error),
-            error,
-            error.__traceback__
-        )
+        exc_info=(type(error), error, error.__traceback__)
     )
 
     try:
