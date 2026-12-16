@@ -1,3 +1,4 @@
+
 const express = require("express");
 const session = require("express-session");
 const cors = require("cors");
@@ -30,8 +31,6 @@ const SUPPORT_STAFF_IDS = new Set([
     .filter(Boolean)
 ]);
 
-// Store support tickets in a JSON file.
-// On Render, set SUPPORT_DATA_FILE to a path on a persistent disk.
 const SUPPORT_DATA_FILE =
   process.env.SUPPORT_DATA_FILE ||
   path.join(__dirname, "data", "support-tickets.json");
@@ -50,17 +49,25 @@ const TICKET_STATUSES = [
 
 app.set("trust proxy", 1);
 
-if (!SESSION_SECRET || SESSION_SECRET.length < 32) {
-  console.error(
-    "WARNING: SESSION_SECRET is missing or too short. Use a long random secret."
-  );
-}
+// ==========================================
+// CONFIGURATION CHECKS
+// ==========================================
 
 if (!CLIENT_ID || !CLIENT_SECRET || !REDIRECT_URI) {
-  console.error(
-    "WARNING: Discord OAuth environment variables are incomplete."
-  );
+  console.error("Discord OAuth environment variables are incomplete.");
 }
+
+if (!SESSION_SECRET || SESSION_SECRET.length < 32) {
+  console.error("WARNING: SESSION_SECRET should be at least 32 characters.");
+}
+
+if (!BOT_API_URL || !DASHBOARD_API_SECRET) {
+  console.error("WARNING: BOT_API_URL or DASHBOARD_API_SECRET is missing.");
+}
+
+// ==========================================
+// MIDDLEWARE
+// ==========================================
 
 app.use(cors({
   origin: WEBSITE_URL,
@@ -84,11 +91,73 @@ app.use(session({
   }
 }));
 
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader(
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=()"
+  );
+  next();
+});
+
 // ==========================================
-// BASIC SECURITY
+// RATE LIMITING
 // ==========================================
 
-// Only allow browser mutations from the official website.
+const rateLimits = new Map();
+
+function rateLimit({
+  windowMs = 60000,
+  max = 30
+} = {}) {
+  return (req, res, next) => {
+    const key =
+      `${req.ip}:${req.session?.user?.id || "guest"}:${req.path}`;
+
+    const now = Date.now();
+    let record = rateLimits.get(key);
+
+    if (!record || now > record.resetAt) {
+      record = {
+        count: 0,
+        resetAt: now + windowMs
+      };
+    }
+
+    record.count++;
+    rateLimits.set(key, record);
+
+    if (record.count > max) {
+      return res.status(429).json({
+        error: "Too many requests. Please wait a moment."
+      });
+    }
+
+    next();
+  };
+}
+
+app.use("/auth/discord", rateLimit({
+  windowMs: 60000,
+  max: 10
+}));
+
+app.use("/api/support", rateLimit({
+  windowMs: 60000,
+  max: 25
+}));
+
+app.use("/api/dashboard", rateLimit({
+  windowMs: 60000,
+  max: 60
+}));
+
+// ==========================================
+// REQUEST SECURITY
+// ==========================================
+
 function verifyWebsiteOrigin(req, res, next) {
   const origin = req.get("origin");
 
@@ -101,54 +170,49 @@ function verifyWebsiteOrigin(req, res, next) {
   next();
 }
 
-app.use((req, res, next) => {
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("X-Frame-Options", "DENY");
-  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+function requireLogin(req, res, next) {
+  if (
+    !req.session ||
+    !req.session.user ||
+    !req.session.accessToken
+  ) {
+    return res.status(401).json({
+      error: "Please log in with Discord."
+    });
+  }
+
   next();
-});
-
-// Simple in-memory rate limiter.
-// This resets when the server restarts.
-const rateLimits = new Map();
-
-function rateLimit({ windowMs = 60_000, max = 30 } = {}) {
-  return (req, res, next) => {
-    const key = `${req.ip}:${req.session?.user?.id || "guest"}:${req.path}`;
-    const now = Date.now();
-
-    let record = rateLimits.get(key);
-
-    if (!record || now > record.resetAt) {
-      record = {
-        count: 0,
-        resetAt: now + windowMs
-      };
-    }
-
-    record.count += 1;
-    rateLimits.set(key, record);
-
-    if (record.count > max) {
-      return res.status(429).json({
-        error: "Too many requests. Please wait a moment and try again."
-      });
-    }
-
-    next();
-  };
 }
 
-app.use("/auth/discord", rateLimit({
-  windowMs: 60_000,
-  max: 10
-}));
+function requireBotOwner(req, res, next) {
+  if (
+    String(req.session.user.id) !== String(BOT_OWNER_ID)
+  ) {
+    return res.status(403).json({
+      error: "Only the bot owner can change its global profile."
+    });
+  }
 
-app.use("/api/support", rateLimit({
-  windowMs: 60_000,
-  max: 25
-}));
+  next();
+}
+
+// ==========================================
+// SUPPORT PERMISSIONS
+// ==========================================
+
+function isSupportStaff(userId) {
+  return SUPPORT_STAFF_IDS.has(String(userId));
+}
+
+function requireSupportStaff(req, res, next) {
+  if (!isSupportStaff(req.session.user.id)) {
+    return res.status(403).json({
+      error: "You do not have permission to access the support inbox."
+    });
+  }
+
+  next();
+}
 
 // ==========================================
 // SUPPORT TICKET STORAGE
@@ -162,11 +226,10 @@ let ticketWriteQueue = Promise.resolve();
 
 async function loadTickets() {
   try {
-    const directory = path.dirname(SUPPORT_DATA_FILE);
-
-    await fs.promises.mkdir(directory, {
-      recursive: true
-    });
+    await fs.promises.mkdir(
+      path.dirname(SUPPORT_DATA_FILE),
+      { recursive: true }
+    );
 
     const contents = await fs.promises.readFile(
       SUPPORT_DATA_FILE,
@@ -184,9 +247,11 @@ async function loadTickets() {
     console.log(
       `Loaded ${ticketStore.tickets.length} support tickets.`
     );
+
   } catch (error) {
     if (error.code !== "ENOENT") {
-      console.error("Could not load support tickets:", error);
+      console.error("Ticket storage loading error:", error);
+      throw error;
     }
 
     ticketStore = {
@@ -205,11 +270,10 @@ function saveTickets() {
       console.error("Previous ticket save failed:", error);
     })
     .then(async () => {
-      const directory = path.dirname(SUPPORT_DATA_FILE);
-
-      await fs.promises.mkdir(directory, {
-        recursive: true
-      });
+      await fs.promises.mkdir(
+        path.dirname(SUPPORT_DATA_FILE),
+        { recursive: true }
+      );
 
       const temporaryFile =
         `${SUPPORT_DATA_FILE}.${process.pid}.tmp`;
@@ -233,47 +297,6 @@ function saveTickets() {
 // GENERAL HELPERS
 // ==========================================
 
-function requireLogin(req, res, next) {
-  if (
-    !req.session ||
-    !req.session.user ||
-    !req.session.accessToken
-  ) {
-    return res.status(401).json({
-      error: "Please log in with Discord."
-    });
-  }
-
-  next();
-}
-
-function requireBotOwner(req, res, next) {
-  if (
-    !BOT_OWNER_ID ||
-    String(req.session.user.id) !== String(BOT_OWNER_ID)
-  ) {
-    return res.status(403).json({
-      error: "Only the bot owner can change its global profile."
-    });
-  }
-
-  next();
-}
-
-function isSupportStaff(userId) {
-  return SUPPORT_STAFF_IDS.has(String(userId));
-}
-
-function requireSupportStaff(req, res, next) {
-  if (!isSupportStaff(req.session.user.id)) {
-    return res.status(403).json({
-      error: "You do not have permission to access the support inbox."
-    });
-  }
-
-  next();
-}
-
 function cleanText(value, maxLength) {
   if (typeof value !== "string") {
     return "";
@@ -282,10 +305,18 @@ function cleanText(value, maxLength) {
   return value.trim().slice(0, maxLength);
 }
 
+function validDiscordId(value) {
+  return typeof value === "string" &&
+    /^\d{17,20}$/.test(value);
+}
+
 function publicUser(user, staff = false) {
   return {
     id: String(user.id),
-    username: cleanText(user.username, 100),
+    username: cleanText(
+      user.global_name || user.username,
+      100
+    ),
     avatar: user.avatar || null,
     staff: Boolean(staff)
   };
@@ -320,16 +351,24 @@ function sendError(res, error) {
   });
 }
 
+// ==========================================
+// DISCORD API
+// ==========================================
+
 async function discordRequest(url, options = {}) {
   return fetch(DISCORD_API + url, options);
 }
 
 async function getUserGuilds(req) {
-  const response = await discordRequest("/users/@me/guilds", {
-    headers: {
-      Authorization: `Bearer ${req.session.accessToken}`
+  const response = await discordRequest(
+    "/users/@me/guilds",
+    {
+      headers: {
+        Authorization:
+          `Bearer ${req.session.accessToken}`
+      }
     }
-  });
+  );
 
   if (response.status === 401) {
     const error = new Error(
@@ -363,21 +402,28 @@ function canManageGuild(guild) {
       (permissions & ADMINISTRATOR) !== 0n ||
       (permissions & MANAGE_GUILD) !== 0n
     );
+
   } catch {
     return false;
   }
 }
 
 async function checkGuildAccess(req, guildId) {
-  if (!/^\d{17,20}$/.test(String(guildId))) {
+  if (!validDiscordId(String(guildId))) {
     return false;
   }
 
   const guilds = await getUserGuilds(req);
-  const guild = guilds.find(item => item.id === guildId);
+  const guild = guilds.find(
+    item => String(item.id) === String(guildId)
+  );
 
   return Boolean(guild && canManageGuild(guild));
 }
+
+// ==========================================
+// BOT API CONNECTION
+// ==========================================
 
 async function botApi(apiPath, options = {}) {
   if (!BOT_API_URL || !DASHBOARD_API_SECRET) {
@@ -412,6 +458,12 @@ async function botApi(apiPath, options = {}) {
   }
 
   return data;
+}
+
+function getBotGuildList(data) {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data.guilds)) return data.guilds;
+  return [];
 }
 
 // ==========================================
@@ -459,14 +511,24 @@ app.get("/auth/discord/callback", async (req, res) => {
       return res.redirect(WEBSITE_URL);
     }
 
+    const savedState = req.session.oauthState;
+
     if (
       typeof code !== "string" ||
       typeof state !== "string" ||
-      !req.session.oauthState ||
-      !crypto.timingSafeEqual(
-        Buffer.from(state),
-        Buffer.from(req.session.oauthState)
-      )
+      typeof savedState !== "string"
+    ) {
+      return res.status(400).send(
+        "Invalid Discord login state."
+      );
+    }
+
+    const supplied = Buffer.from(state);
+    const expected = Buffer.from(savedState);
+
+    if (
+      supplied.length !== expected.length ||
+      !crypto.timingSafeEqual(supplied, expected)
     ) {
       return res.status(400).send(
         "Invalid Discord login state."
@@ -495,11 +557,7 @@ app.get("/auth/discord/callback", async (req, res) => {
     const tokenData = await tokenResponse.json();
 
     if (!tokenResponse.ok || !tokenData.access_token) {
-      console.error(
-        "Discord token exchange failed:",
-        tokenData.error || "Unknown error"
-      );
-
+      console.error("Discord token exchange failed.");
       return res.status(400).send(
         "Discord login failed."
       );
@@ -509,7 +567,8 @@ app.get("/auth/discord/callback", async (req, res) => {
       `${DISCORD_API}/users/@me`,
       {
         headers: {
-          Authorization: `Bearer ${tokenData.access_token}`
+          Authorization:
+            `Bearer ${tokenData.access_token}`
         }
       }
     );
@@ -522,11 +581,9 @@ app.get("/auth/discord/callback", async (req, res) => {
       );
     }
 
-    // Regenerate the session to prevent session fixation.
     req.session.regenerate(sessionError => {
       if (sessionError) {
         console.error(sessionError);
-
         return res.status(500).send(
           "Could not create your login session."
         );
@@ -538,7 +595,6 @@ app.get("/auth/discord/callback", async (req, res) => {
       req.session.save(saveError => {
         if (saveError) {
           console.error(saveError);
-
           return res.status(500).send(
             "Could not save your login session."
           );
@@ -550,7 +606,6 @@ app.get("/auth/discord/callback", async (req, res) => {
 
   } catch (error) {
     console.error("OAuth callback error:", error);
-
     res.status(500).send(
       "Discord login encountered an error."
     );
@@ -562,7 +617,7 @@ app.get("/auth/discord/callback", async (req, res) => {
 // ==========================================
 
 app.get("/api/me", (req, res) => {
-  if (!req.session || !req.session.user) {
+  if (!req.session?.user) {
     return res.status(401).json({
       error: "Not logged in."
     });
@@ -578,7 +633,7 @@ app.get("/api/me", (req, res) => {
 });
 
 // ==========================================
-// USER'S MANAGEABLE SERVERS
+// MANAGEABLE SERVERS
 // ==========================================
 
 app.get("/api/servers", requireLogin, async (req, res) => {
@@ -586,35 +641,20 @@ app.get("/api/servers", requireLogin, async (req, res) => {
     const guilds = await getUserGuilds(req);
     const manageableGuilds = guilds.filter(canManageGuild);
 
-    let botGuildIds = new Set();
+    const botData = await botApi("/api/guilds");
+    const botGuilds = getBotGuildList(botData);
 
-    try {
-      const botGuilds = await botApi("/api/guilds");
-
-      const list = Array.isArray(botGuilds)
-        ? botGuilds
-        : botGuilds.guilds || [];
-
-      botGuildIds = new Set(
-        list.map(guild => String(guild.id))
-      );
-    } catch (error) {
-      console.error(
-        "Could not retrieve bot servers:",
-        error.message
-      );
-
-      return res.status(503).json({
-        error: "Could not contact the bot. Please try again later."
-      });
-    }
+    const botGuildIds = new Set(
+      botGuilds.map(guild => String(guild.id))
+    );
 
     const servers = manageableGuilds.map(guild => ({
       id: guild.id,
       name: guild.name,
       icon: guild.icon,
       owner: guild.owner,
-      botInstalled: botGuildIds.has(String(guild.id))
+      botInstalled: botGuildIds.has(String(guild.id)),
+      memberCount: guild.approximate_member_count || null
     }));
 
     res.json({ servers });
@@ -625,7 +665,79 @@ app.get("/api/servers", requireLogin, async (req, res) => {
 });
 
 // ==========================================
-// DASHBOARD: READ SERVER SETTINGS
+// DASHBOARD STATISTICS
+// ==========================================
+
+app.get(
+  "/api/dashboard/stats",
+  requireLogin,
+  async (req, res) => {
+    try {
+      const userGuilds = await getUserGuilds(req);
+      const manageable = userGuilds.filter(canManageGuild);
+
+      const botData = await botApi("/api/guilds");
+      const botGuilds = getBotGuildList(botData);
+
+      const manageableIds = new Set(
+        manageable.map(g => String(g.id))
+      );
+
+      const protectedGuilds = botGuilds.filter(
+        g => manageableIds.has(String(g.id))
+      );
+
+      const memberCount = protectedGuilds.reduce(
+        (total, guild) =>
+          total + (Number(guild.member_count || guild.memberCount) || 0),
+        0
+      );
+
+      res.json({
+        server_count: manageable.length,
+        protected_count: protectedGuilds.length,
+        member_count: memberCount
+      });
+
+    } catch (error) {
+      sendError(res, error);
+    }
+  }
+);
+
+// ==========================================
+// SERVER RESOURCES: CHANNELS AND ROLES
+// ==========================================
+
+app.get(
+  "/api/dashboard/guilds/:guildId/resources",
+  requireLogin,
+  async (req, res) => {
+    try {
+      const guildId = req.params.guildId;
+
+      const allowed = await checkGuildAccess(req, guildId);
+
+      if (!allowed) {
+        return res.status(403).json({
+          error: "You cannot manage this server."
+        });
+      }
+
+      const resources = await botApi(
+        `/api/guilds/${encodeURIComponent(guildId)}/resources`
+      );
+
+      res.json(resources);
+
+    } catch (error) {
+      sendError(res, error);
+    }
+  }
+);
+
+// ==========================================
+// READ SERVER SETTINGS
 // ==========================================
 
 app.get(
@@ -655,7 +767,7 @@ app.get(
 );
 
 // ==========================================
-// DASHBOARD: UPDATE SERVER SETTINGS
+// UPDATE SERVER SETTINGS
 // ==========================================
 
 app.patch(
@@ -665,6 +777,7 @@ app.patch(
   async (req, res) => {
     try {
       const guildId = req.params.guildId;
+
       const allowed = await checkGuildAccess(req, guildId);
 
       if (!allowed) {
@@ -680,7 +793,7 @@ app.patch(
       if (body.prefix !== undefined) {
         if (
           typeof body.prefix !== "string" ||
-          body.prefix.length < 1 ||
+          body.prefix.trim().length < 1 ||
           body.prefix.length > 5
         ) {
           return res.status(400).json({
@@ -688,11 +801,19 @@ app.patch(
           });
         }
 
-        settings.prefix = body.prefix;
+        settings.prefix = body.prefix.trim();
       }
 
-      // Main moderation settings
-      for (const key of ["automod", "block_links"]) {
+      // Boolean settings
+      const booleanKeys = [
+        "automod",
+        "block_links",
+        "anti_spam",
+        "anti_nuke",
+        "slowmode_enabled"
+      ];
+
+      for (const key of booleanKeys) {
         if (body[key] !== undefined) {
           if (typeof body[key] !== "boolean") {
             return res.status(400).json({
@@ -704,69 +825,71 @@ app.patch(
         }
       }
 
-      // Allowed link channels
-      if (body.allowed_link_channels !== undefined) {
-        if (
-          !Array.isArray(body.allowed_link_channels) ||
-          body.allowed_link_channels.length > 100 ||
-          !body.allowed_link_channels.every(
-            id => typeof id === "string" && /^\d{17,20}$/.test(id)
-          )
-        ) {
-          return res.status(400).json({
-            error: "Invalid allowed link channels."
-          });
-        }
+      // Numeric settings
+      const numericRules = {
+        spam_limit: { min: 2, max: 30 },
+        mention_limit: { min: 1, max: 50 }
+      };
 
-        settings.allowed_link_channels =
-          body.allowed_link_channels;
+      for (const [key, rule] of Object.entries(numericRules)) {
+        if (body[key] !== undefined) {
+          if (
+            !Number.isInteger(body[key]) ||
+            body[key] < rule.min ||
+            body[key] > rule.max
+          ) {
+            return res.status(400).json({
+              error: `${key} must be between ${rule.min} and ${rule.max}.`
+            });
+          }
+
+          settings[key] = body[key];
+        }
       }
 
-      // Moderation log channel
-      if (body.modlog_channel !== undefined) {
-        if (
-          body.modlog_channel !== null &&
-          (
-            typeof body.modlog_channel !== "string" ||
-            !/^\d{17,20}$/.test(body.modlog_channel)
-          )
-        ) {
-          return res.status(400).json({
-            error: "Invalid moderation log channel."
-          });
-        }
+      // Channel ID settings
+      const singleChannelKeys = [
+        "modlog_channel",
+        "ticket_category_id",
+        "ticket_log_channel"
+      ];
 
-        settings.modlog_channel = body.modlog_channel;
+      for (const key of singleChannelKeys) {
+        if (body[key] !== undefined) {
+          if (
+            body[key] !== null &&
+            !validDiscordId(body[key])
+          ) {
+            return res.status(400).json({
+              error: `Invalid ${key}.`
+            });
+          }
+
+          settings[key] = body[key];
+        }
       }
 
-      // Spam limit
-      if (body.spam_limit !== undefined) {
-        if (
-          !Number.isInteger(body.spam_limit) ||
-          body.spam_limit < 2 ||
-          body.spam_limit > 30
-        ) {
-          return res.status(400).json({
-            error: "Spam limit must be between 2 and 30."
-          });
+      // Channel and role arrays
+      const arrayKeys = [
+        "allowed_link_channels",
+        "staff_role_ids",
+        "ticket_staff_roles"
+      ];
+
+      for (const key of arrayKeys) {
+        if (body[key] !== undefined) {
+          if (
+            !Array.isArray(body[key]) ||
+            body[key].length > 100 ||
+            !body[key].every(validDiscordId)
+          ) {
+            return res.status(400).json({
+              error: `Invalid ${key}.`
+            });
+          }
+
+          settings[key] = [...new Set(body[key])];
         }
-
-        settings.spam_limit = body.spam_limit;
-      }
-
-      // Mention limit
-      if (body.mention_limit !== undefined) {
-        if (
-          !Number.isInteger(body.mention_limit) ||
-          body.mention_limit < 2 ||
-          body.mention_limit > 30
-        ) {
-          return res.status(400).json({
-            error: "Mention limit must be between 2 and 30."
-          });
-        }
-
-        settings.mention_limit = body.mention_limit;
       }
 
       if (Object.keys(settings).length === 0) {
@@ -792,7 +915,7 @@ app.patch(
 );
 
 // ==========================================
-// DASHBOARD: UPDATE BOT PROFILE
+// UPDATE GLOBAL BOT PROFILE
 // ==========================================
 
 app.patch(
@@ -852,7 +975,7 @@ app.patch(
 );
 
 // ==========================================
-// SUPPORT CENTRE: CREATE TICKET
+// SUPPORT: CREATE TICKET
 // ==========================================
 
 app.post(
@@ -901,6 +1024,7 @@ app.post(
       };
 
       ticketStore.tickets.unshift(ticket);
+
       await saveTickets();
 
       res.status(201).json({
@@ -915,7 +1039,7 @@ app.post(
 );
 
 // ==========================================
-// SUPPORT CENTRE: LIST TICKETS
+// SUPPORT: LIST TICKETS
 // ==========================================
 
 app.get(
@@ -948,7 +1072,7 @@ app.get(
 );
 
 // ==========================================
-// SUPPORT CENTRE: READ ONE TICKET
+// SUPPORT: READ TICKET
 // ==========================================
 
 app.get(
@@ -979,7 +1103,7 @@ app.get(
 );
 
 // ==========================================
-// SUPPORT CENTRE: REPLY TO TICKET
+// SUPPORT: REPLY TO TICKET
 // ==========================================
 
 app.post(
@@ -1044,7 +1168,7 @@ app.post(
 );
 
 // ==========================================
-// SUPPORT CENTRE: CLOSE OR REOPEN TICKET
+// SUPPORT: CLOSE OR REOPEN TICKET
 // STAFF ONLY
 // ==========================================
 
@@ -1095,6 +1219,10 @@ app.post(
   "/auth/logout",
   verifyWebsiteOrigin,
   (req, res) => {
+    if (!req.session) {
+      return res.json({ success: true });
+    }
+
     req.session.destroy(error => {
       if (error) {
         console.error("Logout error:", error);
@@ -1110,9 +1238,7 @@ app.post(
         sameSite: "none"
       });
 
-      res.json({
-        success: true
-      });
+      res.json({ success: true });
     });
   }
 );
@@ -1134,7 +1260,7 @@ app.get("/api/health", (req, res) => {
 });
 
 // ==========================================
-// ERROR HANDLING
+// 404
 // ==========================================
 
 app.use((req, res) => {
@@ -1142,6 +1268,10 @@ app.use((req, res) => {
     error: "Endpoint not found."
   });
 });
+
+// ==========================================
+// ERROR HANDLER
+// ==========================================
 
 app.use((error, req, res, next) => {
   console.error("Unhandled server error:", error);
