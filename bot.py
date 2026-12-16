@@ -1,3 +1,4 @@
+
 import os
 import re
 import io
@@ -10,6 +11,7 @@ import asyncio
 from pathlib import Path
 from collections import defaultdict, deque
 from datetime import timedelta
+from urllib.parse import quote
 
 from dotenv import load_dotenv
 import discord
@@ -34,6 +36,9 @@ DATABASE_FILE = Path("rss_league_security.db")
 
 WEBSITE_URL = "https://rss-league-bot-1.onrender.com"
 SUPPORT_URL = "https://discord.gg/QEBmSnPQcc"
+
+# Feedback is sent ONLY to this channel.
+FEEDBACK_CHANNEL_ID = 1582539980759375912
 
 if not TOKEN:
     raise RuntimeError("DISCORD_TOKEN is missing.")
@@ -189,9 +194,30 @@ CREATE TABLE IF NOT EXISTS feedback (
     guild_name TEXT NOT NULL,
     server_owner_id INTEGER NOT NULL,
     feedback TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'New',
+    reply_text TEXT,
+    replied_at TEXT,
+    message_id INTEGER
 )
 """)
+
+# Migrate databases created by older versions of the bot.
+feedback_columns = {
+    row["name"]
+    for row in db.execute("PRAGMA table_info(feedback)").fetchall()
+}
+
+for column, definition in {
+    "status": "TEXT NOT NULL DEFAULT 'New'",
+    "reply_text": "TEXT",
+    "replied_at": "TEXT",
+    "message_id": "INTEGER"
+}.items():
+    if column not in feedback_columns:
+        db.execute(
+            f"ALTER TABLE feedback ADD COLUMN {column} {definition}"
+        )
 
 db.commit()
 
@@ -440,6 +466,9 @@ class RSSBot(commands.Bot):
 
     async def setup_hook(self):
         self.add_view(TicketView())
+
+        # Persistent feedback Reply button.
+        self.add_view(FeedbackInboxView())
 
         app = web.Application(
             middlewares=[api_auth_middleware]
@@ -857,70 +886,326 @@ async def apply_profile_presence():
 
 
 # =====================================================
-# DEVELOPER REMOVAL NOTIFICATION
+# INVITE BACK LINK
 # =====================================================
 
-async def notify_developer_removed(guild):
-    try:
-        developer = bot.get_user(BOT_OWNER_ID)
+def get_invite_back_url():
+    if bot.user is None:
+        return SUPPORT_URL
 
-        if developer is None:
-            developer = await bot.fetch_user(BOT_OWNER_ID)
+    permissions = discord.Permissions.none()
+    permissions.view_channel = True
+    permissions.send_messages = True
+    permissions.embed_links = True
+    permissions.read_message_history = True
+    permissions.manage_messages = True
+    permissions.manage_channels = True
+    permissions.moderate_members = True
+    permissions.kick_members = True
+    permissions.ban_members = True
+
+    return (
+        "https://discord.com/oauth2/authorize"
+        f"?client_id={bot.user.id}"
+        "&scope=bot%20applications.commands"
+        f"&permissions={permissions.value}"
+    )
+
+
+# =====================================================
+# FEEDBACK INBOX — SUPPORT SERVER ONLY
+# =====================================================
+
+async def post_feedback_to_support(feedback_id):
+    """Post feedback only to the configured support feedback channel."""
+
+    try:
+        channel = await bot.fetch_channel(FEEDBACK_CHANNEL_ID)
+
+        if not isinstance(channel, discord.TextChannel):
+            log.error(
+                "Feedback destination %s is not a text channel.",
+                FEEDBACK_CHANNEL_ID
+            )
+            return False
+
+        permissions = channel.permissions_for(channel.guild.me)
+
+        if not (
+            permissions.view_channel
+            and permissions.send_messages
+            and permissions.embed_links
+        ):
+            log.error(
+                "Bot lacks permission to post feedback in channel %s.",
+                FEEDBACK_CHANNEL_ID
+            )
+            return False
+
+        row = db.execute(
+            "SELECT * FROM feedback WHERE id = ?",
+            (feedback_id,)
+        ).fetchone()
+
+        if row is None:
+            return False
 
         embed = discord.Embed(
-            title="RSS League Security — Bot Removed",
-            description=(
-                f"RSS League Security has been removed from "
-                f"**{guild.name}**."
-            ),
+            title="New RSS League Security Feedback",
+            description=row["feedback"][:4000],
             color=discord.Color.orange(),
             timestamp=discord.utils.utcnow()
         )
 
         embed.add_field(
             name="Server",
-            value=guild.name[:100],
+            value=row["guild_name"][:100],
             inline=True
         )
-
         embed.add_field(
             name="Server ID",
-            value=str(guild.id),
+            value=str(row["guild_id"]),
             inline=True
         )
-
         embed.add_field(
-            name="Server Owner ID",
-            value=str(guild.owner_id),
+            name="Server Owner",
+            value=f"<@{row['server_owner_id']}>",
             inline=False
         )
-
         embed.add_field(
-            name="Owner",
-            value=f"<@{guild.owner_id}>",
-            inline=False
+            name="Owner ID",
+            value=str(row["server_owner_id"]),
+            inline=True
+        )
+        embed.add_field(
+            name="Status",
+            value="New",
+            inline=True
+        )
+        embed.set_footer(text=f"Feedback ID: {feedback_id}")
+
+        message = await channel.send(
+            embed=embed,
+            view=FeedbackInboxView()
         )
 
-        embed.set_footer(
-            text="RSS League Security • Developer notification"
+        db.execute(
+            "UPDATE feedback SET message_id = ? WHERE id = ?",
+            (message.id, feedback_id)
         )
-
-        await developer.send(embed=embed)
+        db.commit()
 
         log.info(
-            "Removal notification sent to developer for %s",
-            guild.name
+            "Feedback #%s posted to support channel %s",
+            feedback_id,
+            FEEDBACK_CHANNEL_ID
+        )
+        return True
+
+    except discord.NotFound:
+        log.error(
+            "Feedback channel %s could not be found.",
+            FEEDBACK_CHANNEL_ID
+        )
+    except discord.Forbidden:
+        log.error(
+            "Bot cannot access feedback channel %s.",
+            FEEDBACK_CHANNEL_ID
+        )
+    except discord.HTTPException:
+        log.exception("Could not post feedback to support channel.")
+    except Exception:
+        log.exception("Unexpected feedback posting error.")
+
+    return False
+
+
+class FeedbackReplyModal(discord.ui.Modal):
+
+    def __init__(self, feedback_id):
+        super().__init__(title=f"Reply to Feedback #{feedback_id}")
+        self.feedback_id = feedback_id
+
+        self.reply = discord.ui.TextInput(
+            label="Your reply",
+            placeholder="Write your response to the server owner...",
+            style=discord.TextStyle.paragraph,
+            required=True,
+            max_length=1500
+        )
+        self.add_item(self.reply)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if interaction.user.id != BOT_OWNER_ID:
+            await interaction.response.send_message(
+                "You are not allowed to reply to feedback.",
+                ephemeral=True
+            )
+            return
+
+        row = db.execute(
+            "SELECT * FROM feedback WHERE id = ?",
+            (self.feedback_id,)
+        ).fetchone()
+
+        if row is None:
+            await interaction.response.send_message(
+                "That feedback record could not be found.",
+                ephemeral=True
+            )
+            return
+
+        if row["status"] == "Replied":
+            await interaction.response.send_message(
+                "You have already replied to this feedback.",
+                ephemeral=True
+            )
+            return
+
+        reply_text = self.reply.value.strip()
+
+        if not reply_text:
+            await interaction.response.send_message(
+                "Your reply cannot be empty.",
+                ephemeral=True
+            )
+            return
+
+        await interaction.response.defer(ephemeral=True)
+
+        try:
+            recipient = bot.get_user(row["server_owner_id"])
+
+            if recipient is None:
+                recipient = await bot.fetch_user(
+                    row["server_owner_id"]
+                )
+
+            embed = discord.Embed(
+                title="Reply from RSS League Security",
+                description=reply_text,
+                color=discord.Color.green(),
+                timestamp=discord.utils.utcnow()
+            )
+            embed.add_field(
+                name="Your server",
+                value=row["guild_name"][:100],
+                inline=True
+            )
+            embed.set_footer(text=f"Feedback ID: {self.feedback_id}")
+
+            await recipient.send(embed=embed)
+
+        except discord.Forbidden:
+            await interaction.followup.send(
+                "I could not DM the server owner. Their DMs may be closed. "
+                "The feedback has not been marked as replied.",
+                ephemeral=True
+            )
+            return
+
+        except discord.HTTPException:
+            log.exception("Could not DM feedback reply.")
+            await interaction.followup.send(
+                "Discord could not deliver the DM. The feedback remains new.",
+                ephemeral=True
+            )
+            return
+
+        db.execute(
+            """UPDATE feedback
+            SET status = 'Replied', reply_text = ?, replied_at = ?
+            WHERE id = ?""",
+            (
+                reply_text,
+                discord.utils.utcnow().isoformat(),
+                self.feedback_id
+            )
+        )
+        db.commit()
+
+        # Update the original support-server feedback embed.
+        try:
+            channel = await bot.fetch_channel(FEEDBACK_CHANNEL_ID)
+
+            if isinstance(channel, discord.TextChannel) and row["message_id"]:
+                message = await channel.fetch_message(row["message_id"])
+
+                if message.embeds:
+                    updated = message.embeds[0].copy()
+
+                    for index, field in enumerate(updated.fields):
+                        if field.name == "Status":
+                            updated.set_field_at(
+                                index,
+                                name="Status",
+                                value="Replied",
+                                inline=True
+                            )
+                            break
+
+                    await message.edit(embed=updated)
+
+        except discord.HTTPException:
+            log.warning(
+                "Reply sent, but feedback message status could not be updated."
+            )
+
+        await interaction.followup.send(
+            f"Reply sent by DM to the server owner. Feedback #{self.feedback_id} "
+            "is now marked as replied.",
+            ephemeral=True
         )
 
-    except discord.Forbidden:
-        log.warning("Developer DMs are closed.")
 
-    except discord.HTTPException:
-        log.exception("Could not send developer removal notification.")
+class FeedbackInboxView(discord.ui.View):
+
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(
+        label="Reply",
+        style=discord.ButtonStyle.primary,
+        custom_id="rss_feedback_reply"
+    )
+    async def reply_button(
+        self,
+        interaction: discord.Interaction,
+        button: discord.ui.Button
+    ):
+        if interaction.user.id != BOT_OWNER_ID:
+            await interaction.response.send_message(
+                "Only the bot owner can reply to feedback.",
+                ephemeral=True
+            )
+            return
+
+        if not interaction.message.embeds:
+            await interaction.response.send_message(
+                "Feedback details could not be read.",
+                ephemeral=True
+            )
+            return
+
+        footer = interaction.message.embeds[0].footer.text or ""
+        match = re.search(r"Feedback ID:\s*(\d+)", footer)
+
+        if not match:
+            await interaction.response.send_message(
+                "Feedback ID was not found on this message.",
+                ephemeral=True
+            )
+            return
+
+        feedback_id = int(match.group(1))
+
+        await interaction.response.send_modal(
+            FeedbackReplyModal(feedback_id)
+        )
 
 
 # =====================================================
-# SERVER OWNER REMOVAL FEEDBACK
+# SERVER OWNER REMOVAL FEEDBACK FORM
 # =====================================================
 
 class RemovalFeedbackModal(discord.ui.Modal):
@@ -958,7 +1243,7 @@ class RemovalFeedbackModal(discord.ui.Modal):
             feedback_text += "\nAdditional details: " + details
 
         try:
-            db.execute(
+            cursor = db.execute(
                 """INSERT INTO feedback
                 (guild_id, guild_name, server_owner_id, feedback, created_at)
                 VALUES (?, ?, ?, ?, ?)""",
@@ -971,10 +1256,10 @@ class RemovalFeedbackModal(discord.ui.Modal):
                 )
             )
             db.commit()
+            feedback_id = cursor.lastrowid
 
         except sqlite3.Error:
             log.exception("Could not save removal feedback")
-
             await interaction.response.send_message(
                 "Your feedback could not be saved. Please try again.",
                 ephemeral=True
@@ -986,49 +1271,14 @@ class RemovalFeedbackModal(discord.ui.Modal):
             ephemeral=True
         )
 
-        try:
-            developer = bot.get_user(BOT_OWNER_ID)
+        posted = await post_feedback_to_support(feedback_id)
 
-            if developer is None:
-                developer = await bot.fetch_user(BOT_OWNER_ID)
-
-            embed = discord.Embed(
-                title="New Server Removal Feedback",
-                description=(
-                    f"Feedback received for **{self.guild_name}**."
-                ),
-                color=discord.Color.orange(),
-                timestamp=discord.utils.utcnow()
+        if not posted:
+            log.error(
+                "Feedback #%s is saved in the database but could not "
+                "be posted to the configured support channel.",
+                feedback_id
             )
-
-            embed.add_field(
-                name="Server",
-                value=self.guild_name[:100],
-                inline=True
-            )
-
-            embed.add_field(
-                name="Server ID",
-                value=str(self.guild_id),
-                inline=True
-            )
-
-            embed.add_field(
-                name="Owner ID",
-                value=str(self.owner_id),
-                inline=False
-            )
-
-            embed.add_field(
-                name="Feedback",
-                value=feedback_text[:1000],
-                inline=False
-            )
-
-            await developer.send(embed=embed)
-
-        except discord.HTTPException:
-            log.exception("Could not forward feedback to developer")
 
 
 class RemovalReasonSelect(discord.ui.Select):
@@ -1111,6 +1361,8 @@ async def request_server_owner_feedback(guild):
         if owner is None:
             owner = await bot.fetch_user(guild.owner_id)
 
+        invite_url = get_invite_back_url()
+
         embed = discord.Embed(
             title="Why was RSS League Security removed?",
             description=(
@@ -1118,7 +1370,10 @@ async def request_server_owner_feedback(guild):
                 "We would appreciate knowing why you removed the bot. "
                 "Your feedback helps us improve it.\n\n"
                 "Select a reason below. You can also provide an "
-                "optional explanation."
+                "optional explanation.\n\n"
+                f"**Invite RSS League Security back:**\n{invite_url}\n\n"
+                f"**Dashboard:** {WEBSITE_URL}\n"
+                f"**Support:** {SUPPORT_URL}"
             ),
             color=discord.Color.orange(),
             timestamp=discord.utils.utcnow()
@@ -1598,6 +1853,64 @@ async def ticket(interaction: discord.Interaction):
 
 
 # =====================================================
+# FEEDBACK HISTORY COMMAND
+# =====================================================
+
+@bot.tree.command(
+    name="feedback",
+    description="View recent RSS League Security removal feedback."
+)
+async def feedback_history(interaction: discord.Interaction):
+    if interaction.user.id != BOT_OWNER_ID:
+        await interaction.response.send_message(
+            "Only the bot owner can view feedback history.",
+            ephemeral=True
+        )
+        return
+
+    rows = db.execute(
+        """SELECT * FROM feedback
+        ORDER BY id DESC
+        LIMIT 10"""
+    ).fetchall()
+
+    if not rows:
+        await interaction.response.send_message(
+            "There are no feedback submissions yet.",
+            ephemeral=True
+        )
+        return
+
+    embed = discord.Embed(
+        title="RSS League Security — Recent Feedback",
+        color=discord.Color.orange(),
+        timestamp=discord.utils.utcnow()
+    )
+
+    for row in rows:
+        description = (
+            row["feedback"][:500]
+            + f"\n**Status:** {row['status']}"
+            + f"\n**Owner ID:** {row['server_owner_id']}"
+        )
+
+        embed.add_field(
+            name=f"#{row['id']} • {row['guild_name'][:180]}",
+            value=description[:1000],
+            inline=False
+        )
+
+    embed.set_footer(
+        text="Use the Reply button on a feedback message in the support server."
+    )
+
+    await interaction.response.send_message(
+        embed=embed,
+        ephemeral=True
+    )
+
+
+# =====================================================
 # EVENTS
 # =====================================================
 
@@ -1669,9 +1982,8 @@ async def on_guild_remove(guild):
         guild.id
     )
 
-    # Developer notification and owner feedback are independent.
-    # Failure to send one does not prevent attempting the other.
-    await notify_developer_removed(guild)
+    # The owner receives the feedback form.
+    # Submissions are sent only to FEEDBACK_CHANNEL_ID.
     await request_server_owner_feedback(guild)
 
     settings.pop(str(guild.id), None)
@@ -2462,5 +2774,6 @@ async def on_command_error(ctx, error):
 
 log.info("Starting RSS League Security...")
 log.info("Dashboard API port: %s", PORT)
+log.info("Feedback channel ID: %s", FEEDBACK_CHANNEL_ID)
 
 bot.run(TOKEN, log_handler=None)
