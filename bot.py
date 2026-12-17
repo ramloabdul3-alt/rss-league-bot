@@ -11,7 +11,6 @@ import asyncio
 from pathlib import Path
 from collections import defaultdict, deque
 from datetime import timedelta
-from urllib.parse import quote
 
 from dotenv import load_dotenv
 import discord
@@ -36,8 +35,6 @@ DATABASE_FILE = Path("rss_league_security.db")
 
 WEBSITE_URL = "https://rss-league-bot-1.onrender.com"
 SUPPORT_URL = "https://discord.gg/QEBmSnPQcc"
-
-# Feedback is sent ONLY to this channel.
 FEEDBACK_CHANNEL_ID = 1582539980759375912
 
 if not TOKEN:
@@ -96,6 +93,25 @@ TICKET_CATEGORY_NAMES = {
     "rss tickets", "tickets", "support tickets", "ticket"
 }
 
+# Anti-nuke detection settings.
+ANTINUKE_WINDOW = 15
+ANTINUKE_THRESHOLD = 3
+ANTINUKE_ALERT_COOLDOWN = 60
+AUDIT_LOOKUP_DELAY = 1.5
+AUDIT_MAX_AGE = 20
+
+# Dangerous permissions being newly granted.
+DANGEROUS_PERMISSIONS = (
+    "administrator",
+    "manage_guild",
+    "manage_roles",
+    "manage_channels",
+    "manage_webhooks",
+    "ban_members",
+    "kick_members",
+    "manage_permissions"
+)
+
 
 # =====================================================
 # JSON STORAGE
@@ -137,7 +153,7 @@ def save_profile():
 def get_settings(guild_id):
     key = str(guild_id)
 
-    if key not in settings:
+    if key not in settings or not isinstance(settings[key], dict):
         settings[key] = {}
 
     config = settings[key]
@@ -202,7 +218,6 @@ CREATE TABLE IF NOT EXISTS feedback (
 )
 """)
 
-# Migrate databases created by older versions of the bot.
 feedback_columns = {
     row["name"]
     for row in db.execute("PRAGMA table_info(feedback)").fetchall()
@@ -466,8 +481,6 @@ class RSSBot(commands.Bot):
 
     async def setup_hook(self):
         self.add_view(TicketView())
-
-        # Persistent feedback Reply button.
         self.add_view(FeedbackInboxView())
 
         app = web.Application(
@@ -626,7 +639,6 @@ async def api_guild_resources(request):
         )
 
     await automatic_server_setup(guild)
-
     config = get_settings(guild.id)
 
     return web.json_response({
@@ -903,6 +915,7 @@ def get_invite_back_url():
     permissions.moderate_members = True
     permissions.kick_members = True
     permissions.ban_members = True
+    permissions.view_audit_log = True
 
     return (
         "https://discord.com/oauth2/authorize"
@@ -913,20 +926,15 @@ def get_invite_back_url():
 
 
 # =====================================================
-# FEEDBACK INBOX — SUPPORT SERVER ONLY
+# FEEDBACK INBOX
 # =====================================================
 
 async def post_feedback_to_support(feedback_id):
-    """Post feedback only to the configured support feedback channel."""
-
     try:
         channel = await bot.fetch_channel(FEEDBACK_CHANNEL_ID)
 
         if not isinstance(channel, discord.TextChannel):
-            log.error(
-                "Feedback destination %s is not a text channel.",
-                FEEDBACK_CHANNEL_ID
-            )
+            log.error("Feedback destination is not a text channel.")
             return False
 
         permissions = channel.permissions_for(channel.guild.me)
@@ -936,10 +944,7 @@ async def post_feedback_to_support(feedback_id):
             and permissions.send_messages
             and permissions.embed_links
         ):
-            log.error(
-                "Bot lacks permission to post feedback in channel %s.",
-                FEEDBACK_CHANNEL_ID
-            )
+            log.error("Bot lacks permissions in feedback channel.")
             return False
 
         row = db.execute(
@@ -995,25 +1000,10 @@ async def post_feedback_to_support(feedback_id):
         )
         db.commit()
 
-        log.info(
-            "Feedback #%s posted to support channel %s",
-            feedback_id,
-            FEEDBACK_CHANNEL_ID
-        )
         return True
 
-    except discord.NotFound:
-        log.error(
-            "Feedback channel %s could not be found.",
-            FEEDBACK_CHANNEL_ID
-        )
-    except discord.Forbidden:
-        log.error(
-            "Bot cannot access feedback channel %s.",
-            FEEDBACK_CHANNEL_ID
-        )
     except discord.HTTPException:
-        log.exception("Could not post feedback to support channel.")
+        log.exception("Could not post feedback.")
     except Exception:
         log.exception("Unexpected feedback posting error.")
 
@@ -1035,7 +1025,7 @@ class FeedbackReplyModal(discord.ui.Modal):
         )
         self.add_item(self.reply)
 
-    async def on_submit(self, interaction: discord.Interaction):
+    async def on_submit(self, interaction):
         if interaction.user.id != BOT_OWNER_ID:
             await interaction.response.send_message(
                 "You are not allowed to reply to feedback.",
@@ -1077,9 +1067,7 @@ class FeedbackReplyModal(discord.ui.Modal):
             recipient = bot.get_user(row["server_owner_id"])
 
             if recipient is None:
-                recipient = await bot.fetch_user(
-                    row["server_owner_id"]
-                )
+                recipient = await bot.fetch_user(row["server_owner_id"])
 
             embed = discord.Embed(
                 title="Reply from RSS League Security",
@@ -1124,7 +1112,6 @@ class FeedbackReplyModal(discord.ui.Modal):
         )
         db.commit()
 
-        # Update the original support-server feedback embed.
         try:
             channel = await bot.fetch_channel(FEEDBACK_CHANNEL_ID)
 
@@ -1147,13 +1134,11 @@ class FeedbackReplyModal(discord.ui.Modal):
                     await message.edit(embed=updated)
 
         except discord.HTTPException:
-            log.warning(
-                "Reply sent, but feedback message status could not be updated."
-            )
+            log.warning("Feedback message status could not be updated.")
 
         await interaction.followup.send(
-            f"Reply sent by DM to the server owner. Feedback #{self.feedback_id} "
-            "is now marked as replied.",
+            f"Reply sent by DM to the server owner. Feedback "
+            f"#{self.feedback_id} is now marked as replied.",
             ephemeral=True
         )
 
@@ -1168,11 +1153,7 @@ class FeedbackInboxView(discord.ui.View):
         style=discord.ButtonStyle.primary,
         custom_id="rss_feedback_reply"
     )
-    async def reply_button(
-        self,
-        interaction: discord.Interaction,
-        button: discord.ui.Button
-    ):
+    async def reply_button(self, interaction, button):
         if interaction.user.id != BOT_OWNER_ID:
             await interaction.response.send_message(
                 "Only the bot owner can reply to feedback.",
@@ -1197,15 +1178,13 @@ class FeedbackInboxView(discord.ui.View):
             )
             return
 
-        feedback_id = int(match.group(1))
-
         await interaction.response.send_modal(
-            FeedbackReplyModal(feedback_id)
+            FeedbackReplyModal(int(match.group(1)))
         )
 
 
 # =====================================================
-# SERVER OWNER REMOVAL FEEDBACK FORM
+# SERVER REMOVAL FEEDBACK
 # =====================================================
 
 class RemovalFeedbackModal(discord.ui.Modal):
@@ -1225,10 +1204,9 @@ class RemovalFeedbackModal(discord.ui.Modal):
             required=False,
             max_length=1000
         )
-
         self.add_item(self.details)
 
-    async def on_submit(self, interaction: discord.Interaction):
+    async def on_submit(self, interaction):
         if interaction.user.id != self.owner_id:
             await interaction.response.send_message(
                 "This feedback form belongs to the server owner.",
@@ -1236,8 +1214,8 @@ class RemovalFeedbackModal(discord.ui.Modal):
             )
             return
 
-        details = self.details.value.strip()
         feedback_text = self.reason
+        details = self.details.value.strip()
 
         if details:
             feedback_text += "\nAdditional details: " + details
@@ -1259,7 +1237,7 @@ class RemovalFeedbackModal(discord.ui.Modal):
             feedback_id = cursor.lastrowid
 
         except sqlite3.Error:
-            log.exception("Could not save removal feedback")
+            log.exception("Could not save removal feedback.")
             await interaction.response.send_message(
                 "Your feedback could not be saved. Please try again.",
                 ephemeral=True
@@ -1271,14 +1249,8 @@ class RemovalFeedbackModal(discord.ui.Modal):
             ephemeral=True
         )
 
-        posted = await post_feedback_to_support(feedback_id)
-
-        if not posted:
-            log.error(
-                "Feedback #%s is saved in the database but could not "
-                "be posted to the configured support channel.",
-                feedback_id
-            )
+        if not await post_feedback_to_support(feedback_id):
+            log.error("Feedback #%s could not be posted.", feedback_id)
 
 
 class RemovalReasonSelect(discord.ui.Select):
@@ -1289,30 +1261,12 @@ class RemovalReasonSelect(discord.ui.Select):
         self.owner_id = owner_id
 
         options = [
-            discord.SelectOption(
-                label="Missing features",
-                value="Missing features"
-            ),
-            discord.SelectOption(
-                label="Bot permissions or setup problems",
-                value="Bot permissions or setup problems"
-            ),
-            discord.SelectOption(
-                label="Bot errors or bugs",
-                value="Bot errors or bugs"
-            ),
-            discord.SelectOption(
-                label="Not needed anymore",
-                value="Not needed anymore"
-            ),
-            discord.SelectOption(
-                label="Using another bot",
-                value="Using another bot"
-            ),
-            discord.SelectOption(
-                label="Other reason",
-                value="Other reason"
-            )
+            discord.SelectOption(label="Missing features", value="Missing features"),
+            discord.SelectOption(label="Bot permissions or setup problems", value="Bot permissions or setup problems"),
+            discord.SelectOption(label="Bot errors or bugs", value="Bot errors or bugs"),
+            discord.SelectOption(label="Not needed anymore", value="Not needed anymore"),
+            discord.SelectOption(label="Using another bot", value="Using another bot"),
+            discord.SelectOption(label="Other reason", value="Other reason")
         ]
 
         super().__init__(
@@ -1322,7 +1276,7 @@ class RemovalReasonSelect(discord.ui.Select):
             options=options
         )
 
-    async def callback(self, interaction: discord.Interaction):
+    async def callback(self, interaction):
         if interaction.user.id != self.owner_id:
             await interaction.response.send_message(
                 "Only the server owner can submit this feedback.",
@@ -1344,13 +1298,8 @@ class RemovalFeedbackView(discord.ui.View):
 
     def __init__(self, guild_id, guild_name, owner_id):
         super().__init__(timeout=86400)
-
         self.add_item(
-            RemovalReasonSelect(
-                guild_id,
-                guild_name,
-                owner_id
-            )
+            RemovalReasonSelect(guild_id, guild_name, owner_id)
         )
 
 
@@ -1378,10 +1327,7 @@ async def request_server_owner_feedback(guild):
             color=discord.Color.orange(),
             timestamp=discord.utils.utcnow()
         )
-
-        embed.set_footer(
-            text="RSS League Security • Feedback"
-        )
+        embed.set_footer(text="RSS League Security • Feedback")
 
         await owner.send(
             embed=embed,
@@ -1392,26 +1338,14 @@ async def request_server_owner_feedback(guild):
             )
         )
 
-        log.info(
-            "Removal feedback request sent for %s",
-            guild.name
-        )
-
     except discord.Forbidden:
-        log.info(
-            "Server owner DMs are closed for %s",
-            guild.name
-        )
-
+        log.info("Server owner DMs are closed for %s", guild.name)
     except discord.HTTPException:
-        log.exception(
-            "Could not request removal feedback for %s",
-            guild.name
-        )
+        log.exception("Could not request removal feedback.")
 
 
 # =====================================================
-# MODERATION LOGS
+# MODERATION LOGS AND OWNER ALERTS
 # =====================================================
 
 async def send_modlog(guild, title, description):
@@ -1426,7 +1360,6 @@ async def send_modlog(guild, title, description):
 
     if not isinstance(channel, discord.TextChannel):
         await automatic_server_setup(guild)
-
         channel_id = get_settings(guild.id).get("modlog_channel")
 
         channel = (
@@ -1436,18 +1369,10 @@ async def send_modlog(guild, title, description):
         )
 
     if not isinstance(channel, discord.TextChannel):
-        log.warning(
-            "No usable moderation log channel configured in %s",
-            guild.name
-        )
+        log.warning("No usable moderation log channel in %s", guild.name)
         return
 
     if not can_use_log_channel(channel):
-        log.warning(
-            "Bot cannot send embeds in #%s in %s",
-            channel.name,
-            guild.name
-        )
         return
 
     embed = discord.Embed(
@@ -1456,13 +1381,12 @@ async def send_modlog(guild, title, description):
         color=discord.Color.dark_blue(),
         timestamp=discord.utils.utcnow()
     )
-
     embed.set_footer(text="RSS League Security")
 
     try:
         await channel.send(embed=embed)
     except discord.HTTPException:
-        log.exception("Could not send moderation log")
+        log.exception("Could not send moderation log.")
 
 
 async def notify_owner(guild, title, description):
@@ -1488,6 +1412,245 @@ async def notify_owner(guild, title, description):
         await owner.send(embed=embed)
     except discord.HTTPException:
         log.info("Could not DM the owner of %s", guild.name)
+
+
+# =====================================================
+# ANTINUKE ENGINE
+# =====================================================
+
+# Each key is (guild_id, actor_id, action).
+# Values are monotonic timestamps.
+antinuke_events = defaultdict(deque)
+
+# Prevent repeated alerts for the same actor/action.
+antinuke_cooldowns = defaultdict(float)
+
+# Avoid processing the same audit log entry more than once.
+processed_audit_entries = {}
+audit_lock = asyncio.Lock()
+
+
+def dangerous_permissions_added(before, after):
+    added = []
+
+    for permission_name in DANGEROUS_PERMISSIONS:
+        if (
+            not getattr(before, permission_name, False)
+            and getattr(after, permission_name, False)
+        ):
+            added.append(permission_name)
+
+    return added
+
+
+def dangerous_overwrites_added(before, after):
+    """Detect newly granted powerful channel overwrite permissions."""
+
+    added = []
+
+    for target, overwrite_after in after.overwrites.items():
+        overwrite_before = before.overwrites_for(target)
+
+        for permission_name in DANGEROUS_PERMISSIONS:
+            old_value = getattr(overwrite_before, permission_name, None)
+            new_value = getattr(overwrite_after, permission_name, None)
+
+            if old_value is not True and new_value is True:
+                target_name = getattr(target, "name", str(target.id))
+                added.append(f"{permission_name} granted to {target_name}")
+
+    return added
+
+
+async def find_audit_entry(guild, action, target_id):
+    """
+    Find a recent audit-log entry matching the affected object/member.
+    Requires the bot to have View Audit Log permission.
+    """
+
+    try:
+        async for entry in guild.audit_logs(limit=8, action=action):
+            if entry.target is None:
+                continue
+
+            if getattr(entry.target, "id", None) != target_id:
+                continue
+
+            age = (
+                discord.utils.utcnow() - entry.created_at
+            ).total_seconds()
+
+            if -2 <= age <= AUDIT_MAX_AGE:
+                return entry
+
+    except discord.Forbidden:
+        log.warning(
+            "Missing View Audit Log permission in %s",
+            guild.name
+        )
+    except discord.HTTPException:
+        log.exception("Could not read audit log for %s", guild.name)
+
+    return None
+
+
+async def send_antinuke_alert(
+    guild,
+    action_name,
+    actor,
+    count,
+    details
+):
+    actor_text = (
+        f"{actor.mention} (`{actor.id}`)"
+        if isinstance(actor, (discord.Member, discord.User))
+        else "Unknown actor"
+    )
+
+    description = (
+        f"**Detected activity:** {action_name}\n"
+        f"**Actor:** {actor_text}\n"
+        f"**Events in the detection window:** {count}\n\n"
+        f"**Details:** {details}\n\n"
+        "Please review the server audit log and confirm whether "
+        "this activity was authorized.\n\n"
+        "RSS League Security has not automatically banned or punished "
+        "anyone."
+    )
+
+    await notify_owner(
+        guild,
+        "Security Alert — Possible Server Raid",
+        description
+    )
+
+    await send_modlog(
+        guild,
+        "Anti-Nuke Security Alert",
+        description
+    )
+
+    # Also notify configured staff roles in the moderation log channel.
+    config = get_settings(guild.id)
+    channel_id = config.get("modlog_channel")
+    channel = (
+        guild.get_channel(int(channel_id))
+        if str(channel_id).isdigit()
+        else None
+    )
+
+    if isinstance(channel, discord.TextChannel) and can_use_log_channel(channel):
+        role_mentions = []
+
+        for role_id in config.get("staff_role_ids", []):
+            role = guild.get_role(int(role_id))
+
+            if role:
+                role_mentions.append(role.mention)
+
+        if role_mentions:
+            try:
+                await channel.send(
+                    " ".join(role_mentions[:10]),
+                    allowed_mentions=discord.AllowedMentions(roles=True)
+                )
+            except discord.HTTPException:
+                pass
+
+
+async def record_antinuke_event(
+    guild,
+    action_name,
+    actor,
+    details,
+    threshold=ANTINUKE_THRESHOLD,
+    immediate=False
+):
+    config = get_settings(guild.id)
+
+    if not config.get("anti_nuke", True):
+        return
+
+    actor_id = actor.id if actor else 0
+
+    # Ignore actions performed by this bot itself.
+    if bot.user and actor_id == bot.user.id:
+        return
+
+    now = time.monotonic()
+    key = (guild.id, actor_id, action_name)
+    events = antinuke_events[key]
+
+    events.append(now)
+
+    while events and now - events[0] > ANTINUKE_WINDOW:
+        events.popleft()
+
+    if not immediate and len(events) < threshold:
+        return
+
+    cooldown_key = (guild.id, actor_id, action_name)
+
+    if now - antinuke_cooldowns[cooldown_key] < ANTINUKE_ALERT_COOLDOWN:
+        return
+
+    antinuke_cooldowns[cooldown_key] = now
+
+    await send_antinuke_alert(
+        guild,
+        action_name,
+        actor,
+        len(events),
+        details
+    )
+
+
+async def process_antinuke_audit_event(
+    guild,
+    audit_action,
+    target_id,
+    action_name,
+    details,
+    threshold=ANTINUKE_THRESHOLD,
+    immediate=False
+):
+    """
+    Wait briefly for Discord's audit log to update, then attribute
+    the event to the responsible account where possible.
+    """
+
+    await asyncio.sleep(AUDIT_LOOKUP_DELAY)
+
+    entry = await find_audit_entry(
+        guild,
+        audit_action,
+        target_id
+    )
+
+    actor = entry.user if entry else None
+
+    if entry:
+        async with audit_lock:
+            # Remove old processed IDs to keep memory bounded.
+            cutoff = time.time() - 300
+
+            for entry_id, timestamp in list(processed_audit_entries.items()):
+                if timestamp < cutoff:
+                    processed_audit_entries.pop(entry_id, None)
+
+            if entry.id in processed_audit_entries:
+                return
+
+            processed_audit_entries[entry.id] = time.time()
+
+    await record_antinuke_event(
+        guild,
+        action_name,
+        actor,
+        details,
+        threshold=threshold,
+        immediate=immediate
+    )
 
 
 # =====================================================
@@ -1522,10 +1685,8 @@ async def temporary_slowmode(channel, seconds=5, duration=30):
 
         except discord.Forbidden:
             log.warning("Missing Manage Channels permission for slowmode.")
-
         except discord.HTTPException:
             log.exception("Could not update temporary slowmode.")
-
         finally:
             slowmode_tasks.pop(channel.id, None)
 
@@ -1631,7 +1792,7 @@ class TicketView(discord.ui.View):
                 reason=f"Ticket closed by {interaction.user}"
             )
         except discord.HTTPException:
-            log.exception("Could not delete ticket channel")
+            log.exception("Could not delete ticket channel.")
 
 
 async def send_ticket_transcript(guild, channel, ticket_row):
@@ -1646,7 +1807,6 @@ async def send_ticket_transcript(guild, channel, ticket_row):
 
     if not isinstance(log_channel, discord.TextChannel):
         await automatic_server_setup(guild)
-
         log_channel_id = get_settings(guild.id).get("ticket_log_channel")
 
         log_channel = (
@@ -1664,17 +1824,12 @@ async def send_ticket_transcript(guild, channel, ticket_row):
     lines = []
 
     try:
-        async for message in channel.history(
-            limit=500,
-            oldest_first=True
-        ):
+        async for message in channel.history(limit=500, oldest_first=True):
             content = message.content or "[No text content]"
-
             lines.append(
                 f"[{message.created_at.isoformat()}] "
                 f"{message.author}: {content}"
             )
-
     except discord.HTTPException:
         lines.append("Transcript could not be fully retrieved.")
 
@@ -1699,14 +1854,14 @@ async def send_ticket_transcript(guild, channel, ticket_row):
     try:
         await log_channel.send(embed=embed, file=file)
     except discord.HTTPException:
-        log.exception("Could not send ticket transcript")
+        log.exception("Could not send ticket transcript.")
 
 
 @bot.tree.command(
     name="ticket",
     description="Create a private support ticket."
 )
-async def ticket(interaction: discord.Interaction):
+async def ticket(interaction):
     guild = interaction.guild
 
     if guild is None:
@@ -1727,8 +1882,7 @@ async def ticket(interaction: discord.Interaction):
 
         if existing_channel:
             await interaction.response.send_message(
-                f"You already have an open ticket: "
-                f"{existing_channel.mention}",
+                f"You already have an open ticket: {existing_channel.mention}",
                 ephemeral=True
             )
             return
@@ -1745,7 +1899,6 @@ async def ticket(interaction: discord.Interaction):
     config = get_settings(guild.id)
 
     category_id = config.get("ticket_category_id")
-
     category = (
         guild.get_channel(int(category_id))
         if str(category_id).isdigit()
@@ -1756,9 +1909,7 @@ async def ticket(interaction: discord.Interaction):
         category = find_category(guild)
 
     overwrites = {
-        guild.default_role: discord.PermissionOverwrite(
-            view_channel=False
-        ),
+        guild.default_role: discord.PermissionOverwrite(view_channel=False),
         interaction.user: discord.PermissionOverwrite(
             view_channel=True,
             send_messages=True,
@@ -1823,7 +1974,6 @@ async def ticket(interaction: discord.Interaction):
             ),
             color=discord.Color.dark_blue()
         )
-
         embed.set_footer(text="RSS League Security")
 
         await channel.send(
@@ -1842,10 +1992,8 @@ async def ticket(interaction: discord.Interaction):
             "The bot needs Manage Channels permission to create tickets.",
             ephemeral=True
         )
-
     except discord.HTTPException:
-        log.exception("Ticket creation failed")
-
+        log.exception("Ticket creation failed.")
         await interaction.followup.send(
             "Could not create your ticket. Please try again later.",
             ephemeral=True
@@ -1860,7 +2008,7 @@ async def ticket(interaction: discord.Interaction):
     name="feedback",
     description="View recent RSS League Security removal feedback."
 )
-async def feedback_history(interaction: discord.Interaction):
+async def feedback_history(interaction):
     if interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message(
             "Only the bot owner can view feedback history.",
@@ -1869,9 +2017,7 @@ async def feedback_history(interaction: discord.Interaction):
         return
 
     rows = db.execute(
-        """SELECT * FROM feedback
-        ORDER BY id DESC
-        LIMIT 10"""
+        "SELECT * FROM feedback ORDER BY id DESC LIMIT 10"
     ).fetchall()
 
     if not rows:
@@ -1923,15 +2069,12 @@ async def on_ready():
         try:
             await automatic_server_setup(guild)
         except Exception:
-            log.exception(
-                "Channel discovery failed for %s",
-                guild.name
-            )
+            log.exception("Channel discovery failed for %s", guild.name)
 
     try:
         await apply_profile_presence()
     except discord.HTTPException:
-        log.exception("Could not apply bot presence")
+        log.exception("Could not apply bot presence.")
 
 
 @bot.event
@@ -1942,10 +2085,7 @@ async def on_guild_join(guild):
     try:
         await automatic_server_setup(guild)
     except Exception:
-        log.exception(
-            "Channel discovery failed after joining %s",
-            guild.name
-        )
+        log.exception("Channel discovery failed after joining %s", guild.name)
 
     embed = discord.Embed(
         title="RSS League Security",
@@ -1959,7 +2099,6 @@ async def on_guild_join(guild):
         ),
         color=discord.Color.dark_blue()
     )
-
     embed.set_footer(text="Made by data")
 
     try:
@@ -1982,8 +2121,6 @@ async def on_guild_remove(guild):
         guild.id
     )
 
-    # The owner receives the feedback form.
-    # Submissions are sent only to FEEDBACK_CHANNEL_ID.
     await request_server_owner_feedback(guild)
 
     settings.pop(str(guild.id), None)
@@ -1992,62 +2129,138 @@ async def on_guild_remove(guild):
 
 @bot.event
 async def on_guild_channel_create(channel):
-    if isinstance(
-        channel,
-        (discord.TextChannel, discord.CategoryChannel)
-    ):
+    if isinstance(channel, (discord.TextChannel, discord.CategoryChannel)):
         await automatic_server_setup(channel.guild)
+
+    if isinstance(channel, discord.abc.GuildChannel):
+        asyncio.create_task(
+            process_antinuke_audit_event(
+                channel.guild,
+                discord.AuditLogAction.channel_create,
+                channel.id,
+                "Channel creation",
+                f"A channel named `#{channel.name}` was created."
+            )
+        )
 
 
 @bot.event
 async def on_guild_channel_update(before, after):
     await automatic_server_setup(after.guild)
 
+    changes = dangerous_overwrites_added(before, after)
 
-channel_deletions = defaultdict(deque)
-antinuke_alert_cooldown = defaultdict(float)
+    if changes:
+        asyncio.create_task(
+            process_antinuke_audit_event(
+                after.guild,
+                discord.AuditLogAction.overwrite_update,
+                after.id,
+                "Dangerous channel permission change",
+                (
+                    f"Powerful permissions were newly granted in "
+                    f"`#{after.name}`: {', '.join(changes)}"
+                ),
+                threshold=1,
+                immediate=True
+            )
+        )
 
 
 @bot.event
 async def on_guild_channel_delete(channel):
     guild = channel.guild
-
     await automatic_server_setup(guild)
 
-    config = get_settings(guild.id)
+    asyncio.create_task(
+        process_antinuke_audit_event(
+            guild,
+            discord.AuditLogAction.channel_delete,
+            channel.id,
+            "Channel deletion",
+            f"The channel `#{channel.name}` was deleted."
+        )
+    )
 
-    if not config.get("anti_nuke", True):
+
+@bot.event
+async def on_guild_role_create(role):
+    asyncio.create_task(
+        process_antinuke_audit_event(
+            role.guild,
+            discord.AuditLogAction.role_create,
+            role.id,
+            "Role creation",
+            f"The role `{role.name}` was created."
+        )
+    )
+
+
+@bot.event
+async def on_guild_role_delete(role):
+    asyncio.create_task(
+        process_antinuke_audit_event(
+            role.guild,
+            discord.AuditLogAction.role_delete,
+            role.id,
+            "Role deletion",
+            f"The role `{role.name}` was deleted."
+        )
+    )
+
+
+@bot.event
+async def on_guild_role_update(before, after):
+    changes = dangerous_permissions_added(
+        before.permissions,
+        after.permissions
+    )
+
+    if not changes:
         return
 
-    now = time.monotonic()
-    events = channel_deletions[guild.id]
+    asyncio.create_task(
+        process_antinuke_audit_event(
+            after.guild,
+            discord.AuditLogAction.role_update,
+            after.id,
+            "Dangerous role permission change",
+            (
+                f"Role `{after.name}` received new powerful permissions: "
+                f"{', '.join(changes)}"
+            ),
+            threshold=1,
+            immediate=True
+        )
+    )
 
-    events.append(now)
 
-    while events and now - events[0] > 15:
-        events.popleft()
+@bot.event
+async def on_member_ban(guild, user):
+    asyncio.create_task(
+        process_antinuke_audit_event(
+            guild,
+            discord.AuditLogAction.ban,
+            user.id,
+            "Member bans",
+            f"Member `{user}` was banned."
+        )
+    )
 
-    if len(events) >= 3:
-        if now - antinuke_alert_cooldown[guild.id] >= 60:
-            antinuke_alert_cooldown[guild.id] = now
 
-            await notify_owner(
-                guild,
-                "Security Alert — Unusual Channel Deletions",
-                (
-                    "RSS League Security detected several channel "
-                    "deletions within a short period.\n\n"
-                    "Please check your server audit log and verify "
-                    "that the activity was authorized.\n\n"
-                    "The bot has not automatically banned anyone."
-                )
-            )
-
-            await send_modlog(
-                guild,
-                "Anti-Nuke Alert",
-                "Several channel deletions were detected in a short period."
-            )
+@bot.event
+async def on_member_remove(member):
+    # A member leaving is not automatically treated as a kick.
+    # Only a matching kick audit entry is counted.
+    asyncio.create_task(
+        process_antinuke_audit_event(
+            member.guild,
+            discord.AuditLogAction.kick,
+            member.id,
+            "Member kicks",
+            f"Member `{member}` was kicked."
+        )
+    )
 
 
 # =====================================================
@@ -2278,8 +2491,7 @@ async def warnings(interaction, member: discord.Member):
         return
 
     lines = [
-        f"**{i}.** {row['reason'][:300]} "
-        f"— <@{row['moderator_id']}>"
+        f"**{i}.** {row['reason'][:300]} — <@{row['moderator_id']}>"
         for i, row in enumerate(rows, start=1)
     ]
 
@@ -2335,7 +2547,6 @@ async def kick(
 
     try:
         await member.kick(reason=reason)
-
     except discord.HTTPException:
         await interaction.response.send_message(
             "Could not kick that member.",
@@ -2350,9 +2561,7 @@ async def kick(
     await send_modlog(
         interaction.guild,
         "Member Kicked",
-        f"Member: {member}\n"
-        f"Moderator: {interaction.user}\n"
-        f"Reason: {reason}"
+        f"Member: {member}\nModerator: {interaction.user}\nReason: {reason}"
     )
 
 
@@ -2382,7 +2591,6 @@ async def ban(
             reason=reason,
             delete_message_seconds=0
         )
-
     except discord.HTTPException:
         await interaction.response.send_message(
             "Could not ban that member.",
@@ -2397,9 +2605,7 @@ async def ban(
     await send_modlog(
         interaction.guild,
         "Member Banned",
-        f"Member: {member}\n"
-        f"Moderator: {interaction.user}\n"
-        f"Reason: {reason}"
+        f"Member: {member}\nModerator: {interaction.user}\nReason: {reason}"
     )
 
 
@@ -2429,7 +2635,6 @@ async def timeout(
             timedelta(minutes=minutes),
             reason=reason
         )
-
     except discord.HTTPException:
         await interaction.response.send_message(
             "Could not timeout that member.",
@@ -2444,10 +2649,8 @@ async def timeout(
     await send_modlog(
         interaction.guild,
         "Member Timed Out",
-        f"Member: {member}\n"
-        f"Moderator: {interaction.user}\n"
-        f"Duration: {minutes} minutes\n"
-        f"Reason: {reason}"
+        f"Member: {member}\nModerator: {interaction.user}\n"
+        f"Duration: {minutes} minutes\nReason: {reason}"
     )
 
 
@@ -2472,7 +2675,6 @@ async def untimeout(interaction, member: discord.Member):
             None,
             reason=f"Removed by {interaction.user}"
         )
-
     except discord.HTTPException:
         await interaction.response.send_message(
             "Could not remove that timeout.",
@@ -2508,7 +2710,6 @@ async def purge(
             limit=amount,
             reason=f"Purge by {interaction.user}"
         )
-
     except discord.HTTPException:
         await interaction.followup.send(
             "Could not delete those messages.",
@@ -2578,7 +2779,6 @@ async def handle_spam(message, config):
     channel_times = channel_message_times[
         (guild.id, message.channel.id)
     ]
-
     channel_times.append(now)
 
     while channel_times and now - channel_times[0] > 5:
@@ -2665,9 +2865,7 @@ async def on_message(message):
         if config.get("automod", True):
             allowed = {
                 str(channel_id)
-                for channel_id in config.get(
-                    "allowed_link_channels", []
-                )
+                for channel_id in config.get("allowed_link_channels", [])
             }
 
             blocked_link = (
@@ -2700,9 +2898,7 @@ async def on_message(message):
             and config.get("automod", True)
             and config.get("anti_spam", True)
         ):
-            spam_blocked = await handle_spam(message, config)
-
-            if spam_blocked:
+            if await handle_spam(message, config):
                 blocked = True
 
     if not blocked:
@@ -2739,9 +2935,8 @@ async def command_error(interaction, error):
                 message,
                 ephemeral=True
             )
-
     except discord.HTTPException:
-        log.exception("Could not send command error response")
+        log.exception("Could not send command error response.")
 
 
 @bot.event
@@ -2775,5 +2970,6 @@ async def on_command_error(ctx, error):
 log.info("Starting RSS League Security...")
 log.info("Dashboard API port: %s", PORT)
 log.info("Feedback channel ID: %s", FEEDBACK_CHANNEL_ID)
+log.info("Anti-nuke detection: enabled")
 
 bot.run(TOKEN, log_handler=None)
