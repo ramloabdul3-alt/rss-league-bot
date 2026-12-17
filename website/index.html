@@ -6,76 +6,504 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101114">
 <title>RSS League — Security Dashboard</title>
+
 <style>
-:root{color-scheme:dark;--bg:#101114;--panel:#191a20;--panel2:#202127;--border:#30313a;--text:#f5f5f5;--muted:#999ba7;--green:#68c99a;--gold:#f2c879;--input:#101114}
-body.light{color-scheme:light;--bg:#f3f5f7;--panel:#fff;--panel2:#f0f2f5;--border:#dce0e6;--text:#20232a;--muted:#687080;--green:#27865c;--gold:#a87920;--input:#f5f6f8}
+:root{
+ color-scheme:dark;
+ --bg:#101114;
+ --panel:#191a20;
+ --panel2:#202127;
+ --panel3:#252730;
+ --border:#30313a;
+ --text:#f5f5f5;
+ --muted:#999ba7;
+ --green:#68c99a;
+ --green-dark:#27865c;
+ --gold:#f2c879;
+ --red:#e87979;
+ --blue:#5865f2;
+ --input:#101114;
+ --shadow:0 12px 35px #0003;
+}
+body.light{
+ color-scheme:light;
+ --bg:#f3f5f7;
+ --panel:#fff;
+ --panel2:#f0f2f5;
+ --panel3:#e8ebf0;
+ --border:#dce0e6;
+ --text:#20232a;
+ --muted:#687080;
+ --green:#27865c;
+ --green-dark:#27865c;
+ --gold:#a87920;
+ --red:#c84949;
+ --input:#f5f6f8;
+ --shadow:0 12px 35px #18203012;
+}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font-family:Arial,sans-serif;min-height:100vh;overflow-x:hidden}
-button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:inherit}.hidden{display:none!important}.muted,.message{color:var(--muted)}.message{font-size:13px;margin-top:12px;line-height:1.5}
-.navbar{height:70px;padding:0 5%;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);background:var(--panel);position:sticky;top:0;z-index:50}
-.brand{font-size:21px;font-weight:900;letter-spacing:1px}.brand span{color:var(--green)}
-.nav-right{display:flex;align-items:center;gap:12px}.user-avatar{width:34px;height:34px;border-radius:50%}.nav-username{font-size:13px;color:var(--muted)}
-.container{width:92%;max-width:1180px;margin:35px auto}
-h1{font-size:29px;margin-bottom:9px}h2{font-size:19px;margin-bottom:9px}h3{font-size:15px;margin-bottom:8px}p{line-height:1.6}
-.panel{background:var(--panel);border:1px solid var(--border);border-radius:15px;padding:23px;margin-bottom:21px}
-.btn{border:0;border-radius:9px;padding:11px 16px;font-weight:700}.btn:disabled{opacity:.5;cursor:not-allowed}.primary{background:#5865f2;color:white}.green{background:#27865c;color:white}.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--border)}.small{padding:8px 12px;font-size:12px}
-.field{width:100%;background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:12px;margin-top:8px;outline:none}.field:focus{border-color:var(--green)}textarea.field{min-height:120px;resize:vertical}
-.field-label{display:block;margin-top:17px;font-weight:700;font-size:13px}.field-help{font-size:11px;color:var(--muted);margin-top:6px}
+html{scroll-behavior:smooth;scroll-padding-top:90px}
+body{
+ background:var(--bg);
+ color:var(--text);
+ font-family:Inter,Arial,sans-serif;
+ min-height:100vh;
+ overflow-x:hidden;
+ transition:background .2s,color .2s;
+}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+a{color:inherit}
+.hidden{display:none!important}
+.muted,.message{color:var(--muted)}
+.message{font-size:13px;margin-top:12px;line-height:1.5}
+.navbar{
+ height:70px;
+ padding:0 5%;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ border-bottom:1px solid var(--border);
+ background:var(--panel);
+ position:sticky;
+ top:0;
+ z-index:50;
+}
+.brand{font-size:21px;font-weight:900;letter-spacing:1px}
+.brand span{color:var(--green)}
+.nav-right{display:flex;align-items:center;gap:12px}
+.user-avatar{width:35px;height:35px;border-radius:50%;object-fit:cover}
+.nav-username{font-size:13px;color:var(--muted)}
+.container{width:92%;max-width:1180px;margin:34px auto}
+h1{font-size:29px;margin-bottom:9px;letter-spacing:-.5px}
+h2{font-size:19px;margin-bottom:9px}
+h3{font-size:15px;margin-bottom:8px}
+p{line-height:1.6}
+.panel{
+ background:var(--panel);
+ border:1px solid var(--border);
+ border-radius:15px;
+ padding:23px;
+ margin-bottom:20px;
+}
+.btn{
+ border:0;
+ border-radius:9px;
+ padding:11px 16px;
+ font-weight:700;
+ transition:filter .15s,transform .15s;
+}
+.btn:hover{filter:brightness(1.08)}
+.btn:active{transform:scale(.98)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.primary{background:var(--blue);color:white}
+.green{background:var(--green-dark);color:white}
+.secondary{
+ background:var(--panel2);
+ color:var(--text);
+ border:1px solid var(--border);
+}
+.danger{background:#9d3f45;color:white}
+.small{padding:8px 12px;font-size:12px}
+.field{
+ width:100%;
+ background:var(--input);
+ color:var(--text);
+ border:1px solid var(--border);
+ border-radius:9px;
+ padding:12px;
+ margin-top:8px;
+ outline:none;
+}
+.field:focus{border-color:var(--green)}
+textarea.field{min-height:120px;resize:vertical}
+.field-label{
+ display:block;
+ margin-top:17px;
+ font-weight:700;
+ font-size:13px;
+}
+.field-help{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
-.login-screen{min-height:calc(100vh - 70px);display:flex;align-items:center;justify-content:center;padding:25px}.login-card{width:100%;max-width:430px;text-align:center;padding:36px 27px;background:var(--panel);border:1px solid var(--border);border-radius:17px}.login-card p{color:var(--muted);margin:12px 0 22px}.login-card a{display:block;text-decoration:none}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px}.stat-card,.server,.support-card{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:16px}.stat-card strong{display:block;font-size:25px;margin-top:8px}.stat-card span{font-size:12px;color:var(--muted)}
-.servers{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:20px}.server{display:flex;flex-direction:column;gap:14px}.server-top{display:flex;align-items:center;gap:12px}.server-icon{width:45px;height:45px;border-radius:10px;object-fit:cover}.server-name{font-weight:bold;overflow-wrap:anywhere}.status{font-size:12px;color:var(--muted);margin-top:5px}.online{color:#36b978}
-.settings-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;margin-top:20px}.settings-sidebar{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:12px;height:max-content}.setting-nav{display:block;width:100%;padding:11px;margin-bottom:5px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--text);text-align:left}.setting-nav.active{background:#68c99a18;border-color:#68c99a66;color:var(--green)}.settings-page{display:none}.settings-page.active{display:block}.settings-row{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:14px 0;border-bottom:1px solid var(--border)}.settings-row p{font-size:12px;color:var(--muted);margin-top:4px}
-.switch{width:45px;height:25px;accent-color:#31966a}
-.info-note{padding:13px;border:1px solid var(--border);background:var(--panel2);border-radius:10px;font-size:12px;color:var(--muted);margin-top:16px;line-height:1.6}
-.section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-.footer{text-align:center;color:var(--muted);padding:25px;border-top:1px solid var(--border);font-size:13px}.footer a{color:var(--green);text-decoration:none}
-.menu-button{background:var(--panel2);border:1px solid var(--border);color:var(--text);padding:9px 12px;border-radius:8px}
-.drawer{position:fixed;z-index:90;right:0;top:0;height:100%;width:min(340px,88vw);background:var(--panel);border-left:1px solid var(--border);padding:24px;transform:translateX(110%);transition:.25s;overflow:auto}.drawer.open{transform:translateX(0)}.drawer-overlay{position:fixed;inset:0;background:#0008;z-index:80;display:none}.drawer-overlay.open{display:block}.drawer-link{display:block;width:100%;padding:13px;margin:8px 0;border:1px solid var(--border);border-radius:9px;background:var(--panel2);color:var(--text);text-decoration:none;text-align:left}.theme-options{display:flex;gap:10px;margin-top:10px}
-.support-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}
-.support-card{cursor:pointer;text-align:left;color:var(--text);width:100%;transition:.2s}.support-card:hover{border-color:var(--green);transform:translateY(-2px)}
-.support-card svg{width:27px;height:27px;stroke:var(--green);fill:none;stroke-width:1.7;margin-bottom:12px}
-.support-card strong{display:block;margin-bottom:5px}.support-card p{font-size:12px;color:var(--muted)}
-.ticket{padding:15px;border:1px solid var(--border);background:var(--panel2);border-radius:10px;margin:10px 0;cursor:pointer}.ticket:hover{border-color:var(--green)}.ticket-top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.ticket-status{font-size:11px;color:var(--green);text-transform:uppercase;font-weight:bold}.ticket-status.closed{color:var(--muted)}
-.reply{padding:13px;border:1px solid var(--border);border-radius:10px;margin:10px 0;background:var(--panel2)}.reply.staff{border-left:3px solid var(--green)}.reply small{color:var(--muted)}
-.topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-@media(max-width:760px){.settings-layout{grid-template-columns:1fr}.settings-sidebar{position:static}.stats{grid-template-columns:1fr 1fr}}
-@media(max-width:550px){.navbar{padding:0 4%}.container{margin:23px auto}.panel{padding:16px}.support-grid{grid-template-columns:1fr}.nav-username{display:none}.stats{grid-template-columns:1fr 1fr}}
+.login-screen{
+ min-height:calc(100vh - 140px);
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ padding:25px;
+}
+.login-card{
+ width:100%;
+ max-width:440px;
+ text-align:center;
+ padding:38px 28px;
+ background:var(--panel);
+ border:1px solid var(--border);
+ border-radius:18px;
+ box-shadow:var(--shadow);
+}
+.login-card p{color:var(--muted);margin:12px 0 22px}
+.login-card a{text-decoration:none}
+.login-card .login-button{display:block;width:100%}
+.login-logo{
+ width:64px;height:64px;
+ display:grid;place-items:center;
+ margin:0 auto 20px;
+ border-radius:17px;
+ background:#68c99a18;
+ border:1px solid #68c99a55;
+ color:var(--green);
+ font-size:25px;font-weight:900;
+}
+.stats{
+ display:grid;
+ grid-template-columns:repeat(3,1fr);
+ gap:13px;
+ margin-bottom:20px;
+}
+.stat-card{
+ background:var(--panel2);
+ border:1px solid var(--border);
+ border-radius:12px;
+ padding:18px;
+}
+.stat-card strong{display:block;font-size:27px;margin-top:8px}
+.stat-card span{font-size:12px;color:var(--muted)}
+.stat-icon{
+ width:35px;height:35px;
+ display:grid;place-items:center;
+ border-radius:10px;
+ background:#68c99a18;
+ color:var(--green);
+ font-weight:bold;
+}
+.servers{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
+ gap:14px;
+ margin-top:20px;
+}
+.server{
+ background:var(--panel2);
+ border:1px solid var(--border);
+ border-radius:12px;
+ padding:16px;
+ display:flex;
+ flex-direction:column;
+ gap:14px;
+ transition:border-color .15s,transform .15s;
+}
+.server:hover{border-color:var(--green);transform:translateY(-2px)}
+.server-top{display:flex;align-items:center;gap:12px;min-width:0}
+.server-icon{width:45px;height:45px;border-radius:11px;object-fit:cover}
+.server-name{font-weight:bold;overflow-wrap:anywhere}
+.status{font-size:12px;color:var(--muted);margin-top:5px}
+.online{color:var(--green)}
+.server .btn{width:100%}
+.settings-layout{
+ display:grid;
+ grid-template-columns:220px minmax(0,1fr);
+ gap:18px;
+ margin-top:20px;
+}
+.settings-sidebar{
+ background:var(--panel2);
+ border:1px solid var(--border);
+ border-radius:12px;
+ padding:12px;
+ height:max-content;
+ position:sticky;
+ top:88px;
+}
+.setting-nav{
+ display:block;
+ width:100%;
+ padding:11px;
+ margin-bottom:5px;
+ border:1px solid transparent;
+ border-radius:8px;
+ background:transparent;
+ color:var(--text);
+ text-align:left;
+}
+.setting-nav:hover{background:var(--panel3)}
+.setting-nav.active{
+ background:#68c99a18;
+ border-color:#68c99a66;
+ color:var(--green);
+}
+.settings-page{display:none}
+.settings-page.active{display:block}
+.settings-page>.panel{margin-bottom:0}
+.settings-row{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:15px;
+ padding:14px 0;
+ border-bottom:1px solid var(--border);
+}
+.settings-row:last-child{border-bottom:0}
+.settings-row p{font-size:12px;color:var(--muted);margin-top:4px}
+.switch{width:45px;height:25px;accent-color:var(--green);flex-shrink:0}
+.info-note{
+ padding:13px;
+ border:1px solid var(--border);
+ background:var(--panel2);
+ border-radius:10px;
+ font-size:12px;
+ color:var(--muted);
+ margin-top:16px;
+ line-height:1.6;
+}
+.section-heading{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:12px;
+ flex-wrap:wrap;
+ margin-bottom:12px;
+}
+.hero{
+ position:relative;
+ overflow:hidden;
+ text-align:center;
+ padding:38px 15px;
+ background:linear-gradient(130deg,#152b25,#19213b);
+ border-radius:12px;
+}
+.hero:after{
+ content:"";
+ position:absolute;
+ width:250px;height:250px;
+ border-radius:50%;
+ border:1px solid #68c99a22;
+ right:-90px;top:-130px;
+}
+.hero-kicker{letter-spacing:3px;color:#9fc8f3;font-size:11px}
+.hero h1{margin:15px 0;font-size:clamp(24px,4vw,35px)}
+.hero h1 span{color:#68c99a}
+.hero p{color:#c4d2ce}
+.hero-bottom{margin-top:18px;color:#9bc8f2;font-size:11px;letter-spacing:2px}
+.footer{
+ text-align:center;
+ color:var(--muted);
+ padding:25px;
+ border-top:1px solid var(--border);
+ font-size:13px;
+}
+.footer a{color:var(--green);text-decoration:none}
+.menu-button{
+ background:var(--panel2);
+ border:1px solid var(--border);
+ color:var(--text);
+ padding:9px 12px;
+ border-radius:8px;
+}
+.drawer{
+ position:fixed;
+ z-index:90;
+ right:0;top:0;
+ height:100%;
+ width:min(340px,88vw);
+ background:var(--panel);
+ border-left:1px solid var(--border);
+ padding:24px;
+ transform:translateX(110%);
+ transition:.25s;
+ overflow:auto;
+ box-shadow:var(--shadow);
+}
+.drawer.open{transform:translateX(0)}
+.drawer-overlay{
+ position:fixed;inset:0;
+ background:#0008;
+ z-index:80;
+ display:none;
+}
+.drawer-overlay.open{display:block}
+.drawer-link{
+ display:block;
+ width:100%;
+ padding:13px;
+ margin:8px 0;
+ border:1px solid var(--border);
+ border-radius:9px;
+ background:var(--panel2);
+ color:var(--text);
+ text-decoration:none;
+ text-align:left;
+}
+.theme-options{display:flex;gap:10px;margin-top:10px}
+.support-grid{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:12px;
+ margin:18px 0;
+}
+.support-card{
+ background:var(--panel2);
+ border:1px solid var(--border);
+ border-radius:12px;
+ padding:18px;
+ cursor:pointer;
+ text-align:left;
+ color:var(--text);
+ width:100%;
+ transition:.2s;
+}
+.support-card:hover{border-color:var(--green);transform:translateY(-2px)}
+.support-card svg{
+ width:27px;height:27px;
+ stroke:var(--green);
+ fill:none;
+ stroke-width:1.7;
+ margin-bottom:12px;
+}
+.support-card strong{display:block;margin-bottom:5px}
+.support-card p{font-size:12px;color:var(--muted)}
+.ticket{
+ padding:15px;
+ border:1px solid var(--border);
+ background:var(--panel2);
+ border-radius:10px;
+ margin:10px 0;
+ cursor:pointer;
+}
+.ticket:hover{border-color:var(--green)}
+.ticket-top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ticket-status{
+ font-size:11px;
+ color:var(--green);
+ text-transform:uppercase;
+ font-weight:bold;
+}
+.ticket-status.closed{color:var(--muted)}
+.reply{
+ padding:13px;
+ border:1px solid var(--border);
+ border-radius:10px;
+ margin:10px 0;
+ background:var(--panel2);
+ overflow-wrap:anywhere;
+}
+.reply.staff{border-left:3px solid var(--green)}
+.reply small{color:var(--muted)}
+.topbar{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:10px;
+ flex-wrap:wrap;
+}
+.toast{
+ position:fixed;
+ z-index:200;
+ right:20px;
+ bottom:20px;
+ max-width:min(380px,calc(100vw - 40px));
+ padding:14px 17px;
+ border-radius:10px;
+ background:var(--panel3);
+ border:1px solid var(--border);
+ box-shadow:var(--shadow);
+ font-size:13px;
+ opacity:0;
+ transform:translateY(15px);
+ pointer-events:none;
+ transition:.2s;
+}
+.toast.show{opacity:1;transform:translateY(0)}
+.progress{
+ position:fixed;
+ z-index:100;
+ left:0;top:0;
+ height:3px;
+ width:0;
+ background:var(--green);
+}
+.badge{
+ display:inline-block;
+ padding:5px 9px;
+ border-radius:20px;
+ font-size:11px;
+ font-weight:bold;
+ background:#68c99a18;
+ color:var(--green);
+}
+@media(max-width:760px){
+ .settings-layout{grid-template-columns:1fr}
+ .settings-sidebar{position:static}
+ .settings-sidebar nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ .setting-nav{margin:0}
+ .stats{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:550px){
+ .navbar{padding:0 4%;height:64px}
+ .container{margin:22px auto}
+ .panel{padding:16px}
+ .support-grid{grid-template-columns:1fr}
+ .nav-username{display:none}
+ .stats{grid-template-columns:1fr 1fr}
+ .stat-card{padding:13px}
+ .stat-card strong{font-size:23px}
+ h1{font-size:25px}
+ .settings-sidebar nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .login-card{padding:30px 20px}
+}
 </style>
 </head>
+
 <body>
+<div class="progress" id="scrollProgress"></div>
+
 <nav class="navbar">
  <div class="brand">RSS <span>LEAGUE</span></div>
  <div class="nav-right">
   <select id="languageSelect" class="field" style="width:auto;margin:0;padding:8px">
-   <option value="en">English</option><option value="fr">Français</option><option value="so">Soomaali</option><option value="sw">Kiswahili</option>
+   <option value="en">English</option>
+   <option value="fr">Français</option>
+   <option value="so">Soomaali</option>
+   <option value="sw">Kiswahili</option>
   </select>
   <span id="navUsername" class="nav-username"></span>
-  <img id="navAvatar" class="user-avatar hidden" alt="Avatar">
-  <button id="menuButton" class="menu-button">☰</button>
+  <img id="navAvatar" class="user-avatar hidden" alt="Discord avatar">
+  <button id="menuButton" class="menu-button" aria-label="Open menu">☰</button>
  </div>
 </nav>
+
 <div id="drawerOverlay" class="drawer-overlay"></div>
+
 <aside id="drawer" class="drawer">
- <div class="topbar"><strong>RSS League Menu</strong><button id="closeDrawer" class="btn secondary small">Close</button></div>
+ <div class="topbar">
+  <strong>RSS League Menu</strong>
+  <button id="closeDrawer" class="btn secondary small">Close</button>
+ </div>
+
  <p class="muted" style="margin-top:20px">NAVIGATION</p>
  <a class="drawer-link" href="#dashboard">Dashboard</a>
  <a class="drawer-link" href="#serverSection">Your servers</a>
  <a class="drawer-link" href="#supportSection">Support Centre</a>
  <button id="drawerLogout" class="drawer-link hidden">Logout</button>
+
  <p class="muted" style="margin-top:20px">APPEARANCE</p>
- <div class="theme-options"><button id="darkTheme" class="btn secondary">Dark</button><button id="lightTheme" class="btn secondary">Light</button></div>
+ <div class="theme-options">
+  <button id="darkTheme" class="btn secondary">Dark</button>
+  <button id="lightTheme" class="btn secondary">Light</button>
+ </div>
+
  <p class="muted" style="margin-top:20px">SUPPORT</p>
- <a class="drawer-link" href="https://discord.gg/QEBmSnPQcc" target="_blank">Support Server</a>
- <a class="drawer-link" href="https://github.com/ramloabdul3-alt/rss-league-bot" target="_blank">GitHub Repository</a>
+ <a class="drawer-link" href="https://discord.gg/QEBmSnPQcc" target="_blank" rel="noopener">Support Server</a>
+ <a class="drawer-link" href="https://github.com/ramloabdul3-alt/rss-league-bot" target="_blank" rel="noopener">GitHub Repository</a>
  <p class="message">RSS League Security · Made by data</p>
 </aside>
 
 <section id="loginScreen" class="login-screen">
  <div class="login-card">
+  <div class="login-logo">RSS</div>
   <h1>RSS League</h1>
-  <p>Manage your servers, moderation settings and support requests from one dashboard.</p>
-  <a class="btn primary" href="https://rss-league-auth.onrender.com/auth/discord">Login with Discord</a>
+  <p>Manage your servers, moderation settings and security tools from one dashboard.</p>
+  <a class="btn primary login-button" href="https://rss-league-auth.onrender.com/auth/discord">Login with Discord</a>
   <p id="loginMessage" class="message">Secure Discord authentication required.</p>
   <button id="retryBtn" class="btn secondary hidden">Retry</button>
   <p><a href="https://discord.gg/QEBmSnPQcc">Need help? Join our support server.</a></p>
@@ -83,31 +511,62 @@ h1{font-size:29px;margin-bottom:9px}h2{font-size:19px;margin-bottom:9px}h3{font-
 </section>
 
 <main id="dashboard" class="container hidden">
- <section style="margin-bottom:22px"><h1 id="welcomeTitle">Welcome back</h1><p class="muted">Manage your servers and configure RSS League Security.</p></section>
+
+ <section style="margin-bottom:22px">
+  <h1 id="welcomeTitle">Welcome back</h1>
+  <p class="muted">Manage your servers and configure RSS League Security.</p>
+ </section>
 
  <section class="panel">
-  <div style="text-align:center;padding:25px 10px;background:linear-gradient(130deg,#152b25,#19213b);border-radius:12px">
-   <p style="letter-spacing:3px;color:#9fc8f3;font-size:11px">RSS LEAGUE PRESENTS</p>
-   <h1 style="margin:15px 0">RSS LEAGUE <span style="color:#68c99a">SECURITY</span></h1>
-   <p style="color:#c4d2ce">Server moderation and security tools, brought together in one dashboard.</p>
-   <p style="margin-top:18px;color:#9bc8f2;font-size:11px">MODERATION · CONTROL · SECURITY</p>
+  <div class="hero">
+   <p class="hero-kicker">RSS LEAGUE PRESENTS</p>
+   <h1>RSS LEAGUE <span>SECURITY</span></h1>
+   <p>Server moderation and security tools, brought together in one dashboard.</p>
+   <p class="hero-bottom">MODERATION · CONTROL · SECURITY</p>
   </div>
  </section>
 
  <section class="stats">
-  <div class="stat-card"><span>Servers you can manage</span><strong id="serverCount">—</strong></div>
-  <div class="stat-card"><span>Servers with bot installed</span><strong id="protectedCount">—</strong></div>
-  <div class="stat-card"><span>Members across protected servers</span><strong id="memberCount">—</strong></div>
+  <div class="stat-card">
+   <div class="stat-icon">S</div>
+   <span>Servers you can manage</span>
+   <strong id="serverCount">—</strong>
+  </div>
+  <div class="stat-card">
+   <div class="stat-icon">✓</div>
+   <span>Servers with bot installed</span>
+   <strong id="protectedCount">—</strong>
+  </div>
+  <div class="stat-card">
+   <div class="stat-icon">M</div>
+   <span>Members across protected servers</span>
+   <strong id="memberCount">—</strong>
+  </div>
  </section>
 
  <section id="serverSection" class="panel">
-  <div class="section-heading"><div><h2>Your servers</h2><p class="muted">Choose a server to configure the bot.</p></div><button id="refreshServersBtn" class="btn secondary small">Refresh</button></div>
-  <div id="servers" class="servers"></div><p id="serverMessage" class="message"></p>
+  <div class="section-heading">
+   <div>
+    <h2>Your servers</h2>
+    <p class="muted">Choose a server to configure the bot.</p>
+   </div>
+   <button id="refreshServersBtn" class="btn secondary small">Refresh</button>
+  </div>
+  <div id="servers" class="servers"></div>
+  <p id="serverMessage" class="message"></p>
  </section>
 
  <section id="settingsSection" class="panel hidden">
-  <div class="section-heading"><div><h2 id="settingsTitle">Server settings</h2><p class="muted">Configure this server.</p></div><button id="backBtn" class="btn secondary small">← Servers</button></div>
+  <div class="section-heading">
+   <div>
+    <h2 id="settingsTitle">Server settings</h2>
+    <p class="muted">Configure RSS League Security for this server.</p>
+   </div>
+   <button id="backBtn" class="btn secondary small">← Servers</button>
+  </div>
+
   <div id="resourceMessage" class="info-note hidden"></div>
+
   <div class="settings-layout">
    <aside class="settings-sidebar">
     <nav id="settingsNav">
@@ -118,234 +577,673 @@ h1{font-size:29px;margin-bottom:9px}h2{font-size:19px;margin-bottom:9px}h3{font-
      <button class="setting-nav" data-page="moderation">Moderation</button>
      <button class="setting-nav" data-page="tickets">Tickets</button>
      <button class="setting-nav" data-page="staff">Staff roles</button>
-     <button class="setting-nav" data-page="other">Other settings</button>
+     <button class="setting-nav" data-page="other">Security settings</button>
     </nav>
    </aside>
+
    <div>
-    <section class="settings-page active" data-section="overview"><div class="panel"><h2>Server overview</h2><p class="muted">Settings apply to this server only.</p><div class="info-note">The bot needs the required Discord permissions and role position.</div><div class="settings-row"><strong>AutoMod</strong><span id="overviewAutomod">—</span></div><div class="settings-row"><strong>Link protection</strong><span id="overviewLinks">—</span></div></div></section>
-    <section class="settings-page" data-section="automod"><div class="panel">
-     <h2>AutoMod protection</h2>
-     <div class="settings-row"><div><strong>Enable AutoMod</strong><p>Automatically moderate messages.</p></div><input id="automod" class="switch" type="checkbox"></div>
-     <div class="settings-row"><div><strong>Block links</strong><p>Enable link filtering.</p></div><input id="blockLinks" class="switch" type="checkbox"></div>
-     <label class="field-label">Mention limit</label><input id="mentionLimit" class="field" type="number" min="1" max="50">
-     <button class="btn primary save-settings" style="margin-top:18px">Save changes</button><p id="automodMessage" class="message"></p>
-    </div></section>
-    <section class="settings-page" data-section="spam"><div class="panel">
-     <h2>Spam protection</h2>
-     <div class="settings-row"><div><strong>Anti-spam</strong><p>Detect repeated messages and flooding.</p></div><input id="antiSpam" class="switch" type="checkbox"></div>
-     <div class="settings-row"><div><strong>Automatic slowmode</strong><p>Use slowmode when spam is detected.</p></div><input id="slowmodeEnabled" class="switch" type="checkbox"></div>
-     <label class="field-label">Spam message limit</label><input id="spamLimit" class="field" type="number" min="2" max="30">
-     <button class="btn primary save-settings" style="margin-top:18px">Save changes</button><p id="spamMessage" class="message"></p>
-    </div></section>
-    <section class="settings-page" data-section="links"><div class="panel">
-     <h2>Link protection</h2>
-     <div class="settings-row"><strong>Block links</strong><input id="linksEnabled" class="switch" type="checkbox"></div>
-     <label class="field-label">Allowed link channels</label><select id="allowedLinkChannels" class="field" multiple size="7"></select>
-     <button class="btn primary save-settings" style="margin-top:18px">Save changes</button><p id="linksMessage" class="message"></p>
-    </div></section>
-    <section class="settings-page" data-section="moderation"><div class="panel">
-     <h2>Moderation settings</h2>
-     <label class="field-label">Command prefix</label><input id="prefix" class="field" maxlength="5" placeholder="!">
-     <label class="field-label">Moderation log channel</label><select id="modlogChannel" class="field"></select>
-     <button class="btn primary save-settings" style="margin-top:18px">Save changes</button><p id="moderationMessage" class="message"></p>
-    </div></section>
-    <section class="settings-page" data-section="tickets"><div class="panel">
-     <h2>Server ticket system</h2><p class="muted">Configure tickets created inside your Discord server.</p>
-     <label class="field-label">Ticket category</label><select id="ticketCategory" class="field"></select>
-     <label class="field-label">Ticket transcript log channel</label><select id="ticketLogChannel" class="field"></select>
-     <label class="field-label">Ticket staff roles</label><select id="ticketStaffRoles" class="field" multiple size="7"></select>
-     <button class="btn primary save-settings" style="margin-top:18px">Save ticket settings</button><p id="ticketsMessage" class="message"></p>
-    </div></section>
-    <section class="settings-page" data-section="staff"><div class="panel">
-     <h2>Staff roles</h2><label class="field-label">Staff roles</label><select id="staffRoles" class="field" multiple size="8"></select>
-     <button class="btn primary save-settings" style="margin-top:18px">Save staff roles</button><p id="staffMessage" class="message"></p>
-    </div></section>
-    <section class="settings-page" data-section="other"><div class="panel">
-     <h2>Other security settings</h2>
-     <div class="settings-row"><div><strong>Anti-nuke alerts</strong><p>Alert the owner about rapid channel deletions.</p></div><input id="antiNuke" class="switch" type="checkbox"></div>
-     <button class="btn primary save-settings" style="margin-top:18px">Save changes</button><p id="otherMessage" class="message"></p>
-    </div></section>
+    <section class="settings-page active" data-section="overview">
+     <div class="panel">
+      <h2>Server overview</h2>
+      <p class="muted">These settings apply to this server only.</p>
+      <div class="info-note">
+       RSS League Security needs the appropriate Discord permissions and role position to moderate members and manage server settings.
+      </div>
+      <div class="settings-row">
+       <div><strong>AutoMod</strong><p>Automatic message moderation</p></div>
+       <span id="overviewAutomod" class="badge">—</span>
+      </div>
+      <div class="settings-row">
+       <div><strong>Link protection</strong><p>Control links sent in your server</p></div>
+       <span id="overviewLinks" class="badge">—</span>
+      </div>
+      <div class="settings-row">
+       <div><strong>Anti-spam</strong><p>Detect repeated messages and flooding</p></div>
+       <span id="overviewSpam" class="badge">—</span>
+      </div>
+      <div class="settings-row">
+       <div><strong>Anti-nuke alerts</strong><p>Detect suspicious server changes</p></div>
+       <span id="overviewNuke" class="badge">—</span>
+      </div>
+     </div>
+    </section>
+
+    <section class="settings-page" data-section="automod">
+     <div class="panel">
+      <h2>AutoMod protection</h2>
+      <div class="settings-row">
+       <div><strong>Enable AutoMod</strong><p>Automatically moderate messages.</p></div>
+       <input id="automod" class="switch" type="checkbox">
+      </div>
+      <div class="settings-row">
+       <div><strong>Block links</strong><p>Enable link filtering across the server.</p></div>
+       <input id="blockLinks" class="switch" type="checkbox">
+      </div>
+      <label class="field-label" for="mentionLimit">Mention limit</label>
+      <input id="mentionLimit" class="field" type="number" min="1" max="50">
+      <p class="field-help">Maximum mentions allowed in one message, according to the bot's moderation logic.</p>
+      <button class="btn primary save-settings" style="margin-top:18px">Save changes</button>
+      <p id="automodMessage" class="message"></p>
+     </div>
+    </section>
+
+    <section class="settings-page" data-section="spam">
+     <div class="panel">
+      <h2>Spam protection</h2>
+      <div class="settings-row">
+       <div><strong>Anti-spam</strong><p>Detect repeated messages and message flooding.</p></div>
+       <input id="antiSpam" class="switch" type="checkbox">
+      </div>
+      <div class="settings-row">
+       <div><strong>Automatic slowmode</strong><p>Allow the bot to use slowmode when spam is detected.</p></div>
+       <input id="slowmodeEnabled" class="switch" type="checkbox">
+      </div>
+      <label class="field-label" for="spamLimit">Spam message limit</label>
+      <input id="spamLimit" class="field" type="number" min="2" max="30">
+      <p class="field-help">The configured message threshold used by the bot's anti-spam system.</p>
+      <button class="btn primary save-settings" style="margin-top:18px">Save changes</button>
+      <p id="spamMessage" class="message"></p>
+     </div>
+    </section>
+
+    <section class="settings-page" data-section="links">
+     <div class="panel">
+      <h2>Link protection</h2>
+      <div class="settings-row">
+       <div><strong>Block links</strong><p>Enable or disable link filtering.</p></div>
+       <input id="linksEnabled" class="switch" type="checkbox">
+      </div>
+      <label class="field-label" for="allowedLinkChannels">Allowed link channels</label>
+      <select id="allowedLinkChannels" class="field" multiple size="7"></select>
+      <p class="field-help">Links can be allowed in selected channels if the bot supports the configured exception.</p>
+      <button class="btn primary save-settings" style="margin-top:18px">Save changes</button>
+      <p id="linksMessage" class="message"></p>
+     </div>
+    </section>
+
+    <section class="settings-page" data-section="moderation">
+     <div class="panel">
+      <h2>Moderation settings</h2>
+      <label class="field-label" for="prefix">Command prefix</label>
+      <input id="prefix" class="field" maxlength="5" placeholder="!">
+      <label class="field-label" for="modlogChannel">Moderation log channel</label>
+      <select id="modlogChannel" class="field"></select>
+      <p class="field-help">Select the channel where moderation logs should be sent.</p>
+      <button class="btn primary save-settings" style="margin-top:18px">Save changes</button>
+      <p id="moderationMessage" class="message"></p>
+     </div>
+    </section>
+
+    <section class="settings-page" data-section="tickets">
+     <div class="panel">
+      <h2>Server ticket system</h2>
+      <p class="muted">Configure tickets created inside your Discord server.</p>
+      <label class="field-label" for="ticketCategory">Ticket category</label>
+      <select id="ticketCategory" class="field"></select>
+      <label class="field-label" for="ticketLogChannel">Ticket transcript log channel</label>
+      <select id="ticketLogChannel" class="field"></select>
+      <label class="field-label" for="ticketStaffRoles">Ticket staff roles</label>
+      <select id="ticketStaffRoles" class="field" multiple size="7"></select>
+      <button class="btn primary save-settings" style="margin-top:18px">Save ticket settings</button>
+      <p id="ticketsMessage" class="message"></p>
+     </div>
+    </section>
+
+    <section class="settings-page" data-section="staff">
+     <div class="panel">
+      <h2>Staff roles</h2>
+      <p class="muted">Choose the server roles that should be recognised as staff by supported bot features.</p>
+      <label class="field-label" for="staffRoles">Staff roles</label>
+      <select id="staffRoles" class="field" multiple size="8"></select>
+      <button class="btn primary save-settings" style="margin-top:18px">Save staff roles</button>
+      <p id="staffMessage" class="message"></p>
+     </div>
+    </section>
+
+    <section class="settings-page" data-section="other">
+     <div class="panel">
+      <h2>Security settings</h2>
+      <div class="settings-row">
+       <div>
+        <strong>Anti-nuke alerts</strong>
+        <p>Detect suspicious bursts of server changes and alert the server owner.</p>
+       </div>
+       <input id="antiNuke" class="switch" type="checkbox">
+      </div>
+      <div class="info-note">
+       Anti-nuke monitoring depends on the bot having the Discord <strong>View Audit Log</strong> permission. Alerts do not automatically ban users or lock down your server.
+      </div>
+      <button class="btn primary save-settings" style="margin-top:18px">Save changes</button>
+      <p id="otherMessage" class="message"></p>
+     </div>
+    </section>
    </div>
   </div>
  </section>
 
  <section id="profileSection" class="panel hidden">
-  <h2>Developer bot profile</h2><p class="muted">Global bot profile controls. Owner only.</p>
-  <label class="field-label">Status</label><select id="botStatus" class="field"><option value="online">Online</option><option value="idle">Idle</option><option value="dnd">Do Not Disturb</option><option value="invisible">Invisible</option></select>
-  <label class="field-label">Activity type</label><select id="activityType" class="field"><option value="none">No activity</option><option value="playing">Playing</option><option value="watching">Watching</option><option value="listening">Listening to</option><option value="competing">Competing in</option></select>
-  <label class="field-label">Activity text</label><input id="activityText" class="field" maxlength="128">
-  <button id="saveProfileBtn" class="btn primary" style="margin-top:18px">Save bot profile</button><p id="profileMessage" class="message"></p>
+  <h2>Developer bot profile</h2>
+  <p class="muted">Global bot profile controls. Owner only.</p>
+  <label class="field-label" for="botStatus">Status</label>
+  <select id="botStatus" class="field">
+   <option value="online">Online</option>
+   <option value="idle">Idle</option>
+   <option value="dnd">Do Not Disturb</option>
+   <option value="invisible">Invisible</option>
+  </select>
+  <label class="field-label" for="activityType">Activity type</label>
+  <select id="activityType" class="field">
+   <option value="none">No activity</option>
+   <option value="playing">Playing</option>
+   <option value="watching">Watching</option>
+   <option value="listening">Listening to</option>
+   <option value="competing">Competing in</option>
+  </select>
+  <label class="field-label" for="activityText">Activity text</label>
+  <input id="activityText" class="field" maxlength="128">
+  <button id="saveProfileBtn" class="btn primary" style="margin-top:18px">Save bot profile</button>
+  <p id="profileMessage" class="message"></p>
  </section>
 
- <!-- SUPPORT CENTRE -->
  <section id="supportSection" class="panel">
   <div class="section-heading">
-   <div><h2>Support Centre</h2><p class="muted">Report issues, contact support and send suggestions.</p></div>
+   <div>
+    <h2>Support Centre</h2>
+    <p class="muted">Report issues, contact support and send suggestions.</p>
+   </div>
    <button id="refreshTicketsBtn" class="btn secondary small">Refresh</button>
   </div>
+
   <div class="support-grid">
    <button class="support-card" data-category="bug">
     <svg viewBox="0 0 24 24"><path d="M8 8h8v10a4 4 0 0 1-8 0V8Z"/><path d="M9 8a3 3 0 0 1 6 0M4 13h4m8 0h4M5 6l3 3m11-3-3 3M12 3v2"/></svg>
-    <strong>Report a Bug</strong><p>Tell us if a dashboard or bot feature is broken.</p>
+    <strong>Report a Bug</strong>
+    <p>Tell us if a dashboard or bot feature is broken.</p>
    </button>
    <button class="support-card" data-category="problem">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/></svg>
-    <strong>Report a Problem</strong><p>Tell us about an account, server or other issue.</p>
+    <strong>Report a Problem</strong>
+    <p>Tell us about an account, server or other issue.</p>
    </button>
    <button class="support-card" data-category="staff">
     <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9h8m-8 4h5"/></svg>
-    <strong>Contact Support Staff</strong><p>Open a private ticket and receive staff replies.</p>
+    <strong>Contact Support Staff</strong>
+    <p>Open a private ticket and receive staff replies.</p>
    </button>
    <button class="support-card" data-category="suggestion">
     <svg viewBox="0 0 24 24"><path d="m12 3 2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5L12 3Z"/><path d="m19 16 1 2 2 1-2 1-1 2-1-2-2-1 2-1 1-2Z"/></svg>
-    <strong>Submit a Suggestion</strong><p>Share an idea to improve RSS League Security.</p>
+    <strong>Submit a Suggestion</strong>
+    <p>Share an idea to improve RSS League Security.</p>
    </button>
   </div>
 
   <div id="newTicketPanel" class="panel hidden">
-   <div class="topbar"><h2 id="ticketFormTitle">Create a support ticket</h2><button id="cancelTicketBtn" class="btn secondary small">Cancel</button></div>
-   <label class="field-label">Subject</label><input id="ticketSubject" class="field" maxlength="100" placeholder="Briefly describe the issue">
-   <label class="field-label">Message</label><textarea id="ticketMessage" class="field" maxlength="5000" placeholder="Explain what happened and include useful details..."></textarea>
+   <div class="topbar">
+    <h2 id="ticketFormTitle">Create a support ticket</h2>
+    <button id="cancelTicketBtn" class="btn secondary small">Cancel</button>
+   </div>
+   <label class="field-label" for="ticketSubject">Subject</label>
+   <input id="ticketSubject" class="field" maxlength="100" placeholder="Briefly describe the issue">
+   <label class="field-label" for="ticketMessage">Message</label>
+   <textarea id="ticketMessage" class="field" maxlength="5000" placeholder="Explain what happened and include useful details..."></textarea>
    <button id="submitTicketBtn" class="btn primary" style="margin-top:16px">Submit ticket</button>
    <p id="ticketFormMessage" class="message"></p>
   </div>
 
   <div id="ticketDetailPanel" class="panel hidden">
-   <div class="topbar"><div><h2 id="detailSubject">Ticket</h2><p id="detailMeta" class="muted"></p></div><button id="closeDetailBtn" class="btn secondary small">Back to tickets</button></div>
+   <div class="topbar">
+    <div>
+     <h2 id="detailSubject">Ticket</h2>
+     <p id="detailMeta" class="muted"></p>
+    </div>
+    <button id="closeDetailBtn" class="btn secondary small">Back to tickets</button>
+   </div>
    <div id="ticketConversation"></div>
-   <label class="field-label">Your reply</label><textarea id="ticketReply" class="field" maxlength="5000" placeholder="Write your reply..."></textarea>
-   <div class="actions"><button id="sendReplyBtn" class="btn primary">Send reply</button><button id="closeTicketBtn" class="btn secondary hidden">Close ticket</button><button id="reopenTicketBtn" class="btn secondary hidden">Reopen ticket</button></div>
+   <label class="field-label" for="ticketReply">Your reply</label>
+   <textarea id="ticketReply" class="field" maxlength="5000" placeholder="Write your reply..."></textarea>
+   <div class="actions">
+    <button id="sendReplyBtn" class="btn primary">Send reply</button>
+    <button id="closeTicketBtn" class="btn secondary hidden">Close ticket</button>
+    <button id="reopenTicketBtn" class="btn secondary hidden">Reopen ticket</button>
+   </div>
    <p id="replyMessage" class="message"></p>
   </div>
 
-  <div class="section-heading" style="margin-top:22px"><div><h2 id="ticketListHeading">My reports and tickets</h2><p class="muted">View updates and replies to your requests.</p></div></div>
+  <div class="section-heading" style="margin-top:22px">
+   <div>
+    <h2 id="ticketListHeading">My reports and tickets</h2>
+    <p class="muted">View updates and replies to your requests.</p>
+   </div>
+  </div>
   <div id="ticketsList"></div>
   <p id="ticketsMessage" class="message">Your support tickets will appear here.</p>
+
   <div id="staffInbox" class="hidden" style="margin-top:25px">
-   <div class="section-heading"><div><h2>Staff Inbox</h2><p class="muted">Support requests from users.</p></div></div>
+   <div class="section-heading">
+    <div>
+     <h2>Staff Inbox</h2>
+     <p class="muted">Support requests available to your account.</p>
+    </div>
+   </div>
    <div id="staffTicketsList"></div>
   </div>
  </section>
 </main>
-<footer class="footer">RSS League Security · Made by data · <a href="https://discord.gg/QEBmSnPQcc" target="_blank">Support</a> · <a href="https://github.com/ramloabdul3-alt/rss-league-bot" target="_blank">GitHub</a></footer>
+
+<footer class="footer">
+ RSS League Security · Made by data ·
+ <a href="https://discord.gg/QEBmSnPQcc" target="_blank" rel="noopener">Support</a> ·
+ <a href="https://github.com/ramloabdul3-alt/rss-league-bot" target="_blank" rel="noopener">GitHub</a>
+</footer>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script>
 "use strict";
+
+/* Existing authentication service and API routes are preserved. */
 const AUTH="https://rss-league-auth.onrender.com";
 const OWNER_ID="1510670623754686514";
 const BOT_CLIENT_ID="1573590108014379128";
+
 const $=id=>document.getElementById(id);
-let currentUser=null,currentGuildId=null,cachedServers=[],guildResources={channels:[],roles:[]};
-let supportTickets=[],isSupportStaff=false,currentTicket=null,currentCategory="problem";
+
+let currentUser=null;
+let currentGuildId=null;
+let cachedServers=[];
+let guildResources={channels:[],roles:[]};
+let supportTickets=[];
+let isSupportStaff=false;
+let currentTicket=null;
+let currentCategory="problem";
+let toastTimer=null;
 
 async function api(path,options={}){
- const response=await fetch(AUTH+path,{credentials:"include",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
+ const response=await fetch(AUTH+path,{
+  credentials:"include",
+  ...options,
+  headers:{
+   "Content-Type":"application/json",
+   ...(options.headers||{})
+  }
+ });
+
  const data=await response.json().catch(()=>({}));
- if(response.status===401){showLogin("Your Discord session has expired. Please log in again.");throw Error("Session expired")}
- if(!response.ok)throw Error(data.error||data.message||"Request failed.");
+
+ if(response.status===401){
+  showLogin("Your Discord session has expired. Please log in again.");
+  throw Error("Session expired");
+ }
+
+ if(!response.ok){
+  throw Error(data.error||data.message||"Request failed.");
+ }
+
  return data;
 }
-function avatarUrl(user){return user?.avatar?`https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${user.avatar.startsWith("a_")?"gif":"png"}`:""}
-function guildIcon(server){return server.icon?`https://cdn.discordapp.com/icons/${server.id}/${server.icon}.png`:"https://cdn.discordapp.com/embed/avatars/0.png"}
-function showLogin(message){$("dashboard").classList.add("hidden");$("loginScreen").classList.remove("hidden");$("loginMessage").textContent=message}
-function safeText(value){return String(value??"")}
-function makeOption(value,label,selected){const o=document.createElement("option");o.value=value;o.textContent=label;o.selected=selected;return o}
 
+function toast(message){
+ const el=$("toast");
+ el.textContent=message;
+ el.classList.add("show");
+ clearTimeout(toastTimer);
+ toastTimer=setTimeout(()=>el.classList.remove("show"),3200);
+}
+
+function avatarUrl(user){
+ if(!user?.avatar)return "";
+ return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${user.avatar.startsWith("a_")?"gif":"png"}`;
+}
+
+function guildIcon(server){
+ return server.icon
+  ?`https://cdn.discordapp.com/icons/${server.id}/${server.icon}.png`
+  :"https://cdn.discordapp.com/embed/avatars/0.png";
+}
+
+function showLogin(message){
+ $("dashboard").classList.add("hidden");
+ $("loginScreen").classList.remove("hidden");
+ $("loginMessage").textContent=message;
+}
+
+function makeOption(value,label,selected){
+ const option=document.createElement("option");
+ option.value=value;
+ option.textContent=label;
+ option.selected=selected;
+ return option;
+}
+
+function setBadge(id,enabled){
+ const el=$(id);
+ if(!el)return;
+ el.textContent=enabled?"Enabled":"Disabled";
+ el.style.color=enabled?"var(--green)":"var(--muted)";
+}
+
+/* AUTHENTICATION */
 async function startDashboard(){
+ $("retryBtn").classList.add("hidden");
+
  try{
   const data=await api("/api/me");
-  if(!data.user){showLogin("Please log in with Discord.");return}
+
+  if(!data.user){
+   showLogin("Please log in with Discord.");
+   return;
+  }
+
   currentUser=data.user;
-  $("loginScreen").classList.add("hidden");$("dashboard").classList.remove("hidden");
-  $("navUsername").textContent=currentUser.global_name||currentUser.username||"";
-  const avatar=avatarUrl(currentUser);if(avatar){$("navAvatar").src=avatar;$("navAvatar").classList.remove("hidden")}
-  $("welcomeTitle").textContent="Welcome back, "+(currentUser.global_name||currentUser.username||"User");
-  $("profileSection").classList.toggle("hidden",String(currentUser.id)!==OWNER_ID);
+
+  $("loginScreen").classList.add("hidden");
+  $("dashboard").classList.remove("hidden");
+
+  $("navUsername").textContent=
+   currentUser.global_name||currentUser.username||"";
+
+  const avatar=avatarUrl(currentUser);
+
+  if(avatar){
+   $("navAvatar").src=avatar;
+   $("navAvatar").classList.remove("hidden");
+  }
+
+  $("welcomeTitle").textContent=
+   "Welcome back, "+(currentUser.global_name||currentUser.username||"User");
+
+  const isOwner=String(currentUser.id)===OWNER_ID;
+  $("profileSection").classList.toggle("hidden",!isOwner);
   $("drawerLogout").classList.remove("hidden");
-  await Promise.all([loadServers(),loadSupportTickets()]);
- }catch(e){$("loginMessage").textContent=e.message||"Could not connect. Please try again.";$("retryBtn").classList.remove("hidden")}
+
+  await Promise.all([
+   loadServers(),
+   loadSupportTickets()
+  ]);
+
+ }catch(error){
+  $("loginMessage").textContent=
+   error.message||"Could not connect. Please try again.";
+  $("retryBtn").classList.remove("hidden");
+ }
 }
+
+/* SERVER LIST */
 async function loadServers(){
  $("serverMessage").textContent="Loading servers...";
- try{
-  const data=await api("/api/servers");cachedServers=Array.isArray(data.servers)?data.servers:[];
-  $("serverCount").textContent=cachedServers.length;
-  const protectedServers=cachedServers.filter(s=>s.botInstalled);
-  $("protectedCount").textContent=protectedServers.length;
-  const members=protectedServers.reduce((n,s)=>n+(Number(s.memberCount)||0),0);
-  $("memberCount").textContent=members||"—";
-  $("servers").innerHTML="";
-  cachedServers.forEach(server=>{
-   const card=document.createElement("div");card.className="server";
-   const top=document.createElement("div");top.className="server-top";
-   const img=document.createElement("img");img.className="server-icon";img.src=guildIcon(server);
-   const info=document.createElement("div"),name=document.createElement("div"),status=document.createElement("div");
-   name.className="server-name";name.textContent=server.name||"Unnamed server";
-   status.className="status";status.textContent=server.botInstalled?"Bot is installed":"Bot not installed";
-   info.append(name,status);top.append(img,info);
-   const button=document.createElement("button");button.className="btn "+(server.botInstalled?"primary":"secondary");
-   button.textContent=server.botInstalled?"Configure":"Invite Bot";
-   button.onclick=()=>server.botInstalled?openSettings(server):inviteBot(server.id);
-   card.append(top,button);$("servers").append(card);
-  });
-  $("serverMessage").textContent=cachedServers.length?"":"No manageable servers found.";
-  try{const stats=await api("/api/dashboard/stats");if(stats.member_count!==undefined)$("memberCount").textContent=Number(stats.member_count).toLocaleString();if(stats.server_count!==undefined)$("protectedCount").textContent=stats.server_count}catch(e){}
- }catch(e){$("serverMessage").textContent=e.message}
-}
-function inviteBot(guildId){location.href="https://discord.com/oauth2/authorize?client_id="+BOT_CLIENT_ID+"&scope=bot%20applications.commands&permissions=0&guild_id="+encodeURIComponent(guildId)}
+ $("refreshServersBtn").disabled=true;
 
+ try{
+  const data=await api("/api/servers");
+  cachedServers=Array.isArray(data.servers)?data.servers:[];
+
+  $("serverCount").textContent=cachedServers.length;
+
+  const protectedServers=cachedServers.filter(s=>s.botInstalled);
+
+  $("protectedCount").textContent=protectedServers.length;
+
+  const members=protectedServers.reduce(
+   (total,server)=>total+(Number(server.memberCount)||0),0
+  );
+
+  $("memberCount").textContent=members.toLocaleString();
+
+  $("servers").replaceChildren();
+
+  cachedServers.forEach(server=>{
+   const card=document.createElement("div");
+   card.className="server";
+
+   const top=document.createElement("div");
+   top.className="server-top";
+
+   const img=document.createElement("img");
+   img.className="server-icon";
+   img.src=guildIcon(server);
+   img.alt="";
+   img.onerror=()=>{img.src="https://cdn.discordapp.com/embed/avatars/0.png"};
+
+   const info=document.createElement("div");
+   const name=document.createElement("div");
+   const status=document.createElement("div");
+
+   name.className="server-name";
+   name.textContent=server.name||"Unnamed server";
+
+   status.className="status";
+   status.textContent=server.botInstalled
+    ?"Bot is installed"
+    :"Bot not installed";
+
+   if(server.botInstalled)status.classList.add("online");
+
+   info.append(name,status);
+   top.append(img,info);
+
+   const button=document.createElement("button");
+   button.className="btn "+(server.botInstalled?"primary":"secondary");
+   button.textContent=server.botInstalled?"Configure":"Invite Bot";
+
+   button.onclick=()=>{
+    if(server.botInstalled)openSettings(server);
+    else inviteBot(server.id);
+   };
+
+   card.append(top,button);
+   $("servers").append(card);
+  });
+
+  $("serverMessage").textContent=
+   cachedServers.length?"":"No manageable servers found.";
+
+  /*
+   * Optional stats endpoint retained from the previous website.
+   * Failure does not prevent the server list from loading.
+   */
+  try{
+   const stats=await api("/api/dashboard/stats");
+
+   if(stats.member_count!==undefined){
+    $("memberCount").textContent=Number(stats.member_count).toLocaleString();
+   }
+
+   if(stats.server_count!==undefined){
+    $("protectedCount").textContent=Number(stats.server_count).toLocaleString();
+   }
+  }catch(error){}
+
+ }catch(error){
+  $("serverMessage").textContent=error.message;
+ }finally{
+  $("refreshServersBtn").disabled=false;
+ }
+}
+
+function inviteBot(guildId){
+ const url=
+  "https://discord.com/oauth2/authorize"+
+  "?client_id="+BOT_CLIENT_ID+
+  "&scope=bot%20applications.commands"+
+  "&permissions=0"+
+  "&guild_id="+encodeURIComponent(guildId);
+
+ location.href=url;
+}
+
+/* SERVER SETTINGS */
 async function openSettings(server){
- currentGuildId=String(server.id);$("settingsTitle").textContent=(server.name||"Server")+" — Settings";
- $("serverSection").classList.add("hidden");$("settingsSection").classList.remove("hidden");
+ currentGuildId=String(server.id);
+
+ $("settingsTitle").textContent=
+  (server.name||"Server")+" — Settings";
+
+ $("serverSection").classList.add("hidden");
+ $("settingsSection").classList.remove("hidden");
+
+ $("resourceMessage").classList.add("hidden");
+ $("resourceMessage").textContent="Loading server settings...";
+
  try{
   const [data,resources]=await Promise.all([
    api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)),
    api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/resources")
   ]);
+
   const settings=data.settings||data;
+
   guildResources=resources.resources||resources.data||resources;
-  guildResources.channels=Array.isArray(guildResources.channels)?guildResources.channels:[];
-  guildResources.roles=Array.isArray(guildResources.roles)?guildResources.roles:[];
+
+  guildResources.channels=Array.isArray(guildResources.channels)
+   ?guildResources.channels:[];
+  guildResources.roles=Array.isArray(guildResources.roles)
+   ?guildResources.roles:[];
+
   populateSettings(settings);
-  $("resourceMessage").classList.add("hidden");
- }catch(e){$("resourceMessage").textContent="Could not load settings/resources: "+e.message;$("resourceMessage").classList.remove("hidden")}
+  showSettingsPage("overview");
+
+ }catch(error){
+  $("resourceMessage").textContent=
+   "Could not load settings/resources: "+error.message;
+  $("resourceMessage").classList.remove("hidden");
+ }
 }
-function isText(c){return ["text","announcement",0,5,15,16].includes(c.type)}
-function isCategory(c){return c.type==="category"||c.type===4}
+
+function isText(channel){
+ return [
+  "text","announcement",0,5,15,16
+ ].includes(channel.type);
+}
+
+function isCategory(channel){
+ return channel.type==="category"||channel.type===4;
+}
+
 function fillChannel(id,selected,mode="text",multiple=false){
- const el=$(id);el.innerHTML="";
- const list=(guildResources.channels||[]).filter(c=>mode==="category"?isCategory(c):mode==="all"?!isCategory(c):isText(c));
- if(!multiple)el.append(makeOption("", "None selected",!selected));
- const values=new Set((Array.isArray(selected)?selected:[selected]).map(String));
- list.forEach(c=>{const o=makeOption(c.id,(mode==="category"?"▰ ":"# ")+(c.name||"channel"),values.has(String(c.id)));el.append(o)});
+ const element=$(id);
+ element.replaceChildren();
+
+ const channels=(guildResources.channels||[]).filter(channel=>{
+  if(mode==="category")return isCategory(channel);
+  if(mode==="all")return !isCategory(channel);
+  return isText(channel);
+ });
+
+ if(!multiple){
+  element.append(makeOption("","None selected",!selected));
+ }
+
+ const values=new Set(
+  (Array.isArray(selected)?selected:[selected]).map(String)
+ );
+
+ channels.forEach(channel=>{
+  const prefix=mode==="category"?"▰ ":"# ";
+  element.append(
+   makeOption(
+    channel.id,
+    prefix+(channel.name||"channel"),
+    values.has(String(channel.id))
+   )
+  );
+ });
 }
+
 function fillRoles(id,selected=[]){
- const el=$(id);el.innerHTML="";const values=new Set((selected||[]).map(String));
- (guildResources.roles||[]).forEach(r=>el.append(makeOption(r.id,"@"+r.name,values.has(String(r.id)))));
+ const element=$(id);
+ element.replaceChildren();
+
+ const values=new Set((selected||[]).map(String));
+
+ (guildResources.roles||[]).forEach(role=>{
+  element.append(
+   makeOption(
+    role.id,
+    "@"+(role.name||"role"),
+    values.has(String(role.id))
+   )
+  );
+ });
 }
-function getSelected(id){return Array.from($(id).selectedOptions).map(o=>o.value).filter(Boolean)}
-function populateSettings(s){
- $("automod").checked=s.automod!==false;$("blockLinks").checked=s.block_links===true;$("linksEnabled").checked=s.block_links===true;
- $("antiSpam").checked=s.anti_spam!==false;$("slowmodeEnabled").checked=s.slowmode_enabled===true;$("antiNuke").checked=s.anti_nuke===true;
- $("prefix").value=s.prefix||"!";$("spamLimit").value=s.spam_limit??6;$("mentionLimit").value=s.mention_limit??5;
- fillChannel("allowedLinkChannels",s.allowed_link_channels||[],"text",true);
- fillChannel("modlogChannel",s.modlog_channel||"");
- fillChannel("ticketCategory",s.ticket_category_id||"","category");
- fillChannel("ticketLogChannel",s.ticket_log_channel||"");
- fillRoles("ticketStaffRoles",s.ticket_staff_roles||[]);fillRoles("staffRoles",s.staff_role_ids||[]);
- $("overviewAutomod").textContent=$("automod").checked?"Enabled":"Disabled";
- $("overviewLinks").textContent=$("blockLinks").checked?"Enabled":"Disabled";
+
+function getSelected(id){
+ return Array.from($(id).selectedOptions)
+  .map(option=>option.value)
+  .filter(Boolean);
 }
+
+function populateSettings(settings){
+ $("automod").checked=settings.automod!==false;
+
+ $("blockLinks").checked=settings.block_links===true;
+ $("linksEnabled").checked=settings.block_links===true;
+
+ $("antiSpam").checked=settings.anti_spam!==false;
+ $("slowmodeEnabled").checked=settings.slowmode_enabled===true;
+ $("antiNuke").checked=settings.anti_nuke===true;
+
+ $("prefix").value=settings.prefix||"!";
+ $("spamLimit").value=settings.spam_limit??6;
+ $("mentionLimit").value=settings.mention_limit??5;
+
+ fillChannel(
+  "allowedLinkChannels",
+  settings.allowed_link_channels||[],
+  "text",
+  true
+ );
+
+ fillChannel("modlogChannel",settings.modlog_channel||"");
+ fillChannel("ticketCategory",settings.ticket_category_id||"","category");
+ fillChannel("ticketLogChannel",settings.ticket_log_channel||"");
+
+ fillRoles("ticketStaffRoles",settings.ticket_staff_roles||[]);
+ fillRoles("staffRoles",settings.staff_role_ids||[]);
+
+ updateOverview();
+}
+
+function updateOverview(){
+ setBadge("overviewAutomod",$("automod").checked);
+ setBadge("overviewLinks",$("linksEnabled").checked);
+ setBadge("overviewSpam",$("antiSpam").checked);
+ setBadge("overviewNuke",$("antiNuke").checked);
+}
+
 async function saveSettings(){
  if(!currentGuildId)return;
- const prefix=$("prefix").value.trim(),spam=Number($("spamLimit").value),mentions=Number($("mentionLimit").value);
- if(!prefix||prefix.length>5){$("moderationMessage").textContent="Prefix must be 1–5 characters.";return}
- if(!Number.isInteger(spam)||spam<2||spam>30){$("spamMessage").textContent="Spam limit must be 2–30.";return}
- if(!Number.isInteger(mentions)||mentions<1||mentions>50){$("automodMessage").textContent="Mention limit must be 1–50.";return}
+
+ const prefix=$("prefix").value.trim();
+ const spam=Number($("spamLimit").value);
+ const mentions=Number($("mentionLimit").value);
+
+ if(!prefix||prefix.length>5){
+  showSettingsPage("moderation");
+  $("moderationMessage").textContent="Prefix must be 1–5 characters.";
+  return;
+ }
+
+ if(!Number.isInteger(spam)||spam<2||spam>30){
+  showSettingsPage("spam");
+  $("spamMessage").textContent="Spam limit must be between 2 and 30.";
+  return;
+ }
+
+ if(!Number.isInteger(mentions)||mentions<1||mentions>50){
+  showSettingsPage("automod");
+  $("automodMessage").textContent="Mention limit must be between 1 and 50.";
+  return;
+ }
+
  const payload={
-  automod:$("automod").checked,block_links:$("linksEnabled").checked,prefix,
-  anti_spam:$("antiSpam").checked,anti_nuke:$("antiNuke").checked,
-  slowmode_enabled:$("slowmodeEnabled").checked,spam_limit:spam,mention_limit:mentions,
+  automod:$("automod").checked,
+  block_links:$("linksEnabled").checked,
+  prefix,
+  anti_spam:$("antiSpam").checked,
+  anti_nuke:$("antiNuke").checked,
+  slowmode_enabled:$("slowmodeEnabled").checked,
+  spam_limit:spam,
+  mention_limit:mentions,
   modlog_channel:$("modlogChannel").value||null,
   allowed_link_channels:getSelected("allowedLinkChannels"),
   staff_role_ids:getSelected("staffRoles"),
@@ -353,155 +1251,517 @@ async function saveSettings(){
   ticket_log_channel:$("ticketLogChannel").value||null,
   ticket_staff_roles:getSelected("ticketStaffRoles")
  };
- document.querySelectorAll(".save-settings").forEach(b=>b.disabled=true);
- try{const result=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/settings",{method:"PATCH",body:JSON.stringify(payload)});
-  document.querySelectorAll(".message").forEach(m=>{if(m.id.endsWith("Message")&&m.closest(".settings-page"))m.textContent=result.message||"Settings saved."});
-  $("overviewAutomod").textContent=payload.automod?"Enabled":"Disabled";$("overviewLinks").textContent=payload.block_links?"Enabled":"Disabled";
- }catch(e){alert(e.message)}finally{document.querySelectorAll(".save-settings").forEach(b=>b.disabled=false)}
-}
-document.querySelectorAll(".save-settings").forEach(b=>b.addEventListener("click",saveSettings));
-document.querySelectorAll(".setting-nav").forEach(b=>b.onclick=()=>showSettingsPage(b.dataset.page));
-function showSettingsPage(page){
- document.querySelectorAll(".settings-page").forEach(s=>s.classList.toggle("active",s.dataset.section===page));
- document.querySelectorAll(".setting-nav").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
-}
-$("backBtn").onclick=()=>{$("settingsSection").classList.add("hidden");$("serverSection").classList.remove("hidden");currentGuildId=null};
-$("blockLinks").onchange=()=>{$("linksEnabled").checked=$("blockLinks").checked};
-$("linksEnabled").onchange=()=>{$("blockLinks").checked=$("linksEnabled").checked};
 
+ const buttons=document.querySelectorAll(".save-settings");
+ buttons.forEach(button=>button.disabled=true);
+
+ try{
+  const result=await api(
+   "/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/settings",
+   {
+    method:"PATCH",
+    body:JSON.stringify(payload)
+   }
+  );
+
+  updateOverview();
+
+  const activePage=document.querySelector(".settings-page.active");
+  const message=activePage?.querySelector(".message");
+
+  if(message){
+   message.textContent=result.message||"Settings saved successfully.";
+  }
+
+  toast("Server settings saved.");
+
+ }catch(error){
+  const activePage=document.querySelector(".settings-page.active");
+  const message=activePage?.querySelector(".message");
+
+  if(message)message.textContent=error.message;
+  else toast(error.message);
+
+ }finally{
+  buttons.forEach(button=>button.disabled=false);
+ }
+}
+
+document.querySelectorAll(".save-settings").forEach(button=>{
+ button.addEventListener("click",saveSettings);
+});
+
+document.querySelectorAll(".setting-nav").forEach(button=>{
+ button.addEventListener("click",()=>{
+  showSettingsPage(button.dataset.page);
+ });
+});
+
+function showSettingsPage(page){
+ document.querySelectorAll(".settings-page").forEach(section=>{
+  section.classList.toggle("active",section.dataset.section===page);
+ });
+
+ document.querySelectorAll(".setting-nav").forEach(button=>{
+  button.classList.toggle("active",button.dataset.page===page);
+ });
+}
+
+$("backBtn").onclick=()=>{
+ $("settingsSection").classList.add("hidden");
+ $("serverSection").classList.remove("hidden");
+ currentGuildId=null;
+};
+
+$("blockLinks").onchange=()=>{
+ $("linksEnabled").checked=$("blockLinks").checked;
+ updateOverview();
+};
+
+$("linksEnabled").onchange=()=>{
+ $("blockLinks").checked=$("linksEnabled").checked;
+ updateOverview();
+};
+
+["automod","antiSpam","antiNuke"].forEach(id=>{
+ $(id).addEventListener("change",updateOverview);
+});
+
+/* GLOBAL BOT PROFILE */
 async function saveProfile(){
  if(String(currentUser?.id)!==OWNER_ID)return;
+
  const activity=$("activityText").value.trim();
- if(activity.length>128){$("profileMessage").textContent="Activity text is too long.";return}
+
+ if(activity.length>128){
+  $("profileMessage").textContent="Activity text is too long.";
+  return;
+ }
+
  $("saveProfileBtn").disabled=true;
- try{await api("/api/dashboard/profile",{method:"PATCH",body:JSON.stringify({status:$("botStatus").value,activity_type:$("activityType").value,activity})});$("profileMessage").textContent="Bot profile updated."}
- catch(e){$("profileMessage").textContent=e.message}finally{$("saveProfileBtn").disabled=false}
+
+ try{
+  await api("/api/dashboard/profile",{
+   method:"PATCH",
+   body:JSON.stringify({
+    status:$("botStatus").value,
+    activity_type:$("activityType").value,
+    activity
+   })
+  });
+
+  $("profileMessage").textContent="Bot profile updated.";
+  toast("Bot profile updated.");
+
+ }catch(error){
+  $("profileMessage").textContent=error.message;
+ }finally{
+  $("saveProfileBtn").disabled=false;
+ }
 }
 
 /* SUPPORT CENTRE */
-const categoryNames={bug:"Bug report",problem:"Problem report",staff:"Contact support staff",suggestion:"Suggestion"};
+const categoryNames={
+ bug:"Bug report",
+ problem:"Problem report",
+ staff:"Contact support staff",
+ suggestion:"Suggestion"
+};
+
 function showTicketForm(category){
  currentCategory=category;
- $("ticketFormTitle").textContent=categoryNames[category]||"Create a support ticket";
- $("ticketSubject").value="";$("ticketMessage").value="";$("ticketFormMessage").textContent="";
- $("ticketDetailPanel").classList.add("hidden");$("newTicketPanel").classList.remove("hidden");
- $("newTicketPanel").scrollIntoView({behavior:"smooth",block:"start"});
+
+ $("ticketFormTitle").textContent=
+  categoryNames[category]||"Create a support ticket";
+
+ $("ticketSubject").value="";
+ $("ticketMessage").value="";
+ $("ticketFormMessage").textContent="";
+
+ $("ticketDetailPanel").classList.add("hidden");
+ $("newTicketPanel").classList.remove("hidden");
+
+ $("newTicketPanel").scrollIntoView({
+  behavior:"smooth",
+  block:"start"
+ });
 }
-document.querySelectorAll("[data-category]").forEach(b=>b.addEventListener("click",()=>showTicketForm(b.dataset.category)));
-$("cancelTicketBtn").onclick=()=>{$("newTicketPanel").classList.add("hidden")};
+
+document.querySelectorAll("[data-category]").forEach(button=>{
+ button.addEventListener("click",()=>{
+  showTicketForm(button.dataset.category);
+ });
+});
+
+$("cancelTicketBtn").onclick=()=>{
+ $("newTicketPanel").classList.add("hidden");
+};
 
 async function submitTicket(){
- const subject=$("ticketSubject").value.trim(),message=$("ticketMessage").value.trim();
- if(!subject||!message){$("ticketFormMessage").textContent="Please enter a subject and message.";return}
- $("submitTicketBtn").disabled=true;$("ticketFormMessage").textContent="Submitting...";
+ const subject=$("ticketSubject").value.trim();
+ const message=$("ticketMessage").value.trim();
+
+ if(!subject||!message){
+  $("ticketFormMessage").textContent=
+   "Please enter a subject and message.";
+  return;
+ }
+
+ $("submitTicketBtn").disabled=true;
+ $("ticketFormMessage").textContent="Submitting...";
+
  try{
-  const result=await api("/api/support/tickets",{method:"POST",body:JSON.stringify({category:currentCategory,subject,message})});
+  const result=await api("/api/support/tickets",{
+   method:"POST",
+   body:JSON.stringify({
+    category:currentCategory,
+    subject,
+    message
+   })
+  });
+
   $("ticketFormMessage").textContent="Ticket submitted successfully.";
   $("newTicketPanel").classList.add("hidden");
+
   await loadSupportTickets();
+
   if(result.ticket)openTicket(result.ticket.id);
- }catch(e){$("ticketFormMessage").textContent=e.message}
- finally{$("submitTicketBtn").disabled=false}
+
+  toast("Support ticket submitted.");
+
+ }catch(error){
+  $("ticketFormMessage").textContent=error.message;
+ }finally{
+  $("submitTicketBtn").disabled=false;
+ }
 }
+
 $("submitTicketBtn").onclick=submitTicket;
 
 async function loadSupportTickets(){
  $("ticketsMessage").textContent="Loading support tickets...";
+ $("refreshTicketsBtn").disabled=true;
+
  try{
   const data=await api("/api/support/tickets");
+
   supportTickets=Array.isArray(data.tickets)?data.tickets:[];
   isSupportStaff=data.isStaff===true;
+
   renderTickets();
-  $("ticketsMessage").textContent=supportTickets.length?"":"No support tickets yet.";
+
+  $("ticketsMessage").textContent=
+   supportTickets.length?"":"No support tickets yet.";
+
   $("staffInbox").classList.toggle("hidden",!isSupportStaff);
- }catch(e){$("ticketsMessage").textContent="Could not load tickets: "+e.message}
+
+ }catch(error){
+  $("ticketsMessage").textContent=
+   "Could not load tickets: "+error.message;
+ }finally{
+  $("refreshTicketsBtn").disabled=false;
+ }
 }
+
 function renderTicketCard(ticket,container){
- const card=document.createElement("div");card.className="ticket";
- const top=document.createElement("div");top.className="ticket-top";
- const subject=document.createElement("strong");subject.textContent=ticket.subject||"Support ticket";
- const status=document.createElement("span");status.className="ticket-status"+(ticket.status==="closed"?" closed":"");status.textContent=ticket.status||"open";
+ const card=document.createElement("div");
+ card.className="ticket";
+
+ const top=document.createElement("div");
+ top.className="ticket-top";
+
+ const subject=document.createElement("strong");
+ subject.textContent=ticket.subject||"Support ticket";
+
+ const status=document.createElement("span");
+ status.className="ticket-status"+
+  (ticket.status==="closed"?" closed":"");
+ status.textContent=ticket.status||"open";
+
  top.append(subject,status);
- const meta=document.createElement("p");meta.className="muted";meta.style.fontSize="12px";meta.textContent=(categoryNames[ticket.category]||ticket.category||"Support")+" · "+new Date(ticket.createdAt||Date.now()).toLocaleString();
- card.append(top,meta);card.onclick=()=>openTicket(ticket.id);container.append(card);
+
+ const meta=document.createElement("p");
+ meta.className="muted";
+ meta.style.fontSize="12px";
+
+ meta.textContent=
+  (categoryNames[ticket.category]||ticket.category||"Support")+
+  " · "+
+  new Date(ticket.createdAt||Date.now()).toLocaleString();
+
+ card.append(top,meta);
+ card.onclick=()=>openTicket(ticket.id);
+
+ container.append(card);
 }
+
 function renderTickets(){
- $("ticketsList").innerHTML="";supportTickets.forEach(t=>renderTicketCard(t,$("ticketsList")));
- $("staffTicketsList").innerHTML="";
- if(isSupportStaff)supportTickets.forEach(t=>renderTicketCard(t,$("staffTicketsList")));
+ $("ticketsList").replaceChildren();
+
+ supportTickets.forEach(ticket=>{
+  renderTicketCard(ticket,$("ticketsList"));
+ });
+
+ $("staffTicketsList").replaceChildren();
+
+ if(isSupportStaff){
+  supportTickets.forEach(ticket=>{
+   renderTicketCard(ticket,$("staffTicketsList"));
+  });
+ }
 }
+
 async function openTicket(id){
  try{
-  const data=await api("/api/support/tickets/"+encodeURIComponent(id));
+  const data=await api(
+   "/api/support/tickets/"+encodeURIComponent(id)
+  );
+
   currentTicket=data.ticket||data;
   const ticket=currentTicket;
-  $("detailSubject").textContent=ticket.subject||"Support ticket";
-  $("detailMeta").textContent="#"+ticket.id+" · "+(categoryNames[ticket.category]||ticket.category)+" · "+(ticket.status||"open");
-  $("ticketConversation").innerHTML="";
-  const original=document.createElement("div");original.className="reply";
-  const title=document.createElement("strong");title.textContent=ticket.user?.username||"You";
-  const date=document.createElement("small");date.textContent=" · "+new Date(ticket.createdAt||Date.now()).toLocaleString();
-  const body=document.createElement("p");body.style.marginTop="10px";body.textContent=ticket.message||"";
-  original.append(title,date,body);$("ticketConversation").append(original);
-  (ticket.replies||[]).forEach(r=>{
-   const box=document.createElement("div");box.className="reply"+(r.staff?" staff":"");
-   const name=document.createElement("strong");name.textContent=r.user?.username||(r.staff?"Support staff":"User");
-   const when=document.createElement("small");when.textContent=" · "+new Date(r.createdAt||Date.now()).toLocaleString();
-   const text=document.createElement("p");text.style.marginTop="10px";text.textContent=r.message||"";
-   box.append(name,when,text);$("ticketConversation").append(box);
+
+  $("detailSubject").textContent=
+   ticket.subject||"Support ticket";
+
+  $("detailMeta").textContent=
+   "#"+ticket.id+
+   " · "+
+   (categoryNames[ticket.category]||ticket.category||"Support")+
+   " · "+
+   (ticket.status||"open");
+
+  $("ticketConversation").replaceChildren();
+
+  const original=document.createElement("div");
+  original.className="reply";
+
+  const title=document.createElement("strong");
+  title.textContent=ticket.user?.username||"You";
+
+  const date=document.createElement("small");
+  date.textContent=
+   " · "+new Date(ticket.createdAt||Date.now()).toLocaleString();
+
+  const body=document.createElement("p");
+  body.style.marginTop="10px";
+  body.textContent=ticket.message||"";
+
+  original.append(title,date,body);
+  $("ticketConversation").append(original);
+
+  (ticket.replies||[]).forEach(reply=>{
+   const box=document.createElement("div");
+   box.className="reply"+(reply.staff?" staff":"");
+
+   const name=document.createElement("strong");
+   name.textContent=
+    reply.user?.username||(reply.staff?"Support staff":"User");
+
+   const when=document.createElement("small");
+   when.textContent=
+    " · "+new Date(reply.createdAt||Date.now()).toLocaleString();
+
+   const text=document.createElement("p");
+   text.style.marginTop="10px";
+   text.textContent=reply.message||"";
+
+   box.append(name,when,text);
+   $("ticketConversation").append(box);
   });
+
   const closed=ticket.status==="closed";
-  $("ticketReply").disabled=closed;$("sendReplyBtn").disabled=closed;
-  $("closeTicketBtn").classList.toggle("hidden",!isSupportStaff||closed);
-  $("reopenTicketBtn").classList.toggle("hidden",!isSupportStaff||!closed);
-  $("ticketDetailPanel").classList.remove("hidden");$("newTicketPanel").classList.add("hidden");
-  $("ticketDetailPanel").scrollIntoView({behavior:"smooth",block:"start"});
- }catch(e){alert(e.message)}
+
+  $("ticketReply").disabled=closed;
+  $("sendReplyBtn").disabled=closed;
+
+  $("closeTicketBtn").classList.toggle(
+   "hidden",!isSupportStaff||closed
+  );
+
+  $("reopenTicketBtn").classList.toggle(
+   "hidden",!isSupportStaff||!closed
+  );
+
+  $("replyMessage").textContent="";
+  $("ticketReply").value="";
+
+  $("ticketDetailPanel").classList.remove("hidden");
+  $("newTicketPanel").classList.add("hidden");
+
+  $("ticketDetailPanel").scrollIntoView({
+   behavior:"smooth",
+   block:"start"
+  });
+
+ }catch(error){
+  toast(error.message);
+ }
 }
-$("closeDetailBtn").onclick=()=>{$("ticketDetailPanel").classList.add("hidden");$("supportSection").scrollIntoView({behavior:"smooth"})};
+
+$("closeDetailBtn").onclick=()=>{
+ $("ticketDetailPanel").classList.add("hidden");
+ $("supportSection").scrollIntoView({behavior:"smooth"});
+};
 
 async function sendReply(){
  if(!currentTicket)return;
- const message=$("ticketReply").value.trim();if(!message){$("replyMessage").textContent="Write a reply first.";return}
+
+ const message=$("ticketReply").value.trim();
+
+ if(!message){
+  $("replyMessage").textContent="Write a reply first.";
+  return;
+ }
+
  $("sendReplyBtn").disabled=true;
+
  try{
-  await api("/api/support/tickets/"+encodeURIComponent(currentTicket.id)+"/replies",{method:"POST",body:JSON.stringify({message})});
-  $("ticketReply").value="";$("replyMessage").textContent="Reply sent.";
-  await loadSupportTickets();await openTicket(currentTicket.id);
- }catch(e){$("replyMessage").textContent=e.message}
- finally{$("sendReplyBtn").disabled=false}
+  await api(
+   "/api/support/tickets/"+
+   encodeURIComponent(currentTicket.id)+
+   "/replies",
+   {
+    method:"POST",
+    body:JSON.stringify({message})
+   }
+  );
+
+  $("ticketReply").value="";
+  $("replyMessage").textContent="Reply sent.";
+
+  await loadSupportTickets();
+  await openTicket(currentTicket.id);
+
+  toast("Reply sent.");
+
+ }catch(error){
+  $("replyMessage").textContent=error.message;
+ }finally{
+  $("sendReplyBtn").disabled=false;
+ }
 }
+
 $("sendReplyBtn").onclick=sendReply;
+
 async function updateTicketStatus(status){
  if(!currentTicket)return;
+
  try{
-  await api("/api/support/tickets/"+encodeURIComponent(currentTicket.id),{method:"PATCH",body:JSON.stringify({status})});
-  await loadSupportTickets();await openTicket(currentTicket.id);
- }catch(e){$("replyMessage").textContent=e.message}
+  await api(
+   "/api/support/tickets/"+encodeURIComponent(currentTicket.id),
+   {
+    method:"PATCH",
+    body:JSON.stringify({status})
+   }
+  );
+
+  await loadSupportTickets();
+  await openTicket(currentTicket.id);
+
+  toast(status==="closed"?"Ticket closed.":"Ticket reopened.");
+
+ }catch(error){
+  $("replyMessage").textContent=error.message;
+ }
 }
+
 $("closeTicketBtn").onclick=()=>updateTicketStatus("closed");
 $("reopenTicketBtn").onclick=()=>updateTicketStatus("open");
 
+/* LOGOUT */
 async function logout(){
- try{await api("/auth/logout",{method:"POST",body:"{}"})}catch(e){}
+ try{
+  await api("/auth/logout",{
+   method:"POST",
+   body:"{}"
+  });
+ }catch(error){}
+
  location.reload();
 }
+
+/* THEME */
 function applyTheme(theme){
- const light=theme==="light";document.body.classList.toggle("light",light);
- document.querySelector('meta[name="theme-color"]').content=light?"#f3f5f7":"#101114";
- try{localStorage.setItem("rss-theme",light?"light":"dark")}catch(e){}
+ const light=theme==="light";
+
+ document.body.classList.toggle("light",light);
+
+ document.querySelector('meta[name="theme-color"]').content=
+  light?"#f3f5f7":"#101114";
+
+ try{
+  localStorage.setItem("rss-theme",light?"light":"dark");
+ }catch(error){}
 }
-try{applyTheme(localStorage.getItem("rss-theme")||"dark")}catch(e){applyTheme("dark")}
-$("darkTheme").onclick=()=>applyTheme("dark");$("lightTheme").onclick=()=>applyTheme("light");
-$("menuButton").onclick=()=>{$("drawer").classList.add("open");$("drawerOverlay").classList.add("open")};
-function closeDrawer(){$("drawer").classList.remove("open");$("drawerOverlay").classList.remove("open")}
-$("closeDrawer").onclick=closeDrawer;$("drawerOverlay").onclick=closeDrawer;
+
+try{
+ applyTheme(localStorage.getItem("rss-theme")||"dark");
+}catch(error){
+ applyTheme("dark");
+}
+
+$("darkTheme").onclick=()=>{
+ applyTheme("dark");
+ toast("Dark theme enabled.");
+};
+
+$("lightTheme").onclick=()=>{
+ applyTheme("light");
+ toast("Light theme enabled.");
+};
+
+/* LANGUAGE PREFERENCE */
+try{
+ $("languageSelect").value=
+  localStorage.getItem("rss-language")||"en";
+}catch(error){}
+
+$("languageSelect").onchange=event=>{
+ try{
+  localStorage.setItem("rss-language",event.target.value);
+ }catch(error){}
+ toast("Language preference saved.");
+};
+
+/* DRAWER */
+$("menuButton").onclick=()=>{
+ $("drawer").classList.add("open");
+ $("drawerOverlay").classList.add("open");
+};
+
+function closeDrawer(){
+ $("drawer").classList.remove("open");
+ $("drawerOverlay").classList.remove("open");
+}
+
+$("closeDrawer").onclick=closeDrawer;
+$("drawerOverlay").onclick=closeDrawer;
+
+document.querySelectorAll(".drawer-link[href^='#']").forEach(link=>{
+ link.addEventListener("click",closeDrawer);
+});
+
 $("drawerLogout").onclick=logout;
+
+/* BUTTONS */
 $("retryBtn").onclick=startDashboard;
 $("refreshServersBtn").onclick=loadServers;
 $("refreshTicketsBtn").onclick=loadSupportTickets;
 $("saveProfileBtn").onclick=saveProfile;
-$("languageSelect").onchange=e=>{try{localStorage.setItem("rss-language",e.target.value)}catch(err){}};
+
+/* SCROLL PROGRESS */
+window.addEventListener("scroll",()=>{
+ const scrollable=
+  document.documentElement.scrollHeight-window.innerHeight;
+
+ const progress=scrollable>0
+  ?(window.scrollY/scrollable)*100
+  :0;
+
+ $("scrollProgress").style.width=progress+"%";
+},{passive:true});
+
+/* START */
 startDashboard();
 </script>
 </body>
