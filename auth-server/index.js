@@ -344,6 +344,13 @@ function sendError(res, error) {
 
   const status = Number(error.status) || 500;
 
+  if (status === 429 && error.retryAfter) {
+    res.setHeader(
+      "Retry-After",
+      String(Math.ceil(Number(error.retryAfter)))
+    );
+  }
+
   res.status(status).json({
     error: status === 500
       ? "The dashboard could not complete that request."
@@ -352,14 +359,19 @@ function sendError(res, error) {
 }
 
 // ==========================================
-// DISCORD API
+// DISCORD API WITH CACHE AND REQUEST SHARING
 // ==========================================
 
 async function discordRequest(url, options = {}) {
   return fetch(DISCORD_API + url, options);
 }
 
-async function getUserGuilds(req) {
+const guildCache = new Map();
+const guildRequests = new Map();
+
+const GUILD_CACHE_DURATION = 60 * 1000;
+
+async function fetchGuildsFromDiscord(req) {
   const response = await discordRequest(
     "/users/@me/guilds",
     {
@@ -370,6 +382,8 @@ async function getUserGuilds(req) {
     }
   );
 
+  const data = await response.json().catch(() => null);
+
   if (response.status === 401) {
     const error = new Error(
       "Your Discord session expired. Please log in again."
@@ -378,16 +392,82 @@ async function getUserGuilds(req) {
     throw error;
   }
 
-  if (!response.ok) {
+  if (response.status === 429) {
     const error = new Error(
-      "Could not retrieve your Discord servers."
+      "Discord is temporarily rate-limiting requests. Please try again shortly."
+    );
+    error.status = 429;
+    error.retryAfter = data?.retry_after || null;
+    throw error;
+  }
+
+  if (!response.ok) {
+    console.error("Discord guild request failed:", {
+      status: response.status,
+      message: data?.message || "Unknown Discord API error"
+    });
+
+    const error = new Error(
+      `Discord server retrieval failed (HTTP ${response.status}).`
     );
     error.status = 502;
     throw error;
   }
 
-  return response.json();
+  if (!Array.isArray(data)) {
+    const error = new Error(
+      "Discord returned an unexpected server list."
+    );
+    error.status = 502;
+    throw error;
+  }
+
+  return data;
 }
+
+async function getUserGuilds(req) {
+  const userId = String(req.session.user.id);
+  const now = Date.now();
+
+  const cached = guildCache.get(userId);
+
+  if (
+    cached &&
+    now - cached.timestamp < GUILD_CACHE_DURATION
+  ) {
+    return cached.guilds;
+  }
+
+  const existingRequest = guildRequests.get(userId);
+
+  if (existingRequest) {
+    return existingRequest;
+  }
+
+  const request = fetchGuildsFromDiscord(req);
+
+  guildRequests.set(userId, request);
+
+  try {
+    const guilds = await request;
+
+    guildCache.set(userId, {
+      guilds,
+      timestamp: Date.now()
+    });
+
+    return guilds;
+
+  } finally {
+    if (guildRequests.get(userId) === request) {
+      guildRequests.delete(userId);
+    }
+  }
+}
+
+// ==========================================
+// GUILD PERMISSIONS
+// ==========================================
 
 function canManageGuild(guild) {
   if (guild.owner) return true;
@@ -414,6 +494,7 @@ async function checkGuildAccess(req, guildId) {
   }
 
   const guilds = await getUserGuilds(req);
+
   const guild = guilds.find(
     item => String(item.id) === String(guildId)
   );
@@ -789,7 +870,6 @@ app.patch(
       const body = req.body || {};
       const settings = {};
 
-      // Prefix
       if (body.prefix !== undefined) {
         if (
           typeof body.prefix !== "string" ||
@@ -804,7 +884,6 @@ app.patch(
         settings.prefix = body.prefix.trim();
       }
 
-      // Boolean settings
       const booleanKeys = [
         "automod",
         "block_links",
@@ -825,7 +904,6 @@ app.patch(
         }
       }
 
-      // Numeric settings
       const numericRules = {
         spam_limit: { min: 2, max: 30 },
         mention_limit: { min: 1, max: 50 }
@@ -847,7 +925,6 @@ app.patch(
         }
       }
 
-      // Channel ID settings
       const singleChannelKeys = [
         "modlog_channel",
         "ticket_category_id",
@@ -869,7 +946,6 @@ app.patch(
         }
       }
 
-      // Channel and role arrays
       const arrayKeys = [
         "allowed_link_channels",
         "staff_role_ids",
