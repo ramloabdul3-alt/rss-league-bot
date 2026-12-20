@@ -125,6 +125,113 @@ textarea.field{min-height:120px;resize:vertical}
 }
 .field-help{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+
+/* WORLD CLOCK */
+.world-clock{
+ width:92%;
+ max-width:1180px;
+ margin:22px auto 0;
+ padding:20px;
+ background:var(--panel);
+ border:1px solid var(--border);
+ border-radius:15px;
+}
+.clock-heading{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:12px;
+ margin-bottom:16px;
+}
+.clock-heading h2{margin:0}
+.clock-live{
+ display:flex;
+ align-items:center;
+ gap:7px;
+ color:var(--green);
+ font-size:11px;
+ font-weight:800;
+ letter-spacing:1px;
+}
+.clock-live:before{
+ content:"";
+ width:7px;
+ height:7px;
+ background:var(--green);
+ border-radius:50%;
+ box-shadow:0 0 9px #68c99a88;
+}
+.clock-grid{
+ display:grid;
+ grid-template-columns:repeat(4,minmax(0,1fr));
+ gap:12px;
+}
+.clock-card{
+ background:var(--panel2);
+ border:1px solid var(--border);
+ border-radius:11px;
+ padding:15px;
+ min-width:0;
+}
+.clock-city{
+ font-size:13px;
+ font-weight:800;
+ overflow-wrap:anywhere;
+}
+.clock-country{
+ font-size:11px;
+ color:var(--muted);
+ margin-top:3px;
+}
+.clock-time{
+ font-size:clamp(19px,2.5vw,25px);
+ font-weight:800;
+ letter-spacing:-.7px;
+ margin-top:12px;
+ font-variant-numeric:tabular-nums;
+ color:var(--green);
+}
+.clock-date{
+ color:var(--muted);
+ font-size:11px;
+ margin-top:5px;
+}
+.clock-zone{
+ color:var(--muted);
+ font-size:10px;
+ margin-top:8px;
+ overflow-wrap:anywhere;
+}
+.clock-local{
+ border-color:#68c99a66;
+}
+.clock-local .clock-city:after{
+ content:"YOUR DEVICE";
+ color:var(--green);
+ font-size:9px;
+ margin-left:7px;
+ letter-spacing:.5px;
+}
+.clock-footer{
+ margin-top:14px;
+ color:var(--muted);
+ font-size:11px;
+ line-height:1.5;
+}
+@media(max-width:850px){
+ .clock-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:550px){
+ .clock-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .world-clock{padding:15px}
+ .clock-card{padding:12px}
+ .clock-time{font-size:19px}
+}
+@media(max-width:350px){
+ .clock-grid{grid-template-columns:1fr}
+}
+
 .login-screen{
  min-height:calc(100vh - 140px);
  display:flex;
@@ -471,6 +578,28 @@ textarea.field{min-height:120px;resize:vertical}
   <button id="menuButton" class="menu-button" aria-label="Open menu">☰</button>
  </div>
 </nav>
+
+<!-- WORLD CLOCK: visible to everyone, including logged-out visitors -->
+<section class="world-clock" aria-label="World clock">
+ <div class="clock-heading">
+  <div>
+   <h2>World Clock</h2>
+   <p class="muted" style="font-size:12px">Current local times around the world</p>
+  </div>
+  <span class="clock-live">LIVE WORLD TIME</span>
+ </div>
+
+ <div id="worldClockGrid" class="clock-grid">
+  <div class="clock-card">
+   <div class="clock-city">Loading world clock...</div>
+   <div class="clock-time">--:--:--</div>
+  </div>
+ </div>
+
+ <p class="clock-footer">
+  Times are calculated using each city's official time zone and update automatically.
+ </p>
+</section>
 
 <div id="drawerOverlay" class="drawer-overlay"></div>
 
@@ -841,6 +970,110 @@ textarea.field{min-height:120px;resize:vertical}
 <script>
 "use strict";
 
+/* WORLD CLOCK */
+const WORLD_CITIES=[
+ {city:"Nairobi",country:"Kenya",zone:"Africa/Nairobi"},
+ {city:"London",country:"United Kingdom",zone:"Europe/London"},
+ {city:"New York",country:"United States",zone:"America/New_York"},
+ {city:"Los Angeles",country:"United States",zone:"America/Los_Angeles"},
+ {city:"Dubai",country:"United Arab Emirates",zone:"Asia/Dubai"},
+ {city:"Tokyo",country:"Japan",zone:"Asia/Tokyo"},
+ {city:"Sydney",country:"Australia",zone:"Australia/Sydney"},
+ {city:"Singapore",country:"Singapore",zone:"Asia/Singapore"},
+ {city:"Mumbai",country:"India",zone:"Asia/Kolkata"},
+ {city:"Cairo",country:"Egypt",zone:"Africa/Cairo"},
+ {city:"Johannesburg",country:"South Africa",zone:"Africa/Johannesburg"},
+ {city:"Toronto",country:"Canada",zone:"America/Toronto"}
+];
+
+const clockFormatters=new Map();
+
+function getClockFormatter(zone,options){
+ const key=zone+JSON.stringify(options);
+ if(!clockFormatters.has(key)){
+  clockFormatters.set(
+   key,
+   new Intl.DateTimeFormat(undefined,{
+    timeZone:zone,
+    ...options
+   })
+  );
+ }
+ return clockFormatters.get(key);
+}
+
+function renderWorldClock(){
+ const grid=document.getElementById("worldClockGrid");
+ if(!grid)return;
+
+ const now=new Date();
+ const localZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+ const cities=[
+  {
+   city:"Your local time",
+   country:"Detected from your device",
+   zone:localZone,
+   local:true
+  },
+  ...WORLD_CITIES
+ ];
+
+ const fragment=document.createDocumentFragment();
+
+ cities.forEach(place=>{
+  const card=document.createElement("article");
+  card.className="clock-card"+(place.local?" clock-local":"");
+
+  const city=document.createElement("div");
+  city.className="clock-city";
+  city.textContent=place.city;
+
+  const country=document.createElement("div");
+  country.className="clock-country";
+  country.textContent=place.country;
+
+  const time=document.createElement("div");
+  time.className="clock-time";
+
+  const date=document.createElement("div");
+  date.className="clock-date";
+
+  const zone=document.createElement("div");
+  zone.className="clock-zone";
+
+  try{
+   time.textContent=getClockFormatter(place.zone,{
+    hour:"2-digit",
+    minute:"2-digit",
+    second:"2-digit",
+    hour12:true
+   }).format(now);
+
+   date.textContent=getClockFormatter(place.zone,{
+    weekday:"short",
+    year:"numeric",
+    month:"short",
+    day:"numeric"
+   }).format(now);
+
+   zone.textContent=place.zone;
+  }catch(error){
+   time.textContent="Unavailable";
+   date.textContent="Time zone unavailable";
+   zone.textContent=place.zone;
+  }
+
+  card.append(city,country,time,date,zone);
+  fragment.append(card);
+ });
+
+ grid.replaceChildren(fragment);
+}
+
+renderWorldClock();
+setInterval(renderWorldClock,1000);
+
 /* Existing authentication service and API routes are preserved. */
 const AUTH="https://rss-league-auth.onrender.com";
 const OWNER_ID="1510670623754686514";
@@ -913,13 +1146,6 @@ function makeOption(value,label,selected){
  option.textContent=label;
  option.selected=selected;
  return option;
-}
-
-function setBadge(id,enabled){
- const el=$(id);
- if(!el)return;
- el.textContent=enabled?"Enabled":"Disabled";
- el.style.color=enabled?"var(--green)":"var(--muted)";
 }
 
 /* AUTHENTICATION */
@@ -1037,10 +1263,6 @@ async function loadServers(){
   $("serverMessage").textContent=
    cachedServers.length?"":"No manageable servers found.";
 
-  /*
-   * Optional stats endpoint retained from the previous website.
-   * Failure does not prevent the server list from loading.
-   */
   try{
    const stats=await api("/api/dashboard/stats");
 
@@ -1285,6 +1507,13 @@ async function saveSettings(){
  }finally{
   buttons.forEach(button=>button.disabled=false);
  }
+}
+
+function setBadge(id,enabled){
+ const el=$(id);
+ if(!el)return;
+ el.textContent=enabled?"Enabled":"Disabled";
+ el.style.color=enabled?"var(--green)":"var(--muted)";
 }
 
 document.querySelectorAll(".save-settings").forEach(button=>{
@@ -1766,3 +1995,4 @@ startDashboard();
 </script>
 </body>
 </html>
+ 
