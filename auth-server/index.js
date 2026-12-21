@@ -1,4 +1,3 @@
-
 const express = require("express");
 const session = require("express-session");
 const cors = require("cors");
@@ -515,17 +514,26 @@ async function botApi(apiPath, options = {}) {
     throw error;
   }
 
-  const response = await fetch(
-    BOT_API_URL.replace(/\/+$/, "") + apiPath,
-    {
-      ...options,
-      headers: {
-        Authorization: `Bearer ${DASHBOARD_API_SECRET}`,
-        "Content-Type": "application/json",
-        ...(options.headers || {})
+  let response;
+
+  try {
+    response = await fetch(
+      BOT_API_URL.replace(/\/+$/, "") + apiPath,
+      {
+        ...options,
+        signal: options.signal || AbortSignal.timeout(8000),
+        headers: {
+          Authorization: `Bearer ${DASHBOARD_API_SECRET}`,
+          "Content-Type": "application/json",
+          ...(options.headers || {})
+        }
       }
-    }
-  );
+    );
+  } catch (cause) {
+    const error = new Error("The bot did not respond in time.");
+    error.status = 504;
+    throw error;
+  }
 
   const data = await response.json().catch(() => ({}));
 
@@ -545,6 +553,92 @@ function getBotGuildList(data) {
   if (Array.isArray(data)) return data;
   if (Array.isArray(data.guilds)) return data.guilds;
   return [];
+}
+
+// ==========================================
+// BOT SERVER LIST AND MEMBER COUNTS
+// Source: the bot's own /api/guilds data.
+// Cached for 30 seconds, shared between simultaneous requests,
+// and reused for up to 30 minutes if the bot is unreachable.
+// Unknown counts are null, never 0.
+// ==========================================
+
+const BOT_GUILDS_TTL = 30 * 1000;
+const BOT_GUILDS_STALE_MAX = 30 * 60 * 1000;
+
+let botGuildsCache = null;
+let botGuildsRequest = null;
+
+function cleanCount(value) {
+  const number =
+    typeof value === "string" && value.trim() !== ""
+      ? Number(value)
+      : value;
+
+  // A Discord server always has at least 1 member,
+  // so 0 or invalid values mean "unknown".
+  return Number.isInteger(number) && number > 0 ? number : null;
+}
+
+async function loadBotGuilds() {
+  const data = await botApi("/api/guilds");
+  const previous = botGuildsCache?.map;
+  const now = Date.now();
+  const map = new Map();
+
+  for (const guild of getBotGuildList(data)) {
+    const id = String(guild.id);
+    const count = cleanCount(guild.member_count ?? guild.memberCount);
+    const before = previous?.get(id);
+
+    if (count !== null) {
+      map.set(id, { count, countAt: now, carried: false });
+    } else if (before?.count) {
+      map.set(id, {
+        count: before.count,
+        countAt: before.countAt,
+        carried: true
+      });
+    } else {
+      map.set(id, { count: null, countAt: null, carried: false });
+    }
+  }
+
+  botGuildsCache = { map, fetchedAt: now };
+  return botGuildsCache;
+}
+
+async function getBotGuilds() {
+  const now = Date.now();
+
+  if (botGuildsCache && now - botGuildsCache.fetchedAt < BOT_GUILDS_TTL) {
+    return { ...botGuildsCache, stale: false };
+  }
+
+  if (!botGuildsRequest) {
+    botGuildsRequest = loadBotGuilds().finally(() => {
+      botGuildsRequest = null;
+    });
+  }
+
+  try {
+    const fresh = await botGuildsRequest;
+    return { ...fresh, stale: false };
+
+  } catch (error) {
+    if (
+      botGuildsCache &&
+      now - botGuildsCache.fetchedAt < BOT_GUILDS_STALE_MAX
+    ) {
+      console.error(
+        "Bot API unavailable, using last known data:",
+        error.message
+      );
+      return { ...botGuildsCache, stale: true };
+    }
+
+    throw error;
+  }
 }
 
 // ==========================================
@@ -721,22 +815,26 @@ app.get("/api/servers", requireLogin, async (req, res) => {
   try {
     const guilds = await getUserGuilds(req);
     const manageableGuilds = guilds.filter(canManageGuild);
+    const bot = await getBotGuilds();
 
-    const botData = await botApi("/api/guilds");
-    const botGuilds = getBotGuildList(botData);
+    const servers = manageableGuilds.map(guild => {
+      const info = bot.map.get(String(guild.id));
 
-    const botGuildIds = new Set(
-      botGuilds.map(guild => String(guild.id))
-    );
-
-    const servers = manageableGuilds.map(guild => ({
-      id: guild.id,
-      name: guild.name,
-      icon: guild.icon,
-      owner: guild.owner,
-      botInstalled: botGuildIds.has(String(guild.id)),
-      memberCount: guild.approximate_member_count || null
-    }));
+      return {
+        id: guild.id,
+        name: guild.name,
+        icon: guild.icon,
+        owner: guild.owner,
+        botInstalled: Boolean(info),
+        memberCount: info ? info.count : null,
+        memberCountUpdatedAt: info?.countAt
+          ? new Date(info.countAt).toISOString()
+          : null,
+        memberCountStale: Boolean(
+          info && (bot.stale || info.carried)
+        )
+      };
+    });
 
     res.json({ servers });
 
@@ -756,28 +854,41 @@ app.get(
     try {
       const userGuilds = await getUserGuilds(req);
       const manageable = userGuilds.filter(canManageGuild);
+      const bot = await getBotGuilds();
 
-      const botData = await botApi("/api/guilds");
-      const botGuilds = getBotGuildList(botData);
+      let total = 0;
+      let known = 0;
+      let unavailable = 0;
+      let installed = 0;
+      let stale = false;
 
-      const manageableIds = new Set(
-        manageable.map(g => String(g.id))
-      );
+      for (const guild of manageable) {
+        const info = bot.map.get(String(guild.id));
 
-      const protectedGuilds = botGuilds.filter(
-        g => manageableIds.has(String(g.id))
-      );
+        if (!info) continue;
 
-      const memberCount = protectedGuilds.reduce(
-        (total, guild) =>
-          total + (Number(guild.member_count || guild.memberCount) || 0),
-        0
-      );
+        installed++;
+
+        if (info.count === null) {
+          unavailable++;
+          continue;
+        }
+
+        total += info.count;
+        known++;
+
+        if (bot.stale || info.carried) {
+          stale = true;
+        }
+      }
 
       res.json({
         server_count: manageable.length,
-        protected_count: protectedGuilds.length,
-        member_count: memberCount
+        protected_count: installed,
+        member_count: known ? total : null,
+        member_count_partial: unavailable > 0,
+        member_count_stale: stale,
+        updated_at: new Date(bot.fetchedAt).toISOString()
       });
 
     } catch (error) {
