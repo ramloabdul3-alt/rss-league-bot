@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -670,6 +669,7 @@ textarea.field{min-height:120px;resize:vertical}
    <div class="stat-icon">M</div>
    <span>Members across protected servers</span>
    <strong id="memberCount">—</strong>
+   <span id="memberNote" style="display:block;margin-top:6px"></span>
   </div>
  </section>
 
@@ -717,6 +717,10 @@ textarea.field{min-height:120px;resize:vertical}
       <p class="muted">These settings apply to this server only.</p>
       <div class="info-note">
        RSS League Security needs the appropriate Discord permissions and role position to moderate members and manage server settings.
+      </div>
+      <div class="settings-row">
+       <div><strong>Members</strong><p>Member count for this server</p></div>
+       <span id="overviewMembers" class="badge">—</span>
       </div>
       <div class="settings-row">
        <div><strong>AutoMod</strong><p>Automatic message moderation</p></div>
@@ -1194,93 +1198,110 @@ async function startDashboard(){
  }
 }
 
-/* SERVER LIST */
-async function loadServers(){
- $("serverMessage").textContent="Loading servers...";
- $("refreshServersBtn").disabled=true;
+/* SERVER LIST AND MEMBER COUNTS */
+const lastGood=new Map();
+let loadingServers=null,lastServerFetch=0;
 
+function cleanCount(v){
+ return typeof v==="number"&&Number.isFinite(v)&&v>=0?Math.floor(v):null;
+}
+
+function countInfo(server){
+ const now=Date.now(),fresh=cleanCount(server.memberCount);
+ if(fresh!==null){
+  const at=Date.parse(server.memberCountUpdatedAt)||now;
+  lastGood.set(String(server.id),{count:fresh,at});
+  return {count:fresh,outdated:server.memberCountStale===true||now-at>600000};
+ }
+ const prev=lastGood.get(String(server.id));
+ return prev?{count:prev.count,outdated:true}:{count:null,outdated:false};
+}
+
+function countText(i){
+ return i.count===null?"Unavailable":i.count.toLocaleString()+(i.outdated?" (may be outdated)":"");
+}
+
+function renderMemberTotals(){
+ const infos=cachedServers.filter(s=>s.botInstalled).map(countInfo);
+ const known=infos.filter(i=>i.count!==null);
+ if(!known.length){
+  $("memberCount").textContent=infos.length?"Unavailable":"—";
+  $("memberNote").textContent="";
+ }else{
+  $("memberCount").textContent=known.reduce((t,i)=>t+i.count,0).toLocaleString();
+  const missing=infos.length-known.length;
+  $("memberNote").textContent=missing?`Partial: ${missing} server(s) unavailable`
+   :known.some(i=>i.outdated)?"Some counts may be outdated"
+   :"Updated "+new Date().toLocaleTimeString();
+ }
+ renderOverviewMembers();
+}
+
+function renderOverviewMembers(){
+ const server=cachedServers.find(s=>String(s.id)===String(currentGuildId));
+ if($("overviewMembers"))$("overviewMembers").textContent=server?countText(countInfo(server)):"—";
+}
+
+function loadServers(){
+ if(!loadingServers)loadingServers=fetchServers().finally(()=>{loadingServers=null});
+ return loadingServers;
+}
+
+async function fetchServers(){
+ $("refreshServersBtn").disabled=true;
+ if(!cachedServers.length)$("serverMessage").textContent="Loading servers...";
  try{
   const data=await api("/api/servers");
   cachedServers=Array.isArray(data.servers)?data.servers:[];
-
+  lastServerFetch=Date.now();
   $("serverCount").textContent=cachedServers.length;
-
-  const protectedServers=cachedServers.filter(s=>s.botInstalled);
-
-  $("protectedCount").textContent=protectedServers.length;
-
-  const members=protectedServers.reduce(
-   (total,server)=>total+(Number(server.memberCount)||0),0
-  );
-
-  $("memberCount").textContent=members.toLocaleString();
-
+  $("protectedCount").textContent=cachedServers.filter(s=>s.botInstalled).length;
   $("servers").replaceChildren();
 
   cachedServers.forEach(server=>{
-   const card=document.createElement("div");
-   card.className="server";
-
-   const top=document.createElement("div");
-   top.className="server-top";
-
+   const card=document.createElement("div");card.className="server";
+   const top=document.createElement("div");top.className="server-top";
    const img=document.createElement("img");
-   img.className="server-icon";
-   img.src=guildIcon(server);
-   img.alt="";
+   img.className="server-icon";img.src=guildIcon(server);img.alt="";
    img.onerror=()=>{img.src="https://cdn.discordapp.com/embed/avatars/0.png"};
-
    const info=document.createElement("div");
    const name=document.createElement("div");
-   const status=document.createElement("div");
-
-   name.className="server-name";
-   name.textContent=server.name||"Unnamed server";
-
-   status.className="status";
-   status.textContent=server.botInstalled
-    ?"Bot is installed"
-    :"Bot not installed";
-
+   name.className="server-name";name.textContent=server.name||"Unnamed server";
+   const status=document.createElement("div");status.className="status";
+   status.textContent=server.botInstalled?"Bot is installed":"Bot not installed";
    if(server.botInstalled)status.classList.add("online");
-
    info.append(name,status);
+   if(server.botInstalled){
+    const members=document.createElement("div");members.className="status";
+    members.textContent="Members: "+countText(countInfo(server));
+    info.append(members);
+   }
    top.append(img,info);
-
    const button=document.createElement("button");
    button.className="btn "+(server.botInstalled?"primary":"secondary");
    button.textContent=server.botInstalled?"Configure":"Invite Bot";
-
-   button.onclick=()=>{
-    if(server.botInstalled)openSettings(server);
-    else inviteBot(server.id);
-   };
-
-   card.append(top,button);
-   $("servers").append(card);
+   button.onclick=()=>server.botInstalled?openSettings(server):inviteBot(server.id);
+   card.append(top,button);$("servers").append(card);
   });
 
-  $("serverMessage").textContent=
-   cachedServers.length?"":"No manageable servers found.";
-
-  try{
-   const stats=await api("/api/dashboard/stats");
-
-   if(stats.member_count!==undefined){
-    $("memberCount").textContent=Number(stats.member_count).toLocaleString();
-   }
-
-   if(stats.server_count!==undefined){
-    $("protectedCount").textContent=Number(stats.server_count).toLocaleString();
-   }
-  }catch(error){}
-
+  renderMemberTotals();
+  $("serverMessage").textContent=cachedServers.length?"":"No manageable servers found.";
  }catch(error){
-  $("serverMessage").textContent=error.message;
+  $("serverMessage").textContent="Could not refresh: "+error.message+
+   (cachedServers.length?" Showing the last known data.":"");
+  if(cachedServers.length)renderMemberTotals();
  }finally{
   $("refreshServersBtn").disabled=false;
  }
 }
+
+setInterval(()=>{
+ if(!document.hidden&&currentUser&&Date.now()-lastServerFetch>=55000)loadServers();
+},60000);
+
+document.addEventListener("visibilitychange",()=>{
+ if(!document.hidden&&currentUser&&Date.now()-lastServerFetch>=60000)loadServers();
+});
 
 function inviteBot(guildId){
  const url=
@@ -1323,6 +1344,7 @@ async function openSettings(server){
 
   populateSettings(settings);
   showSettingsPage("overview");
+  renderOverviewMembers();
 
  }catch(error){
   $("resourceMessage").textContent=
@@ -1995,4 +2017,3 @@ startDashboard();
 </script>
 </body>
 </html>
- 
