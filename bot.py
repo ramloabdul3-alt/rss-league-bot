@@ -3216,9 +3216,15 @@ WEBSITE AND LINKS:
 - The official support server is exactly: https://discord.gg/QEBmSnPQcc
 - Never fabricate any other RSS League links.
 
+LANGUAGES:
+- Understand and respond in the language the user writes or speaks, across languages supported by your language model. Do not restrict users to a fixed language list.
+- Detect the user's language automatically. If they ask for a translation, translate into the requested language and preserve names, dates, URLs, IDs, and important instructions exactly.
+- If a voice message is transcribed, treat the transcription as the user's message and answer in the same language unless they request another language.
+
 SCOPE:
 - Help users understand RSS League Security, its commands, features, dashboard settings, and how to get support.
 - Give useful, practical explanations rather than one-line generic replies. Use short step-by-step instructions when helpful.
+- If a user sends a Discord voice message in a DM, use its speech transcription as their question. Never claim to have heard audio if transcription failed.
 - Do not pretend to perform actions, change server settings, inspect servers, access accounts, or open support tickets. Explain the real steps instead.
 - If unsure whether a feature or command exists, say so and direct the user to the official support server.
 - Do not invent commands, settings, features, integrations, or guarantees. Do not claim planned features are already available.
@@ -3336,8 +3342,78 @@ async def handle_rss_help_dm(message):
     rss_help_last_request[user_id] = now
 
     question = (message.content or "").strip()
+
+    # Discord voice messages arrive as audio attachments. Transcribe them
+    # with Groq, then pass only the transcript into the normal AI conversation.
+    audio_attachment = next(
+        (
+            attachment for attachment in message.attachments
+            if (
+                (attachment.content_type or "").lower().startswith("audio/")
+                or attachment.filename.lower().endswith(
+                    (".ogg", ".oga", ".opus", ".mp3", ".wav", ".m4a", ".webm", ".flac")
+                )
+            )
+        ),
+        None
+    )
+    if audio_attachment:
+        if audio_attachment.size > 20 * 1024 * 1024:
+            await message.channel.send("That voice message is too large. Please send a shorter recording.")
+            return
+        try:
+            async with message.channel.typing():
+                audio_bytes = await audio_attachment.read()
+                form = aiohttp.FormData()
+                form.add_field("model", "whisper-large-v3-turbo")
+                form.add_field(
+                    "file",
+                    audio_bytes,
+                    filename=audio_attachment.filename or "voice-message.ogg",
+                    content_type=audio_attachment.content_type or "audio/ogg"
+                )
+                async with aiohttp.ClientSession(
+                    timeout=aiohttp.ClientTimeout(total=90)
+                ) as session:
+                    async with session.post(
+                        "https://api.groq.com/openai/v1/audio/transcriptions",
+                        headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
+                        data=form
+                    ) as transcription_response:
+                        if transcription_response.status != 200:
+                            try:
+                                transcription_error = await transcription_response.json()
+                            except (ValueError, TypeError):
+                                transcription_error = {}
+                            log.warning(
+                                "Groq voice transcription returned HTTP %s: %s",
+                                transcription_response.status,
+                                str(transcription_error.get("error", {}))[:400]
+                            )
+                            await message.channel.send(
+                                "I couldn't understand that voice message. Please try sending it again or type your question."
+                            )
+                            return
+                        transcription_data = await transcription_response.json()
+                        transcript = (transcription_data.get("text") or "").strip()
+                if not transcript:
+                    await message.channel.send(
+                        "I couldn't detect any speech in that voice message. Please try again or type your question."
+                    )
+                    return
+                question = (
+                    f"{question}\n\n[Voice message transcription]: {transcript}"
+                    if question else transcript
+                )
+        except (aiohttp.ClientError, asyncio.TimeoutError, discord.HTTPException) as exc:
+            log.warning("Voice message processing failed: %s", str(exc)[:300])
+            await message.channel.send(
+                "I couldn't process that voice message right now. Please try again or type your question."
+            )
+            return
+
     if not question:
-        await message.channel.send("Please send your question as a text message.")
+        await message.channel.send("Please send a text message or a voice message.")
         return
     if len(question) > RSS_HELP_MAX_MESSAGE:
         await message.channel.send(
