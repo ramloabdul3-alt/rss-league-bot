@@ -1071,7 +1071,11 @@ app.patch(
         raid_join_limit: { min: 2, max: 100 },
         reaction_limit: { min: 2, max: 100 },
         thread_limit: { min: 2, max: 100 },
-        pin_limit: { min: 2, max: 100 }
+        pin_limit: { min: 2, max: 100 },
+        raid_window: { min: 5, max: 600 },
+        reaction_window: { min: 5, max: 600 },
+        thread_window: { min: 5, max: 600 },
+        pin_window: { min: 5, max: 600 }
       };
 
       for (const [key, rule] of Object.entries(numericRules)) {
