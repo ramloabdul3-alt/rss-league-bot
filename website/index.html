@@ -855,8 +855,36 @@ textarea.field{min-height:120px;resize:vertical}
        </div>
        <input id="antiNuke" class="switch" type="checkbox">
       </div>
+      <div class="settings-row">
+       <div><strong>Anti-raid alerts</strong><p>Detect unusual bursts of new members joining the server.</p></div>
+       <input id="antiRaid" class="switch" type="checkbox">
+      </div>
+      <label class="field-label" for="raidJoinLimit">Join-raid alert threshold</label>
+      <input id="raidJoinLimit" class="field" type="number" min="2" max="100">
+      <div class="settings-row">
+       <div><strong>Webhook protection</strong><p>Alert when a webhook is created, changed or deleted.</p></div>
+       <input id="antiWebhook" class="switch" type="checkbox">
+      </div>
+      <div class="settings-row">
+       <div><strong>Reaction-spam protection</strong><p>Detect rapid reaction activity by one member.</p></div>
+       <input id="antiReactionSpam" class="switch" type="checkbox">
+      </div>
+      <label class="field-label" for="reactionLimit">Reaction alert threshold</label>
+      <input id="reactionLimit" class="field" type="number" min="2" max="100">
+      <div class="settings-row">
+       <div><strong>Thread-spam protection</strong><p>Detect bursts of thread creation and identify the responsible account where possible.</p></div>
+       <input id="antiThreadSpam" class="switch" type="checkbox">
+      </div>
+      <label class="field-label" for="threadLimit">Thread alert threshold</label>
+      <input id="threadLimit" class="field" type="number" min="2" max="100">
+      <div class="settings-row">
+       <div><strong>Excessive-pinning protection</strong><p>Monitor unusual message-pinning activity by staff members.</p></div>
+       <input id="antiPinSpam" class="switch" type="checkbox">
+      </div>
+      <label class="field-label" for="pinLimit">Pin alert threshold</label>
+      <input id="pinLimit" class="field" type="number" min="2" max="100">
       <div class="info-note">
-       Anti-nuke monitoring depends on the bot having the Discord <strong>View Audit Log</strong> permission. Alerts do not automatically ban users or lock down your server.
+       Security monitoring requires the bot to have <strong>View Audit Log</strong> permission. These protections send alerts for staff review; they do not automatically ban members or lock down the server.
       </div>
       <button class="btn primary save-settings" style="margin-top:18px">Save changes</button>
       <p id="otherMessage" class="message"></p>
@@ -1456,7 +1484,17 @@ function populateSettings(settings){
  $("slowmodeEnabled").checked=settings.slowmode_enabled===true;
  $("antiRepeat").checked=settings.anti_repeat!==false;
  $("antiDuplicate").checked=settings.anti_duplicate!==false;
- $("antiNuke").checked=settings.anti_nuke===true;
+ $("antiNuke").checked=settings.anti_nuke!==false;
+ $("antiRaid").checked=settings.anti_raid!==false;
+ $("antiWebhook").checked=settings.anti_webhook!==false;
+ $("antiReactionSpam").checked=settings.anti_reaction_spam!==false;
+ $("antiThreadSpam").checked=settings.anti_thread_spam!==false;
+ $("antiPinSpam").checked=settings.anti_excessive_pinning!==false;
+
+ $("raidJoinLimit").value=settings.raid_join_limit??8;
+ $("reactionLimit").value=settings.reaction_limit??12;
+ $("threadLimit").value=settings.thread_limit??4;
+ $("pinLimit").value=settings.pin_limit??5;
 
  $("prefix").value=settings.prefix||"!";
  $("spamLimit").value=settings.spam_limit??6;
@@ -1519,6 +1557,15 @@ async function saveSettings(){
   anti_repeat:$("antiRepeat").checked,
   anti_duplicate:$("antiDuplicate").checked,
   anti_nuke:$("antiNuke").checked,
+  anti_raid:$("antiRaid").checked,
+  anti_webhook:$("antiWebhook").checked,
+  anti_reaction_spam:$("antiReactionSpam").checked,
+  anti_thread_spam:$("antiThreadSpam").checked,
+  anti_excessive_pinning:$("antiPinSpam").checked,
+  raid_join_limit:Number($("raidJoinLimit").value),
+  reaction_limit:Number($("reactionLimit").value),
+  thread_limit:Number($("threadLimit").value),
+  pin_limit:Number($("pinLimit").value),
   slowmode_enabled:$("slowmodeEnabled").checked,
   spam_limit:spam,
   mention_limit:mentions,
