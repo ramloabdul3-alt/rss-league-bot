@@ -68,6 +68,10 @@ DEFAULT_SETTINGS = {
     "reaction_limit": 12,
     "thread_limit": 4,
     "pin_limit": 5,
+    "raid_window": 20,
+    "reaction_window": 10,
+    "thread_window": 15,
+    "pin_window": 60,
     "slowmode_enabled": True,
     "staff_role_ids": [],
     "ticket_category_id": None,
@@ -818,6 +822,17 @@ async def api_update_settings(request):
                 isinstance(value, int)
                 and not isinstance(value, bool)
                 and 2 <= value <= 100
+            ):
+                config[key] = value
+
+        elif key in (
+            "raid_window", "reaction_window",
+            "thread_window", "pin_window"
+        ):
+            if (
+                isinstance(value, int)
+                and not isinstance(value, bool)
+                and 5 <= value <= 600
             ):
                 config[key] = value
 
@@ -1661,7 +1676,8 @@ async def record_antinuke_event(
     details,
     threshold=ANTINUKE_THRESHOLD,
     immediate=False,
-    feature_key="anti_nuke"
+    feature_key="anti_nuke",
+    window=ANTINUKE_WINDOW
 ):
     config = get_settings(guild.id)
 
@@ -1680,7 +1696,7 @@ async def record_antinuke_event(
 
     events.append(now)
 
-    while events and now - events[0] > ANTINUKE_WINDOW:
+    while events and now - events[0] > window:
         events.popleft()
 
     if not immediate and len(events) < threshold:
@@ -1710,7 +1726,8 @@ async def process_antinuke_audit_event(
     details,
     threshold=ANTINUKE_THRESHOLD,
     immediate=False,
-    feature_key="anti_nuke"
+    feature_key="anti_nuke",
+    window=ANTINUKE_WINDOW
 ):
     """
     Wait briefly for Discord's audit log to update, then attribute
@@ -1748,7 +1765,8 @@ async def process_antinuke_audit_event(
         details,
         threshold=threshold,
         immediate=immediate,
-        feature_key=feature_key
+        feature_key=feature_key,
+        window=window
     )
 
 
@@ -1811,7 +1829,8 @@ async def inspect_pin_audit(guild, channel):
                 guild, "Excessive message pinning", entry.user,
                 f"Pin activity detected in channel {channel.name}. Review the audit log.",
                 threshold=config.get("pin_limit", 5),
-                feature_key="anti_excessive_pinning"
+                feature_key="anti_excessive_pinning",
+                window=config.get("pin_window", 60)
             )
             return
     except discord.Forbidden:
@@ -2447,7 +2466,7 @@ async def on_member_join(member):
     now = time.monotonic()
     events = raid_join_events[guild.id]
     events.append(now)
-    window = 20
+    window = config.get("raid_window", 20)
     while events and now - events[0] > window:
         events.popleft()
     threshold = config.get("raid_join_limit", 8)
@@ -2474,7 +2493,8 @@ async def on_reaction_add(reaction, user):
     key = (guild.id, user.id)
     events = reaction_events[key]
     events.append(now)
-    while events and now - events[0] > 10:
+    window = get_settings(guild.id).get("reaction_window", 10)
+    while events and now - events[0] > window:
         events.popleft()
     threshold = get_settings(guild.id).get("reaction_limit", 12)
     if len(events) < threshold or now - reaction_alert_cooldowns[key] < 60:
@@ -2497,7 +2517,8 @@ async def on_thread_create(thread):
             thread.id, "Thread creation spam",
             f"Thread {thread.name} was created.",
             threshold=config.get("thread_limit", 4),
-            feature_key="anti_thread_spam"
+            feature_key="anti_thread_spam",
+            window=config.get("thread_window", 15)
         )
     )
 
