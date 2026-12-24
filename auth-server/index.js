@@ -1045,6 +1045,11 @@ app.patch(
         "anti_repeat",
         "anti_duplicate",
         "anti_nuke",
+        "anti_raid",
+        "anti_webhook",
+        "anti_reaction_spam",
+        "anti_thread_spam",
+        "anti_excessive_pinning",
         "slowmode_enabled"
       ];
 
@@ -1062,7 +1067,11 @@ app.patch(
 
       const numericRules = {
         spam_limit: { min: 2, max: 30 },
-        mention_limit: { min: 1, max: 50 }
+        mention_limit: { min: 1, max: 50 },
+        raid_join_limit: { min: 2, max: 100 },
+        reaction_limit: { min: 2, max: 100 },
+        thread_limit: { min: 2, max: 100 },
+        pin_limit: { min: 2, max: 100 }
       };
 
       for (const [key, rule] of Object.entries(numericRules)) {
