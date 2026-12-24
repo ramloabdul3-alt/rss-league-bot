@@ -891,6 +891,71 @@ body.christmas-season::before{opacity:.025}
  .setting-nav{font-size:11px;padding:10px 8px}
 }
 
+
+/* Permission-aware settings navigation inspired by leading Discord bot dashboards */
+.settings-access-strip{
+ display:flex;align-items:center;gap:9px;min-height:39px;padding:8px 12px;
+ margin:13px 0 0;border:1px solid var(--border);border-radius:7px;
+ background:var(--panel2);font-size:11px;font-weight:700;color:var(--text)
+}
+.access-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 14%,transparent)}
+.access-strip-note{margin-left:auto;color:var(--muted);font-weight:500}
+.settings-layout{grid-template-columns:224px minmax(0,1fr);gap:18px;align-items:start}
+.settings-sidebar{padding:12px;background:var(--panel);border:1px solid var(--border);border-radius:9px}
+.settings-nav-group{padding:3px 0 11px;margin-bottom:8px;border-bottom:1px solid var(--border)}
+.settings-nav-group:last-child{padding-bottom:0;margin-bottom:0;border-bottom:0}
+.settings-nav-label{display:block;padding:8px 10px 7px;font-size:9px;letter-spacing:1.25px;font-weight:800;color:var(--muted)}
+.setting-nav{
+ display:flex;align-items:center;gap:11px;width:100%;min-height:41px;
+ padding:9px 10px;margin:2px 0;border:1px solid transparent;border-radius:6px;
+ background:transparent;color:var(--muted);font-size:12px;font-weight:650;text-align:left;
+ transition:background .14s,border-color .14s,color .14s
+}
+.setting-nav:hover{background:var(--panel2);color:var(--text)}
+.setting-nav.active{background:#294332;border-color:#3b6848;color:#e1eee4}
+body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#285d3d}
+.nav-mark{width:21px;flex:0 0 21px;font-size:9px;font-weight:800;letter-spacing:.2px;color:var(--muted);opacity:.7}
+.setting-nav.active .nav-mark{color:var(--green);opacity:1}
+.settings-menu-toggle{display:none}
+.overview-access-card{display:flex;align-items:center;gap:12px;padding:15px 0;border-bottom:1px solid var(--border)}
+.overview-access-card>div:nth-child(2){min-width:0;flex:1}
+.overview-access-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:7px;background:#294332;color:var(--green);font-weight:800}
+.overview-access-card strong{font-size:13px}
+.overview-access-card p{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.5}
+.permission-guide{margin:17px 0;padding:16px;border:1px solid var(--border);border-radius:8px;background:var(--panel2)}
+.permission-guide-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.permission-guide-heading strong{font-size:13px}
+.permission-guide-heading span{font-size:9px;letter-spacing:1px;color:var(--gold);font-weight:800}
+.permission-guide>p{font-size:11px;color:var(--muted);line-height:1.6;margin-top:8px}
+.permission-guide ul{padding-left:18px;margin:10px 0}
+.permission-guide li{padding:3px 0;color:var(--text);font-size:11px;line-height:1.55}
+.permission-guide .permission-guide-foot{font-size:10px;padding-top:9px;border-top:1px solid var(--border)}
+@media(max-width:760px){
+ .settings-layout{grid-template-columns:minmax(0,1fr);gap:13px}
+ .settings-sidebar{position:relative;top:auto;padding:8px}
+ .settings-menu-toggle{
+  width:100%;display:flex;align-items:center;gap:12px;padding:10px 11px;
+  border:1px solid var(--border);border-radius:7px;background:var(--panel2);
+  color:var(--text);font-size:12px;font-weight:750;text-align:left
+ }
+ .hamburger-lines{width:18px;display:flex;flex-direction:column;gap:4px}
+ .hamburger-lines i{height:2px;width:17px;background:var(--green);border-radius:2px;display:block}
+ .menu-chevron{margin-left:auto;color:var(--muted);font-size:17px;transition:transform .15s}
+ .settings-menu-toggle[aria-expanded="true"] .menu-chevron{transform:rotate(180deg)}
+ #settingsNav{display:none;padding:8px 2px 2px}
+ .settings-sidebar.mobile-open #settingsNav{display:block}
+ .settings-nav-group{padding-bottom:7px;margin-bottom:5px}
+ .settings-nav-label{padding:7px 8px 5px}
+ .setting-nav{min-height:39px;margin:1px 0}
+ .settings-access-strip{margin-top:10px}
+}
+@media(max-width:430px){
+ .access-strip-note{font-size:10px}
+ .permission-guide{padding:13px}
+ .overview-access-card{gap:9px}
+ .overview-access-card .badge{font-size:9px}
+}
+
 </style>
 </head>
 
@@ -1019,18 +1084,37 @@ body.christmas-season::before{opacity:.025}
   </div>
 
   <div id="resourceMessage" class="info-note hidden"></div>
+  <div class="settings-access-strip">
+   <span class="access-dot"></span>
+   <span id="serverAccessLabel">Server manager access</span>
+   <span class="access-strip-note">Discord account permissions</span>
+  </div>
 
   <div class="settings-layout">
-   <aside class="settings-sidebar">
+   <aside class="settings-sidebar" id="settingsSidebar">
+    <button type="button" class="settings-menu-toggle" id="settingsMenuToggle" aria-expanded="false" aria-controls="settingsNav">
+     <span class="hamburger-lines" aria-hidden="true"><i></i><i></i><i></i></span>
+     <span id="settingsMenuCurrent">Overview</span>
+     <span class="menu-chevron" aria-hidden="true">⌄</span>
+    </button>
     <nav id="settingsNav">
-     <button class="setting-nav active" data-page="overview">Overview</button>
-     <button class="setting-nav" data-page="automod">AutoMod</button>
-     <button class="setting-nav" data-page="spam">Spam protection</button>
-     <button class="setting-nav" data-page="links">Link protection</button>
-     <button class="setting-nav" data-page="moderation">Moderation</button>
-     <button class="setting-nav" data-page="tickets">Tickets</button>
-     <button class="setting-nav" data-page="staff">Staff roles</button>
-     <button class="setting-nav" data-page="other">Security settings</button>
+     <div class="settings-nav-group">
+      <span class="settings-nav-label">GENERAL</span>
+      <button class="setting-nav active" data-page="overview"><span class="nav-mark">01</span>Overview</button>
+     </div>
+     <div class="settings-nav-group">
+      <span class="settings-nav-label">PROTECTION</span>
+      <button class="setting-nav" data-page="automod"><span class="nav-mark">02</span>AutoMod</button>
+      <button class="setting-nav" data-page="spam"><span class="nav-mark">03</span>Spam protection</button>
+      <button class="setting-nav" data-page="links"><span class="nav-mark">04</span>Link protection</button>
+      <button class="setting-nav" data-page="other"><span class="nav-mark">05</span>Security settings</button>
+     </div>
+     <div class="settings-nav-group">
+      <span class="settings-nav-label">MANAGEMENT</span>
+      <button class="setting-nav" data-page="moderation"><span class="nav-mark">06</span>Moderation</button>
+      <button class="setting-nav" data-page="tickets"><span class="nav-mark">07</span>Tickets</button>
+      <button class="setting-nav" data-page="staff"><span class="nav-mark">08</span>Staff roles</button>
+     </div>
     </nav>
    </aside>
 
@@ -1039,8 +1123,22 @@ body.christmas-season::before{opacity:.025}
      <div class="panel">
       <h2>Server overview</h2>
       <p class="muted">These settings apply to this server only.</p>
-      <div class="info-note">
-       RSS League Security needs the appropriate Discord permissions and role position to moderate members and manage server settings.
+      <div class="overview-access-card">
+       <div class="overview-access-icon">✓</div>
+       <div><strong>Dashboard access</strong><p id="overviewAccessText">Your Discord permissions allow you to manage this server's bot settings.</p></div>
+       <span class="badge" id="overviewAccessBadge">Manager</span>
+      </div>
+      <div class="permission-guide">
+       <div class="permission-guide-heading"><strong>Bot role & permissions</strong><span>SETUP GUIDE</span></div>
+       <p>For moderation features to work correctly, check these items in Discord server settings:</p>
+       <ul>
+        <li>Place the RSS League Security role above the roles it needs to moderate.</li>
+        <li>Allow the bot to view channels and send messages where it operates.</li>
+        <li>Allow Manage Messages for message cleanup and moderation logs.</li>
+        <li>Allow Moderate Members for timeouts.</li>
+        <li>Grant Manage Roles only if you use role-management features.</li>
+       </ul>
+       <p class="permission-guide-foot">Only grant permissions needed by the features you enable. This guide does not inspect your server's live bot permissions.</p>
       </div>
       <div class="settings-row">
        <div><strong>Members</strong><p>Member count for this server</p></div>
@@ -1588,6 +1686,15 @@ async function openSettings(server){
 
  $("settingsTitle").textContent=
   (server.name||"Server")+" — Settings";
+ const accessLabel=server.accessLevel|| (server.owner?"Server owner":"Server manager");
+ $("serverAccessLabel").textContent=accessLabel+" access";
+ $("overviewAccessText").textContent=
+  accessLabel==="Server owner"
+   ?"You own this Discord server and can manage its bot settings."
+   :accessLabel==="Administrator"
+    ?"Your Administrator permission allows you to manage this server's bot settings."
+    :"Your Manage Server permission allows you to manage this server's bot settings.";
+ $("overviewAccessBadge").textContent=accessLabel==="Server owner"?"Owner":accessLabel==="Administrator"?"Admin":"Manager";
 
  $("serverSection").classList.add("hidden");
  $("settingsSection").classList.remove("hidden");
@@ -1847,6 +1954,11 @@ document.querySelectorAll(".setting-nav").forEach(button=>{
  });
 });
 
+$("settingsMenuToggle").addEventListener("click",()=>{
+ const open=$("settingsSidebar").classList.toggle("mobile-open");
+ $("settingsMenuToggle").setAttribute("aria-expanded",String(open));
+});
+
 function showSettingsPage(page){
  document.querySelectorAll(".settings-page").forEach(section=>{
   section.classList.toggle("active",section.dataset.section===page);
@@ -1855,6 +1967,11 @@ function showSettingsPage(page){
  document.querySelectorAll(".setting-nav").forEach(button=>{
   button.classList.toggle("active",button.dataset.page===page);
  });
+
+ const activeButton=document.querySelector('.setting-nav[data-page="'+page+'"]');
+ if(activeButton)$("settingsMenuCurrent").textContent=activeButton.textContent.trim().replace(/^\\d+\\s*/,"");
+ $("settingsSidebar").classList.remove("mobile-open");
+ $("settingsMenuToggle").setAttribute("aria-expanded","false");
 }
 
 $("backBtn").onclick=()=>{
