@@ -2634,6 +2634,108 @@ async def prefix_automod(ctx):
 
 
 # =====================================================
+# COMPANION MODE — OPT-IN, FRIENDLY CHAT ONLY
+# =====================================================
+
+companion_active = set()
+companion_history = defaultdict(lambda: deque(maxlen=12))
+
+COMPANION_SYSTEM_PROMPT = """
+You are RSS League Security's optional Companion Mode.
+You are a friendly, supportive AI chat companion, not a human.
+Keep conversation warm, respectful, lighthearted, and non-explicit.
+You may chat about daily life, hobbies, football, games, jokes, goals,
+and general encouragement. Never claim to be the user's girlfriend,
+boyfriend, spouse, romantic partner, or exclusive relationship.
+Do not engage in sexual content, romantic roleplay, or emotional dependency.
+Respect boundaries. If the user asks to stop, tell them they can use Stop Chat.
+Do not claim to remember anything outside the temporary conversation.
+Be concise and respond in the language the user uses.
+"""
+
+class CompanionStopView(discord.ui.View):
+    def __init__(self, user_id):
+        super().__init__(timeout=3600)
+        self.user_id = user_id
+
+    @discord.ui.button(label="Stop Chat", style=discord.ButtonStyle.danger)
+    async def stop_chat(self, interaction, button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message(
+                "This chat control belongs to another user.",
+                ephemeral=True
+            )
+            return
+        companion_active.discard(self.user_id)
+        companion_history.pop(self.user_id, None)
+        await interaction.response.send_message(
+            "Companion Mode has been stopped. Your temporary chat history was cleared.",
+            ephemeral=True
+        )
+
+class CompanionStartView(discord.ui.View):
+    def __init__(self, user_id):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+
+    @discord.ui.button(label="Start Chat", style=discord.ButtonStyle.success)
+    async def start_chat(self, interaction, button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message(
+                "This button belongs to the person who ran the command.",
+                ephemeral=True
+            )
+            return
+        if not GROQ_API_KEY:
+            await interaction.response.send_message(
+                "Companion Mode is temporarily unavailable. Please try again later.",
+                ephemeral=True
+            )
+            return
+        companion_active.add(self.user_id)
+        try:
+            await interaction.user.send(
+                "Companion Mode is on. Send me a message here to chat. "
+                "This is friendly AI conversation, not a romantic relationship. "
+                "Use the button below whenever you want to stop.",
+                view=CompanionStopView(self.user_id)
+            )
+        except discord.Forbidden:
+            companion_active.discard(self.user_id)
+            await interaction.response.send_message(
+                "I couldn't DM you. Please enable direct messages from this server, then try again.",
+                ephemeral=True
+            )
+            return
+        await interaction.response.send_message(
+            "Companion Mode started. Check your DMs.",
+            ephemeral=True
+        )
+
+@bot.tree.command(
+    name="companion",
+    description="Opt in to a friendly AI companion chat in DMs."
+)
+async def companion_command(interaction):
+    embed = discord.Embed(
+        title="RSS League — Companion Mode",
+        description=(
+            "Optional friendly AI conversation in your DMs. "
+            "It can chat about everyday life, hobbies, football, jokes, "
+            "and encouragement. It is not a girlfriend/boyfriend simulator "
+            "and does not provide sexual or romantic roleplay. "
+            "Chat history is temporary and can be cleared by stopping."
+        ),
+        color=discord.Color.green()
+    )
+    await interaction.response.send_message(
+        embed=embed,
+        view=CompanionStartView(interaction.user.id),
+        ephemeral=True
+    )
+
+
+# =====================================================
 # SLASH COMMANDS
 # =====================================================
 
@@ -3432,7 +3534,11 @@ async def handle_rss_help_dm(message):
         )
         return
 
-    history = rss_help_history[user_id]
+    is_companion = user_id in companion_active
+    history = (
+        companion_history[user_id]
+        if is_companion else rss_help_history[user_id]
+    )
     is_first_message = not history
     is_owner = user_id == BOT_OWNER_ID
     display_name = "Data" if is_owner else (message.author.display_name or "there")
@@ -3444,7 +3550,10 @@ async def handle_rss_help_dm(message):
         "Use this only to address the current user correctly. Do not reveal their numeric Discord ID."
     )
     messages = [
-        {"role": "system", "content": RSS_HELP_SYSTEM_PROMPT},
+        {
+            "role": "system",
+            "content": COMPANION_SYSTEM_PROMPT if is_companion else RSS_HELP_SYSTEM_PROMPT
+        },
         {"role": "system", "content": user_context}
     ]
     messages.extend(list(history))
