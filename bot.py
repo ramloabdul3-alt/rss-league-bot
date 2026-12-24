@@ -754,11 +754,19 @@ async def api_update_settings(request):
             if isinstance(value, str) and 1 <= len(value) <= 5:
                 config[key] = value
 
-        elif key in ("spam_limit", "mention_limit"):
+        elif key == "spam_limit":
             if (
                 isinstance(value, int)
                 and not isinstance(value, bool)
                 and 2 <= value <= 30
+            ):
+                config[key] = value
+
+        elif key == "mention_limit":
+            if (
+                isinstance(value, int)
+                and not isinstance(value, bool)
+                and 1 <= value <= 50
             ):
                 config[key] = value
 
