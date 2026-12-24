@@ -1,5 +1,7 @@
 const express = require("express");
 const session = require("express-session");
+const { createClient } = require("redis");
+const { RedisStore } = require("connect-redis");
 const cors = require("cors");
 const crypto = require("crypto");
 const fs = require("fs");
@@ -77,7 +79,22 @@ app.use(cors({
 
 app.use(express.json({ limit: "100kb" }));
 
-app.use(session({
+const redisClient = process.env.REDIS_URL
+  ? createClient({ url: process.env.REDIS_URL })
+  : null;
+
+if (redisClient) {
+  redisClient.on("error", error => {
+    console.error("Redis session store error:", error.message);
+  });
+} else {
+  console.warn(
+    "REDIS_URL is not configured. Sessions use temporary in-memory storage; " +
+    "users may need to log in again after restarts."
+  );
+}
+
+const sessionOptions = {
   name: "rssleague.sid",
   secret: SESSION_SECRET || crypto.randomBytes(48).toString("hex"),
   resave: false,
@@ -88,7 +105,16 @@ app.use(session({
     sameSite: "none",
     maxAge: 7 * 24 * 60 * 60 * 1000
   }
-}));
+};
+
+if (redisClient) {
+  sessionOptions.store = new RedisStore({
+    client: redisClient,
+    prefix: "rssleague:sess:"
+  });
+}
+
+app.use(session(sessionOptions));
 
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -1473,6 +1499,11 @@ app.use((error, req, res, next) => {
 // ==========================================
 
 async function startServer() {
+  if (redisClient && !redisClient.isOpen) {
+    await redisClient.connect();
+    console.log("Redis-backed sessions are enabled.");
+  }
+
   await loadTickets();
 
   app.listen(PORT, () => {
