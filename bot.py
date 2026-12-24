@@ -3593,17 +3593,17 @@ async def handle_rss_help_dm(message):
         pending_since = companion_pending_country.get(user_id)
         if pending_since and time.monotonic() - pending_since <= COMPANION_COUNTRY_WAIT_SECONDS:
             country = re.sub(
-                r"^(?:i(?:'m| am) from|i live in|my country is|country:)\\s*",
+                r"^(?:i(?:'m| am) from|i live in|my country is|country:)\s*",
                 "",
                 question.strip(),
                 flags=re.IGNORECASE
-            ).strip(" .,!\\n")
+            ).strip(" .,!\n")
             if 1 <= len(country) <= 80:
                 companion_pending_country.pop(user_id, None)
                 resource_url = companion_helpline_url(country)
                 await message.channel.send(
                     f"Thanks for telling me. Here are emotional-support helplines "
-                    f"for **{country}**: {resource_url}\\n"
+                    f"for **{country}**: {resource_url}\n"
                     "You can choose a phone, text, or chat option where available. "
                     "If you are in immediate danger, contact your local emergency "
                     "service now and tell a trusted person nearby."
