@@ -3263,13 +3263,13 @@ def groq_retry_after_seconds(headers, error_message):
 
     # Groq error messages can include wording such as "try again in 30s".
     match = re.search(
-        r"try again in\\s+((?:\\d+h)?(?:\\d+m)?(?:\\d+(?:\\.\\d+)?s)?)",
+        r"try again in\s+((?:\d+h)?(?:\d+m)?(?:\d+(?:\.\d+)?s)?)",
         error_message or "",
         re.IGNORECASE
     )
     if match:
         duration = match.group(1).lower()
-        parts = re.findall(r"(\\d+(?:\\.\\d+)?)([hms])", duration)
+        parts = re.findall(r"(\d+(?:\.\d+)?)([hms])", duration)
         seconds = sum(
             float(value) * {"h": 3600, "m": 60, "s": 1}[unit]
             for value, unit in parts
@@ -3279,7 +3279,7 @@ def groq_retry_after_seconds(headers, error_message):
 
     # Some rate-limit responses expose a reset duration in this header.
     reset_hint = (headers.get("x-ratelimit-reset-requests") or "").strip().lower()
-    parts = re.findall(r"(\\d+(?:\\.\\d+)?)(h|m|s)", reset_hint)
+    parts = re.findall(r"(\d+(?:\.\d+)?)(h|m|s)", reset_hint)
     if parts:
         seconds = sum(
             float(value) * {"h": 3600, "m": 60, "s": 1}[unit]
