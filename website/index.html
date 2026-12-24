@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101114">
 <title>RSS League — Security Dashboard</title>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
 <style>
 :root{
@@ -605,6 +606,7 @@ body{background:var(--bg);font-family:Arial,Helvetica,sans-serif;line-height:1.5
 .login-card h2{font-size:24px;font-weight:700;letter-spacing:-.4px;margin:0 0 4px}
 .login-card .login-copy{font-size:14px;color:var(--muted);margin:0 0 25px}
 .login-card .login-button{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;border-radius:6px;background:#315f42;color:#fff;font-size:14px;font-weight:700;text-decoration:none;box-shadow:none}
+#loginForm{display:grid;gap:14px}#loginForm .cf-turnstile{min-height:65px}#loginForm .login-button{cursor:pointer;border:0}#loginForm .login-button:disabled{opacity:.65;cursor:wait}
 .login-card .login-button:hover{background:#3b704e;filter:none}
 .login-card .login-button svg{width:19px;height:19px;flex:none}
 .login-card .message{font-size:12px;margin:12px 0 0;color:var(--muted)}
@@ -1024,11 +1026,14 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
    <p class="login-form-label">ACCOUNT ACCESS</p>
    <h2>Sign in</h2>
    <p class="login-copy">Use your Discord account to continue.</p>
-   <a class="btn primary login-button" href="https://rss-league-auth.onrender.com/auth/discord">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.7 5.2a18 18 0 0 0-4.4-1.4l-.5 1a16.7 16.7 0 0 0-5.6 0l-.5-1a18 18 0 0 0-4.4 1.4C1.5 9.4.7 13.5 1.1 17.5a18 18 0 0 0 5.4 2.7l1.2-2a11 11 0 0 1-1.9-.9l.5-.4a12.8 12.8 0 0 0 11.4 0l.5.4a11 11 0 0 1-1.9.9l1.2 2a18 18 0 0 0 5.4-2.7c.5-4.6-.8-8.7-3.2-12.3ZM8.8 14.7c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.4 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>
-    Continue with Discord
-   </a>
-   <p id="loginMessage" class="message">You’ll be redirected to Discord to authorise access.</p>
+   <form id="loginForm">
+    <div class="cf-turnstile" data-sitekey="0x4AAAAAAG_4zBWv6scXGJbN" data-theme="dark"></div>
+    <button class="btn primary login-button" id="discordLoginButton" type="submit">
+     <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.7 5.2a18 18 0 0 0-4.4-1.4l-.5 1a16.7 16.7 0 0 0-5.6 0l-.5-1a18 18 0 0 0-4.4 1.4C1.5 9.4.7 13.5 1.1 17.5a18 18 0 0 0 5.4 2.7l1.2-2a11 11 0 0 1-1.9-.9l.5-.4a12.8 12.8 0 0 0 11.4 0l.5.4a11 11 0 0 1-1.9.9l1.2 2a18 18 0 0 0 5.4-2.7c.5-4.6-.8-8.7-3.2-12.3ZM8.8 14.7c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.4 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>
+     Continue with Discord
+    </button>
+   </form>
+   <p id="loginMessage" class="message">Complete the verification, then continue with Discord.</p>
    <button id="retryBtn" class="btn secondary hidden">Retry</button>
    <div class="login-help">
     <span>Having trouble signing in?</span>
@@ -2449,6 +2454,38 @@ window.addEventListener("scroll",()=>{
   layer.appendChild(flake);
  }
 })(); 
+
+/* CLOUDFLARE TURNSTILE LOGIN */
+const loginForm=document.getElementById("loginForm");
+if(loginForm){
+ loginForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const token=document.querySelector('[name="cf-turnstile-response"]')?.value||"";
+  const button=document.getElementById("discordLoginButton");
+  const message=document.getElementById("loginMessage");
+  if(!token){
+   message.textContent="Please complete the human verification first.";
+   return;
+  }
+  button.disabled=true;
+  message.textContent="Verifying and connecting to Discord...";
+  try{
+   const response=await fetch("https://rss-league-auth.onrender.com/auth/discord",{
+    method:"POST",
+    credentials:"include",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({token})
+   });
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok||!result.authorize_url)throw new Error(result.error||"Login could not be started.");
+   window.location.assign(result.authorize_url);
+  }catch(error){
+   message.textContent=error.message||"Login verification failed. Please try again.";
+   button.disabled=false;
+   if(window.turnstile)window.turnstile.reset();
+  }
+ });
+}
 
 /* START */
 startDashboard();
