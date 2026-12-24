@@ -807,12 +807,11 @@ async def update_outage_component(component, healthy, detail=None):
         )
         db.commit()
 
-        title = "❌ Outage"
+        title = "Hi,"
         description = (
-            f"**{label}** is not responding.\n\n"
-            f"**Since:** <t:{int(started_at.timestamp())}:t> "
-            f"(<t:{int(started_at.timestamp())}:R>)\n\n"
-            "We are on it and will post here as soon as it is back."
+            f"We're currently experiencing an issue with **{label}**. "
+            "Our team is investigating the problem. You don't need to do anything.\n\n"
+            "We'll post here as soon as it's back."
         )
         color = discord.Color.red()
     else:
@@ -837,11 +836,10 @@ async def update_outage_component(component, healthy, detail=None):
             duration_parts.append(f"{seconds} second{'s' if seconds != 1 else ''}")
         duration_text = ", ".join(duration_parts)
 
-        title = "🟢 Resolved"
+        title = "Hi,"
         description = (
-            f"**{label}** is back online.\n\n"
-            f"**Duration:** {duration_text}\n\n"
-            "If it is still unavailable for you, please try again shortly."
+            f"**{label}** is back online and working again. "
+            "Thank you for your patience."
         )
         color = discord.Color.green()
 
@@ -853,11 +851,10 @@ async def update_outage_component(component, healthy, detail=None):
 
     outage_component_state[component] = healthy
     embed = discord.Embed(
-        title=title,
         description=description,
-        color=color,
-        timestamp=now
+        color=color
     )
+    embed.set_author(name=title)
     embed.set_footer(text="RSS League Security • Made by Data")
 
     try:
