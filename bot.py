@@ -2646,16 +2646,16 @@ companion_pending_country = {}
 COMPANION_COUNTRY_WAIT_SECONDS = 15 * 60
 
 DISTRESS_PATTERN = re.compile(
-    r"\\b(depress(?:ed|ion)?|mentally\\s+not\\s+okay|not\\s+feeling\\s+well|"
-    r"feel(?:ing)?\\s+(?:down|hopeless|empty|worthless|sad|overwhelmed)|"
-    r"i\\s+need\\s+help|i\\s+can't\\s+cope|i\\s+cannot\\s+cope|"
-    r"life\\s+is\\s+hard|everything\\s+feels\\s+pointless)\\b",
+    r"\b(depress(?:ed|ion)?|mentally\s+not\s+okay|not\s+feeling\s+well|"
+    r"feel(?:ing)?\s+(?:down|hopeless|empty|worthless|sad|overwhelmed)|"
+    r"i\s+need\s+help|i\s+can't\s+cope|i\s+cannot\s+cope|"
+    r"life\s+is\s+hard|everything\s+feels\s+pointless)\b",
     re.IGNORECASE
 )
 URGENT_DISTRESS_PATTERN = re.compile(
-    r"\\b(suicid(?:e|al)|kill\\s+myself|end\\s+my\\s+life|"
-    r"hurt\\s+myself|self[- ]?harm|don't\\s+want\\s+to\\s+live|"
-    r"do\\s+not\\s+want\\s+to\\s+live)\\b",
+    r"\b(suicid(?:e|al)|kill\s+myself|end\s+my\s+life|"
+    r"hurt\s+myself|self[- ]?harm|don't\s+want\s+to\s+live|"
+    r"do\s+not\s+want\s+to\s+live)\b",
     re.IGNORECASE
 )
 
@@ -2686,7 +2686,7 @@ HELPLINE_COUNTRY_CODES = {
 }
 
 def companion_helpline_url(country):
-    normalized = re.sub(r"\\s+", " ", country.strip().lower())
+    normalized = re.sub(r"\s+", " ", country.strip().lower())
     code = HELPLINE_COUNTRY_CODES.get(normalized)
     if code:
         return f"https://findahelpline.com/countries/{code}/topics/depression"
