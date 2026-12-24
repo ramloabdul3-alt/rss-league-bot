@@ -2799,9 +2799,9 @@ async def purge(
 # =====================================================
 
 message_times = defaultdict(lambda: defaultdict(deque))
-channel_message_times = defaultdict(deque)
 message_history = defaultdict(deque)
 spam_cooldowns = defaultdict(float)
+spam_locks = defaultdict(asyncio.Lock)
 
 
 async def warn_for_automod(message, reason):
@@ -2837,6 +2837,14 @@ async def warn_for_automod(message, reason):
 
 
 async def handle_spam(message, config):
+    # Serialize checks per member so simultaneous Discord events cannot
+    # race the strike counter or bypass the cooldown.
+    key = (message.guild.id, message.author.id)
+    async with spam_locks[key]:
+        return await _handle_spam_locked(message, config)
+
+
+async def _handle_spam_locked(message, config):
     guild = message.guild
     member = message.author
     now = time.monotonic()
@@ -2847,16 +2855,9 @@ async def handle_spam(message, config):
     while user_times and now - user_times[0] > 8:
         user_times.popleft()
 
-    channel_times = channel_message_times[
-        (guild.id, message.channel.id)
-    ]
-    channel_times.append(now)
-
-    while channel_times and now - channel_times[0] > 5:
-        channel_times.popleft()
-
+    # Measure message bursts per member. A busy public channel should
+    # not cause unrelated members to be flagged as spammers.
     user_spam = len(user_times) >= config.get("spam_limit", 6)
-    channel_flood = len(channel_times) >= 20
 
     content = re.sub(r"\s+", " ", (message.content or "").casefold()).strip()
     repeated_text = (
@@ -2873,7 +2874,7 @@ async def handle_spam(message, config):
     )
     duplicate_text = config.get("anti_duplicate", True) and duplicate_count >= 3
 
-    if not (user_spam or channel_flood or repeated_text or duplicate_text):
+    if not (user_spam or repeated_text or duplicate_text):
         return False
 
     key = (guild.id, member.id)
@@ -2900,7 +2901,7 @@ async def handle_spam(message, config):
     elif user_spam:
         reason = "Repeated messages detected"
     else:
-        reason = "High message activity detected in this channel"
+        reason = "Repeated message activity detected"
 
     try:
         await message.channel.send(
@@ -2967,9 +2968,16 @@ async def on_message(message):
                 and contains_blocked_link(message.content or "")
             )
 
-            mentions_exceeded = (
+            # Count user mentions, role mentions, and @everyone/@here.
+            # The configured limit is the maximum allowed, not the first
+            # disallowed count.
+            mention_count = (
                 len(message.mentions)
-                > config.get("mention_limit", 5)
+                + len(message.role_mentions)
+                + (1 if message.mention_everyone else 0)
+            )
+            mentions_exceeded = (
+                mention_count > config.get("mention_limit", 5)
             )
 
             if blocked_link:
