@@ -153,7 +153,7 @@ function rateLimit({
 } = {}) {
   return (req, res, next) => {
     const key =
-      `${req.ip}:${req.session?.user?.id || "guest"}:${req.path}`;
+      `${req.ip}:${req.session?.user?.id || "guest"}:${req.method}:${req.path}`;
 
     const now = Date.now();
     let record = rateLimits.get(key);
@@ -169,8 +169,11 @@ function rateLimit({
     rateLimits.set(key, record);
 
     if (record.count > max) {
+      const retryAfter = Math.max(1, Math.ceil((record.resetAt - now) / 1000));
+      res.setHeader("Retry-After", String(retryAfter));
       return res.status(429).json({
-        error: "Too many requests. Please wait a moment."
+        error: "Too many requests. Please wait a moment.",
+        retry_after: retryAfter
       });
     }
 
@@ -1484,7 +1487,11 @@ app.get("/api/health", (req, res) => {
   res.json({
     status: "online",
     service: "RSS League Auth API",
-    support: "enabled"
+    support: "enabled",
+    uptime_seconds: Math.floor(process.uptime()),
+    sessions: redisClient ? "redis" : "memory",
+    bot_api_configured: Boolean(BOT_API_URL && DASHBOARD_API_SECRET),
+    checked_at: new Date().toISOString()
   });
 });
 
