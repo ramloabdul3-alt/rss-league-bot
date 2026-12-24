@@ -771,6 +771,14 @@ textarea.field{min-height:120px;resize:vertical}
        <div><strong>Automatic slowmode</strong><p>Allow the bot to use slowmode when spam is detected.</p></div>
        <input id="slowmodeEnabled" class="switch" type="checkbox">
       </div>
+      <div class="settings-row">
+       <div><strong>Repeated-character protection</strong><p>Detect unusually long repeated characters.</p></div>
+       <input id="antiRepeat" class="switch" type="checkbox">
+      </div>
+      <div class="settings-row">
+       <div><strong>Duplicate-message protection</strong><p>Detect the same message sent repeatedly in a short period.</p></div>
+       <input id="antiDuplicate" class="switch" type="checkbox">
+      </div>
       <label class="field-label" for="spamLimit">Spam message limit</label>
       <input id="spamLimit" class="field" type="number" min="2" max="30">
       <p class="field-help">The configured message threshold used by the bot's anti-spam system.</p>
@@ -788,7 +796,7 @@ textarea.field{min-height:120px;resize:vertical}
       </div>
       <label class="field-label" for="allowedLinkChannels">Allowed link channels</label>
       <select id="allowedLinkChannels" class="field" multiple size="7"></select>
-      <p class="field-help">Links can be allowed in selected channels if the bot supports the configured exception.</p>
+      <p class="field-help">Links are blocked outside selected channels. GIF and image media hosted by Tenor, GIPHY or Discord's CDN are allowed.</p>
       <button class="btn primary save-settings" style="margin-top:18px">Save changes</button>
       <p id="linksMessage" class="message"></p>
      </div>
@@ -1090,6 +1098,7 @@ let cachedServers=[];
 let guildResources={channels:[],roles:[]};
 let supportTickets=[];
 let isSupportStaff=false;
+let isBotOwner=false;
 let currentTicket=null;
 let currentCategory="problem";
 let toastTimer=null;
@@ -1165,6 +1174,7 @@ async function startDashboard(){
 
   currentUser=data.user;
   isSupportStaff=data.isSupportStaff===true;
+  isBotOwner=data.isBotOwner===true;
 
   $("loginScreen").classList.add("hidden");
   $("dashboard").classList.remove("hidden");
@@ -1182,8 +1192,7 @@ async function startDashboard(){
   $("welcomeTitle").textContent=
    "Welcome back, "+(currentUser.global_name||currentUser.username||"User");
 
-  const isOwner=data.isBotOwner===true;
-  $("profileSection").classList.toggle("hidden",!isOwner);
+  $("profileSection").classList.toggle("hidden",!isBotOwner);
   $("drawerLogout").classList.remove("hidden");
 
   await Promise.all([
@@ -1424,6 +1433,8 @@ function populateSettings(settings){
 
  $("antiSpam").checked=settings.anti_spam!==false;
  $("slowmodeEnabled").checked=settings.slowmode_enabled===true;
+ $("antiRepeat").checked=settings.anti_repeat!==false;
+ $("antiDuplicate").checked=settings.anti_duplicate!==false;
  $("antiNuke").checked=settings.anti_nuke===true;
 
  $("prefix").value=settings.prefix||"!";
@@ -1484,6 +1495,8 @@ async function saveSettings(){
   block_links:$("linksEnabled").checked,
   prefix,
   anti_spam:$("antiSpam").checked,
+  anti_repeat:$("antiRepeat").checked,
+  anti_duplicate:$("antiDuplicate").checked,
   anti_nuke:$("antiNuke").checked,
   slowmode_enabled:$("slowmodeEnabled").checked,
   spam_limit:spam,
@@ -1580,7 +1593,7 @@ $("linksEnabled").onchange=()=>{
 
 /* GLOBAL BOT PROFILE */
 async function saveProfile(){
- if(String(currentUser?.id)!==OWNER_ID)return;
+ if(!isBotOwner)return;
 
  const activity=$("activityText").value.trim();
 

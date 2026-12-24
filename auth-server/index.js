@@ -133,6 +133,20 @@ app.use((req, res, next) => {
 
 const rateLimits = new Map();
 
+// Expire old rate-limit records so this in-memory map stays bounded.
+const rateLimitCleanup = setInterval(() => {
+  const now = Date.now();
+  for (const [key, record] of rateLimits) {
+    if (now > record.resetAt) rateLimits.delete(key);
+  }
+  while (rateLimits.size > 10000) {
+    const oldestKey = rateLimits.keys().next().value;
+    if (oldestKey === undefined) break;
+    rateLimits.delete(oldestKey);
+  }
+}, 5 * 60 * 1000);
+rateLimitCleanup.unref?.();
+
 function rateLimit({
   windowMs = 60000,
   max = 30
@@ -1025,6 +1039,8 @@ app.patch(
         "automod",
         "block_links",
         "anti_spam",
+        "anti_repeat",
+        "anti_duplicate",
         "anti_nuke",
         "slowmode_enabled"
       ];
