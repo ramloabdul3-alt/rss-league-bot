@@ -294,6 +294,21 @@ CREATE TABLE IF NOT EXISTS spam_strikes (
     PRIMARY KEY (guild_id, member_id)
 )
 """)
+
+# Companion memory is separate from moderation records and is only written
+# after the individual user explicitly chooses a retention option.
+db.execute("""
+CREATE TABLE IF NOT EXISTS companion_memory (
+    user_id INTEGER PRIMARY KEY,
+    memory_json TEXT NOT NULL,
+    expires_at TEXT,
+    updated_at TEXT NOT NULL
+)
+""")
+db.execute(
+    "DELETE FROM companion_memory WHERE expires_at IS NOT NULL AND expires_at <= ?",
+    (discord.utils.utcnow().isoformat(),)
+)
 db.commit()
 
 
@@ -2639,6 +2654,59 @@ async def prefix_automod(ctx):
 
 companion_active = set()
 companion_history = defaultdict(lambda: deque(maxlen=12))
+companion_memory_prompted = set()
+
+def get_companion_memory(user_id):
+    row = db.execute(
+        "SELECT memory_json, expires_at FROM companion_memory WHERE user_id = ?",
+        (int(user_id),)
+    ).fetchone()
+    if not row:
+        return []
+    expires_at = row["expires_at"]
+    if expires_at:
+        try:
+            if discord.utils.parse_time(expires_at) <= discord.utils.utcnow():
+                db.execute("DELETE FROM companion_memory WHERE user_id = ?", (int(user_id),))
+                db.commit()
+                return []
+        except (TypeError, ValueError):
+            db.execute("DELETE FROM companion_memory WHERE user_id = ?", (int(user_id),))
+            db.commit()
+            return []
+    try:
+        memory = json.loads(row["memory_json"])
+        return memory if isinstance(memory, list) else []
+    except (TypeError, ValueError):
+        return []
+
+def save_companion_memory(user_id, retention):
+    history = list(companion_history.get(int(user_id), []))
+    if not history:
+        return False
+    now = discord.utils.utcnow()
+    expires_at = None
+    if retention == "24h":
+        expires_at = (now + timedelta(hours=24)).isoformat()
+    elif retention == "30d":
+        expires_at = (now + timedelta(days=30)).isoformat()
+    elif retention != "forever":
+        return False
+    db.execute(
+        """INSERT INTO companion_memory (user_id, memory_json, expires_at, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+            memory_json = excluded.memory_json,
+            expires_at = excluded.expires_at,
+            updated_at = excluded.updated_at""",
+        (int(user_id), json.dumps(history, ensure_ascii=False), expires_at, now.isoformat())
+    )
+    db.commit()
+    return True
+
+def delete_companion_memory(user_id):
+    db.execute("DELETE FROM companion_memory WHERE user_id = ?", (int(user_id),))
+    db.commit()
 
 # Users who disclose emotional distress are asked for their country so the
 # bot can point them to a locally relevant, independently maintained helpline.
@@ -2702,9 +2770,80 @@ and general encouragement. Never claim to be the user's girlfriend,
 boyfriend, spouse, romantic partner, or exclusive relationship.
 Do not engage in sexual content, romantic roleplay, or emotional dependency.
 Respect boundaries. If the user asks to stop, tell them they can use Stop Chat.
-Do not claim to remember anything outside the temporary conversation.
+Do not claim to remember anything outside the temporary conversation or the explicitly saved memory supplied in the system context.
 Be concise and respond in the language the user uses.
 """
+
+class CompanionMemoryConsentView(discord.ui.View):
+    def __init__(self, user_id):
+        super().__init__(timeout=600)
+        self.user_id = user_id
+
+    async def choose(self, interaction, retention):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message(
+                "This memory choice belongs to another user.",
+                ephemeral=True
+            )
+            return
+        companion_memory_prompted.add(self.user_id)
+        if retention == "no":
+            await interaction.response.send_message(
+                "No problem. I won't save this conversation. Temporary chat history stays in memory only and clears when the session ends or the bot restarts.",
+                ephemeral=True
+            )
+            self.stop()
+            return
+        if save_companion_memory(self.user_id, retention):
+            label = {"24h": "24 hours", "30d": "30 days", "forever": "until you delete it"}[retention]
+            await interaction.response.send_message(
+                f"Saved. Your Companion Mode memory will be kept for {label}. You can review or delete it anytime with /companion-memory.",
+                ephemeral=True
+            )
+        else:
+            await interaction.response.send_message(
+                "There isn't any conversation to save yet. Keep chatting and try again.",
+                ephemeral=True
+            )
+        self.stop()
+
+    @discord.ui.button(label="24 hours", style=discord.ButtonStyle.secondary)
+    async def save_24h(self, interaction, button):
+        await self.choose(interaction, "24h")
+
+    @discord.ui.button(label="30 days", style=discord.ButtonStyle.primary)
+    async def save_30d(self, interaction, button):
+        await self.choose(interaction, "30d")
+
+    @discord.ui.button(label="Until I delete it", style=discord.ButtonStyle.success)
+    async def save_forever(self, interaction, button):
+        await self.choose(interaction, "forever")
+
+    @discord.ui.button(label="Don't save", style=discord.ButtonStyle.danger)
+    async def dont_save(self, interaction, button):
+        await self.choose(interaction, "no")
+
+
+class CompanionMemoryManageView(discord.ui.View):
+    def __init__(self, user_id):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+
+    @discord.ui.button(label="Delete my saved memory", style=discord.ButtonStyle.danger)
+    async def delete_memory(self, interaction, button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message(
+                "This memory control belongs to another user.",
+                ephemeral=True
+            )
+            return
+        delete_companion_memory(self.user_id)
+        await interaction.response.send_message(
+            "Your saved Companion Mode memory has been deleted.",
+            ephemeral=True
+        )
+        self.stop()
+
 
 class CompanionStopView(discord.ui.View):
     def __init__(self, user_id):
@@ -2746,11 +2885,20 @@ class CompanionStartView(discord.ui.View):
             )
             return
         companion_active.add(self.user_id)
+        companion_history[self.user_id].clear()
+        companion_memory_prompted.discard(self.user_id)
+        saved_memory = get_companion_memory(self.user_id)
         try:
-            await interaction.user.send(
+            start_text = (
                 "Companion Mode is on. Send me a message here to chat. "
                 "This is friendly AI conversation, not a romantic relationship. "
-                "Use the button below whenever you want to stop.",
+                "Your chat is temporary unless you explicitly choose a memory option. "
+                "Use the button below whenever you want to stop."
+            )
+            if saved_memory:
+                start_text += " I found your saved memory and will use it to continue naturally. Use /companion-memory anytime to review or delete it."
+            await interaction.user.send(
+                start_text,
                 view=CompanionStopView(self.user_id)
             )
         except discord.Forbidden:
@@ -2766,6 +2914,42 @@ class CompanionStartView(discord.ui.View):
         )
 
 @bot.tree.command(
+    name="companion-memory",
+    description="Review or delete your saved Companion Mode memory."
+)
+@app_commands.allowed_contexts(guilds=False, dms=True, private_channels=True)
+async def companion_memory_command(interaction):
+    memory = get_companion_memory(interaction.user.id)
+    if not memory:
+        await interaction.response.send_message(
+            "You don't have any saved Companion Mode memory.",
+            ephemeral=True
+        )
+        return
+    transcript = []
+    for item in memory[-12:]:
+        role = "You" if item.get("role") == "user" else "Companion"
+        content = str(item.get("content", "")).strip()
+        if content:
+            transcript.append(f"**{role}:** {content[:700]}")
+    row = db.execute(
+        "SELECT expires_at FROM companion_memory WHERE user_id = ?",
+        (interaction.user.id,)
+    ).fetchone()
+    expiry = row["expires_at"] if row else None
+    expiry_text = (
+        f"Expires: {expiry}" if expiry else "Retention: until you delete it"
+    )
+    await interaction.response.send_message(
+        "**Your saved Companion Mode memory**\n"
+        + "\n".join(transcript)[-1600:]
+        + f"\n\n{expiry_text}",
+        view=CompanionMemoryManageView(interaction.user.id),
+        ephemeral=True
+    )
+
+
+@bot.tree.command(
     name="companion",
     description="Opt in to a friendly AI companion chat in DMs."
 )
@@ -2778,7 +2962,9 @@ async def companion_command(interaction):
             "It can chat about everyday life, hobbies, football, jokes, "
             "and encouragement. It is not a girlfriend/boyfriend simulator "
             "and does not provide sexual or romantic roleplay. "
-            "Chat history is temporary and can be cleared by stopping."
+            "Chat history is temporary unless the user explicitly opts into saving it. "
+            "Users can choose 24 hours, 30 days, or until they delete it, and can "
+            "review/delete saved memory with /companion-memory."
         ),
         color=discord.Color.green()
     )
@@ -3653,6 +3839,18 @@ async def handle_rss_help_dm(message):
         },
         {"role": "system", "content": user_context}
     ]
+    if is_companion:
+        saved_memory = get_companion_memory(user_id)
+        if saved_memory:
+            messages.append({
+                "role": "system",
+                "content": (
+                    "The user explicitly consented to save this prior Companion Mode memory. "
+                    "Use it only when relevant to continue naturally; do not assume old details "
+                    "are still current. Do not expose this transcript unless the user asks. "
+                    "Saved memory: " + json.dumps(saved_memory, ensure_ascii=False)[:8000]
+                )
+            })
     messages.extend(list(history))
     messages.append({"role": "user", "content": question})
 
@@ -3730,6 +3928,14 @@ async def handle_rss_help_dm(message):
         history.append({"role": "user", "content": question})
         history.append({"role": "assistant", "content": answer[:4000]})
         await send_rss_help_reply(message, answer)
+        if is_companion and user_id not in companion_memory_prompted and len(history) >= 2:
+            companion_memory_prompted.add(user_id)
+            await message.channel.send(
+                "Would you like me to save a short memory of this chat so we can continue "
+                "next time? Nothing is saved unless you choose an option below. "
+                "You can keep it for 24 hours, 30 days, or until you delete it.",
+                view=CompanionMemoryConsentView(user_id)
+            )
 
     except asyncio.TimeoutError:
         await message.channel.send(
