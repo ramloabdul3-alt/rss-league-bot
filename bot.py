@@ -2640,6 +2640,59 @@ async def prefix_automod(ctx):
 companion_active = set()
 companion_history = defaultdict(lambda: deque(maxlen=12))
 
+# Users who disclose emotional distress are asked for their country so the
+# bot can point them to a locally relevant, independently maintained helpline.
+companion_pending_country = {}
+COMPANION_COUNTRY_WAIT_SECONDS = 15 * 60
+
+DISTRESS_PATTERN = re.compile(
+    r"\\b(depress(?:ed|ion)?|mentally\\s+not\\s+okay|not\\s+feeling\\s+well|"
+    r"feel(?:ing)?\\s+(?:down|hopeless|empty|worthless|sad|overwhelmed)|"
+    r"i\\s+need\\s+help|i\\s+can't\\s+cope|i\\s+cannot\\s+cope|"
+    r"life\\s+is\\s+hard|everything\\s+feels\\s+pointless)\\b",
+    re.IGNORECASE
+)
+URGENT_DISTRESS_PATTERN = re.compile(
+    r"\\b(suicid(?:e|al)|kill\\s+myself|end\\s+my\\s+life|"
+    r"hurt\\s+myself|self[- ]?harm|don't\\s+want\\s+to\\s+live|"
+    r"do\\s+not\\s+want\\s+to\\s+live)\\b",
+    re.IGNORECASE
+)
+
+# Verified directory country paths where a country code is known. For other
+# countries, use the global directory, which lets the person select their country.
+HELPLINE_COUNTRY_CODES = {
+    "kenya": "ke", "uganda": "ug", "tanzania": "tz", "rwanda": "rw",
+    "nigeria": "ng", "ghana": "gh", "south africa": "za", "zambia": "zm",
+    "zimbabwe": "zw", "malawi": "mw", "botswana": "bw", "namibia": "na",
+    "ethiopia": "et", "somalia": "so", "senegal": "sn", "gambia": "gm",
+    "united states": "us", "usa": "us", "canada": "ca",
+    "united kingdom": "gb", "uk": "gb", "ireland": "ie",
+    "australia": "au", "new zealand": "nz", "india": "in",
+    "pakistan": "pk", "bangladesh": "bd", "sri lanka": "lk",
+    "nepal": "np", "philippines": "ph", "indonesia": "id",
+    "malaysia": "my", "singapore": "sg", "japan": "jp",
+    "south korea": "kr", "china": "cn", "turkey": "tr",
+    "türkiye": "tr", "saudi arabia": "sa", "uae": "ae",
+    "united arab emirates": "ae", "qatar": "qa", "israel": "il",
+    "palestine": "ps", "france": "fr", "germany": "de",
+    "spain": "es", "italy": "it", "portugal": "pt",
+    "netherlands": "nl", "belgium": "be", "sweden": "se",
+    "norway": "no", "denmark": "dk", "finland": "fi",
+    "poland": "pl", "ukraine": "ua", "russia": "ru",
+    "brazil": "br", "mexico": "mx", "argentina": "ar",
+    "colombia": "co", "chile": "cl", "peru": "pe",
+    "jamaica": "jm", "haiti": "ht"
+}
+
+def companion_helpline_url(country):
+    normalized = re.sub(r"\\s+", " ", country.strip().lower())
+    code = HELPLINE_COUNTRY_CODES.get(normalized)
+    if code:
+        return f"https://findahelpline.com/countries/{code}/topics/depression"
+    return "https://findahelpline.com/"
+
+
 COMPANION_SYSTEM_PROMPT = """
 You are RSS League Security's optional Companion Mode.
 You are a friendly, supportive AI chat companion, not a human.
@@ -3534,6 +3587,49 @@ async def handle_rss_help_dm(message):
             f"Please keep your question under {RSS_HELP_MAX_MESSAGE} characters."
         )
         return
+
+    # Companion Mode: ask for the person's country before sharing a helpline.
+    if user_id in companion_active:
+        pending_since = companion_pending_country.get(user_id)
+        if pending_since and time.monotonic() - pending_since <= COMPANION_COUNTRY_WAIT_SECONDS:
+            country = re.sub(
+                r"^(?:i(?:'m| am) from|i live in|my country is|country:)\\s*",
+                "",
+                question.strip(),
+                flags=re.IGNORECASE
+            ).strip(" .,!\\n")
+            if 1 <= len(country) <= 80:
+                companion_pending_country.pop(user_id, None)
+                resource_url = companion_helpline_url(country)
+                await message.channel.send(
+                    f"Thanks for telling me. Here are emotional-support helplines "
+                    f"for **{country}**: {resource_url}\\n"
+                    "You can choose a phone, text, or chat option where available. "
+                    "If you are in immediate danger, contact your local emergency "
+                    "service now and tell a trusted person nearby."
+                )
+            else:
+                await message.channel.send(
+                    "What country are you in? You can reply with just the country name."
+                )
+                return
+        elif pending_since:
+            companion_pending_country.pop(user_id, None)
+
+        if DISTRESS_PATTERN.search(question) or URGENT_DISTRESS_PATTERN.search(question):
+            companion_pending_country[user_id] = time.monotonic()
+            if URGENT_DISTRESS_PATTERN.search(question):
+                await message.channel.send(
+                    "I'm sorry you're dealing with this. Are you in immediate danger right now? "
+                    "If yes, contact your local emergency service now and go to a trusted person "
+                    "nearby. What country are you in? I'll find a local support helpline."
+                )
+            else:
+                await message.channel.send(
+                    "I'm sorry things feel this difficult. I can help find a support helpline "
+                    "in your area. **What country are you in?**"
+                )
+            return
 
     is_companion = user_id in companion_active
     history = (
