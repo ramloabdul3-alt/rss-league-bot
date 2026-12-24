@@ -1080,7 +1080,6 @@ setInterval(renderWorldClock,1000);
 
 /* Existing authentication service and API routes are preserved. */
 const AUTH="https://rss-league-auth.onrender.com";
-const OWNER_ID="1510670623754686514";
 const BOT_CLIENT_ID="1573590108014379128";
 
 const $=id=>document.getElementById(id);
@@ -1165,6 +1164,7 @@ async function startDashboard(){
   }
 
   currentUser=data.user;
+  isSupportStaff=data.isSupportStaff===true;
 
   $("loginScreen").classList.add("hidden");
   $("dashboard").classList.remove("hidden");
@@ -1182,7 +1182,7 @@ async function startDashboard(){
   $("welcomeTitle").textContent=
    "Welcome back, "+(currentUser.global_name||currentUser.username||"User");
 
-  const isOwner=String(currentUser.id)===OWNER_ID;
+  const isOwner=data.isBotOwner===true;
   $("profileSection").classList.toggle("hidden",!isOwner);
   $("drawerLogout").classList.remove("hidden");
 
