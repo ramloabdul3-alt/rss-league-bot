@@ -489,6 +489,88 @@ body.christmas-season .holiday-banner{display:flex}
  .snowflake{display:none}
 }
 
+
+/* Interface refinement: practical hierarchy, less decoration */
+:root{
+ --bg:#111315;
+ --panel:#171a1d;
+ --panel2:#1d2125;
+ --panel3:#252a2f;
+ --border:#2b3136;
+ --text:#e8ecef;
+ --muted:#9aa4aa;
+ --green:#72c69a;
+ --green-dark:#31845d;
+ --gold:#d9b66e;
+ --shadow:none;
+}
+body.light{
+ --bg:#f5f6f6;
+ --panel:#ffffff;
+ --panel2:#f5f7f7;
+ --panel3:#edf0ef;
+ --border:#dfe5e2;
+ --text:#202724;
+ --muted:#68736e;
+ --green:#267a52;
+ --green-dark:#267a52;
+ --gold:#92702f;
+ --shadow:none;
+}
+body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
+.navbar{height:64px;background:var(--bg);border-bottom:1px solid var(--border);backdrop-filter:none}
+.brand{font-size:17px;letter-spacing:.35px;font-weight:800}
+.container{max-width:1120px;margin:30px auto}
+h1{font-size:26px;letter-spacing:-.65px;font-weight:700}
+h2{font-size:17px;letter-spacing:-.2px;font-weight:650}
+p{line-height:1.55}
+.panel{border-radius:10px;padding:20px;border-color:var(--border);margin-bottom:16px}
+.btn{border-radius:7px;padding:10px 14px;font-weight:650;box-shadow:none}
+.primary{background:#5865f2}
+.green{background:var(--green-dark)}
+.secondary{background:var(--panel2);border-color:var(--border)}
+.field{border-radius:7px}
+.field:focus{border-color:var(--green);box-shadow:0 0 0 2px color-mix(in srgb,var(--green) 17%,transparent)}
+.login-screen{min-height:calc(100vh - 135px)}
+.login-card{max-width:420px;text-align:left;padding:34px;background:var(--panel);border-radius:12px;box-shadow:none}
+.login-logo{margin:0 0 18px;width:44px;height:44px;border-radius:9px;font-size:17px}
+.login-eyebrow{font-size:11px!important;font-weight:700;letter-spacing:1.15px;color:var(--green)!important;margin:0 0 8px!important}
+.login-card h1{font-size:25px;margin-bottom:5px}
+.login-card p{margin:10px 0 18px}
+.login-card .login-button{text-align:center}
+.stats{gap:12px}
+.stat-card{background:var(--panel);border-radius:9px;padding:17px;border-color:var(--border)}
+.stat-card strong{font-size:26px;font-variant-numeric:tabular-nums;font-weight:700}
+.stat-card span{font-size:12px}
+.stat-icon{display:none}
+.servers{gap:12px}
+.server{background:var(--panel);border-radius:9px;padding:15px;gap:12px}
+.server:hover{transform:none;border-color:var(--green)}
+.server-icon{border-radius:8px}
+.settings-layout{gap:14px}
+.settings-sidebar{background:var(--panel);border-radius:9px;padding:9px}
+.setting-nav{border-radius:6px;padding:10px;font-size:13px}
+.setting-nav.active{background:color-mix(in srgb,var(--green) 10%,transparent);border-color:color-mix(in srgb,var(--green) 35%,transparent)}
+.settings-row{padding:13px 0}
+.support-card,.ticket{border-radius:9px;box-shadow:none}
+.support-card:hover{transform:none}
+.hero{background:var(--panel2);border:1px solid var(--border);border-radius:9px}
+.hero:after{display:none}
+.hero-kicker,.hero-bottom{letter-spacing:1px}
+.toast{border-radius:8px;box-shadow:0 8px 24px #0002}
+.badge{border-radius:5px;padding:4px 7px}
+.holiday-banner{background:#17271f;border-color:#345642;color:#e6eee8}
+.holiday-banner .holiday-sparkle{display:none}
+body.christmas-season::before{opacity:.07;animation:none}
+.snowflake{opacity:.38;text-shadow:none}
+@media(max-width:760px){
+ .container{margin:22px auto}
+ .login-card{padding:27px 22px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important;transition:none!important}
+}
+
 </style>
 </head>
 
@@ -546,11 +628,12 @@ body.christmas-season .holiday-banner{display:flex}
 
 <section id="loginScreen" class="login-screen">
  <div class="login-card">
-  <div class="login-logo">RSS</div>
-  <h1>RSS League</h1>
-  <p>Manage your servers, moderation settings and security tools from one dashboard.</p>
-  <a class="btn primary login-button" href="https://rss-league-auth.onrender.com/auth/discord">Login with Discord</a>
-  <p id="loginMessage" class="message">Secure Discord authentication required.</p>
+  <div class="login-logo" aria-hidden="true">RSS</div>
+  <p class="login-eyebrow">RSS LEAGUE SECURITY</p>
+  <h1>Sign in to your dashboard</h1>
+  <p>Manage your Discord servers and configure their security settings.</p>
+  <a class="btn primary login-button" href="https://rss-league-auth.onrender.com/auth/discord">Continue with Discord</a>
+  <p id="loginMessage" class="message">You’ll be redirected to Discord to authorise access.</p>
   <button id="retryBtn" class="btn secondary hidden">Retry</button>
   <p><a href="https://discord.gg/QEBmSnPQcc">Need help? Join our support server.</a></p>
  </div>
@@ -560,35 +643,23 @@ body.christmas-season .holiday-banner{display:flex}
 
  <section style="margin-bottom:22px">
   <h1 id="welcomeTitle">Welcome back</h1>
-  <p class="muted">Manage your servers and configure RSS League Security.</p>
+  <p class="muted">Select a server to review its protection and settings.</p>
   <div class="settings-row" style="margin-top:12px">
    <div><strong>Dashboard service</strong><p id="serviceStatusDetail">Checking connection…</p></div>
    <span id="serviceStatusBadge" class="badge">Checking</span>
   </div>
  </section>
 
- <section class="panel">
-  <div class="hero">
-   <p class="hero-kicker">RSS LEAGUE PRESENTS</p>
-   <h1>RSS LEAGUE <span>SECURITY</span></h1>
-   <p>Server moderation and security tools, brought together in one dashboard.</p>
-   <p class="hero-bottom">MODERATION · CONTROL · SECURITY</p>
-  </div>
- </section>
-
  <section class="stats">
   <div class="stat-card">
-   <div class="stat-icon">S</div>
    <span>Servers you can manage</span>
    <strong id="serverCount">—</strong>
   </div>
   <div class="stat-card">
-   <div class="stat-icon">✓</div>
    <span>Servers with bot installed</span>
    <strong id="protectedCount">—</strong>
   </div>
   <div class="stat-card">
-   <div class="stat-icon">M</div>
    <span>Members across protected servers</span>
    <strong id="memberCount">—</strong>
    <span id="memberNote" style="display:block;margin-top:6px"></span>
@@ -599,7 +670,7 @@ body.christmas-season .holiday-banner{display:flex}
   <div class="section-heading">
    <div>
     <h2>Your servers</h2>
-    <p class="muted">Choose a server to configure the bot.</p>
+    <p class="muted">Servers where you have permission to manage settings.</p>
    </div>
    <button id="refreshServersBtn" class="btn secondary small">Refresh</button>
   </div>
