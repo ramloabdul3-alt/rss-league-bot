@@ -334,6 +334,42 @@ db.execute(
     "DELETE FROM companion_memory WHERE expires_at IS NOT NULL AND expires_at <= ?",
     (discord.utils.utcnow().isoformat(),)
 )
+db.execute("""
+CREATE TABLE IF NOT EXISTS dm_moderation_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    guild_id INTEGER NOT NULL,
+    channel_id INTEGER NOT NULL
+)
+""")
+db.execute("""
+CREATE TABLE IF NOT EXISTS dm_user_bans (
+    user_id INTEGER PRIMARY KEY,
+    reason TEXT NOT NULL,
+    banned_by INTEGER NOT NULL,
+    banned_at TEXT NOT NULL
+)
+""")
+db.execute("""
+CREATE TABLE IF NOT EXISTS dm_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    username TEXT NOT NULL,
+    category TEXT NOT NULL,
+    message_excerpt TEXT NOT NULL,
+    attachment_urls TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    report_message_id INTEGER,
+    action_by INTEGER,
+    action_at TEXT,
+    action_reason TEXT
+)
+""")
+# Keep report evidence for no longer than 90 days.
+db.execute(
+    "DELETE FROM dm_reports WHERE created_at < ?",
+    ((discord.utils.utcnow() - timedelta(days=90)).isoformat(),)
+)
 db.commit()
 
 
@@ -611,6 +647,15 @@ class RSSBot(commands.Bot):
         self.add_view(TicketView())
         self.add_view(FeedbackInboxView())
 
+        # Restore review buttons for unresolved DM reports after a restart.
+        for report in db.execute(
+            "SELECT id, report_message_id FROM dm_reports WHERE status = 'pending' AND report_message_id IS NOT NULL"
+        ).fetchall():
+            try:
+                self.add_view(DMReportView(int(report["id"])), message_id=int(report["report_message_id"]))
+            except Exception:
+                log.exception("Could not restore DM report controls for case %s", report["id"])
+
         app = web.Application(
             middlewares=[api_auth_middleware]
         )
@@ -660,6 +705,401 @@ bot = RSSBot(
     allowed_mentions=discord.AllowedMentions.none(),
     help_command=None
 )
+
+
+# =====================================================
+# DM ABUSE PROTECTION
+# =====================================================
+
+DM_ABUSE_RULES = (
+    ("Sexual harassment", re.compile(
+        r"\b(?:suck|lick|touch|show|send)\b.{0,50}\b(?:dick|cock|pussy|boobs?|tits|nudes?)\b",
+        re.IGNORECASE
+    )),
+    ("Sexual harassment", re.compile(
+        r"\b(?:fuck|have sex|sleep)\s+(?:me|you|with me|with you)\b",
+        re.IGNORECASE
+    )),
+    ("Sexual harassment", re.compile(
+        r"\b(?:send|show)\s+(?:me\s+)?(?:nudes?|naked pics?|explicit photos?)\b",
+        re.IGNORECASE
+    )),
+    ("Threats", re.compile(
+        r"\b(?:kill yourself|kys|i(?:'ll| will) hurt you|i(?:'ll| will) find you)\b",
+        re.IGNORECASE
+    )),
+    ("Targeted harassment", re.compile(
+        r"\b(?:you(?:'re| are)\s+(?:a\s+)?(?:bitch|slut|whore|idiot|moron)|shut the fuck up|fuck off)\b",
+        re.IGNORECASE
+    ))
+)
+
+dm_report_cooldowns = {}
+
+
+def is_dm_banned(user_id):
+    return db.execute(
+        "SELECT 1 FROM dm_user_bans WHERE user_id = ?",
+        (int(user_id),)
+    ).fetchone() is not None
+
+
+def set_dm_ban(user_id, reason, moderator_id):
+    db.execute(
+        """INSERT INTO dm_user_bans (user_id, reason, banned_by, banned_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+            reason = excluded.reason,
+            banned_by = excluded.banned_by,
+            banned_at = excluded.banned_at""",
+        (int(user_id), (reason or "DM assistant abuse")[:1000],
+         int(moderator_id), discord.utils.utcnow().isoformat())
+    )
+    db.commit()
+
+
+def clear_dm_ban(user_id):
+    cursor = db.execute("DELETE FROM dm_user_bans WHERE user_id = ?", (int(user_id),))
+    db.commit()
+    return cursor.rowcount > 0
+
+
+async def notify_dm_user(user_id, content):
+    try:
+        user = await bot.fetch_user(int(user_id))
+        await user.send(content)
+        return True
+    except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+        return False
+
+
+class DMReportView(discord.ui.View):
+    def __init__(self, report_id):
+        super().__init__(timeout=None)
+        self.report_id = int(report_id)
+
+        for label, style, action in (
+            ("Warn user", discord.ButtonStyle.secondary, "warn"),
+            ("DM ban", discord.ButtonStyle.danger, "ban"),
+            ("Dismiss", discord.ButtonStyle.success, "dismiss")
+        ):
+            button = discord.ui.Button(
+                label=label,
+                style=style,
+                custom_id=f"rss_dm_report:{action}:{self.report_id}"
+            )
+
+            async def callback(interaction, selected_action=action):
+                await self.handle_action(interaction, selected_action)
+
+            button.callback = callback
+            self.add_item(button)
+
+    async def handle_action(self, interaction, action):
+        if interaction.user.id != BOT_OWNER_ID:
+            await interaction.response.send_message(
+                "Only the bot owner can action DM-abuse reports.",
+                ephemeral=True
+            )
+            return
+
+        row = db.execute("SELECT * FROM dm_reports WHERE id = ?", (self.report_id,)).fetchone()
+        if not row:
+            await interaction.response.send_message("That report could not be found.", ephemeral=True)
+            return
+        if row["status"] != "pending":
+            await interaction.response.send_message(
+                f"This report was already actioned: {row['status']}.",
+                ephemeral=True
+            )
+            return
+
+        user_id = int(row["user_id"])
+        reason = f"DM Abuse Protection: {row['category']} (case #{self.report_id})"
+
+        if action == "ban":
+            set_dm_ban(user_id, reason, interaction.user.id)
+            if "companion_active" in globals():
+                companion_active.discard(user_id)
+            if "companion_history" in globals():
+                companion_history.pop(user_id, None)
+            new_status = "banned"
+            await notify_dm_user(
+                user_id,
+                "Your access to RSS League Security's DM assistant has been restricted "
+                f"following a moderation review (case #{self.report_id}). "
+                "This does not ban you from Discord servers."
+            )
+        elif action == "warn":
+            new_status = "warned"
+            await notify_dm_user(
+                user_id,
+                "RSS League Security has issued a warning about your recent DM to the bot. "
+                "Please keep messages respectful. Further abuse may restrict your DM access."
+            )
+        else:
+            new_status = "dismissed"
+
+        db.execute(
+            """UPDATE dm_reports SET status = ?, action_by = ?, action_at = ?,
+            action_reason = ? WHERE id = ? AND status = 'pending'""",
+            (new_status, interaction.user.id, discord.utils.utcnow().isoformat(),
+             reason if action != "dismiss" else "Reviewed and dismissed.", self.report_id)
+        )
+        db.commit()
+
+        embed = interaction.message.embeds[0] if interaction.message.embeds else discord.Embed(
+            title=f"DM Abuse Report #{self.report_id}"
+        )
+        embed.color = (
+            discord.Color.red() if action == "ban"
+            else discord.Color.orange() if action == "warn"
+            else discord.Color.dark_grey()
+        )
+        embed.add_field(
+            name="Review result",
+            value=f"{new_status.title()} by {interaction.user.mention}",
+            inline=False
+        )
+        embed.set_footer(text=f"RSS League Security • Case #{self.report_id} • Reviewed")
+        for child in self.children:
+            child.disabled = True
+        await interaction.response.edit_message(embed=embed, view=self)
+
+
+async def maybe_report_dm_abuse(message, content):
+    if not content or message.author.bot or message.author.id == BOT_OWNER_ID:
+        return None
+
+    category = next(
+        (label for label, pattern in DM_ABUSE_RULES if pattern.search(content)),
+        None
+    )
+    if not category:
+        return None
+
+    now = time.monotonic()
+    key = (int(message.author.id), category)
+    if now - dm_report_cooldowns.get(key, 0) < 300:
+        return None
+    dm_report_cooldowns[key] = now
+
+    excerpt = (content or "[No text content]").strip()[:1200]
+    attachment_urls = [item.url for item in message.attachments[:5]]
+    cursor = db.execute(
+        """INSERT INTO dm_reports
+        (user_id, username, category, message_excerpt, attachment_urls, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)""",
+        (int(message.author.id), str(message.author)[:200], category, excerpt,
+         json.dumps(attachment_urls), discord.utils.utcnow().isoformat())
+    )
+    report_id = int(cursor.lastrowid)
+    db.commit()
+
+    embed = discord.Embed(
+        title=f"DM Abuse Report #{report_id}",
+        description=(
+            f"User: {discord.utils.escape_markdown(str(message.author))}\n"
+            f"User ID: {message.author.id}\n"
+            f"Category: {category}\nStatus: Needs review"
+        ),
+        color=discord.Color.orange(),
+        timestamp=discord.utils.utcnow()
+    )
+    embed.add_field(
+        name="Message evidence",
+        value=discord.utils.escape_markdown(excerpt)[:1024],
+        inline=False
+    )
+    if attachment_urls:
+        embed.add_field(
+            name="Attachments",
+            value="\n".join(
+                f"[Attachment {index}]({url})"
+                for index, url in enumerate(attachment_urls, start=1)
+            )[:1024],
+            inline=False
+        )
+    embed.set_thumbnail(url=message.author.display_avatar.url)
+    embed.set_footer(text="Review evidence before action • Evidence retained for up to 90 days")
+
+    config = db.execute(
+        "SELECT channel_id FROM dm_moderation_config WHERE id = 1"
+    ).fetchone()
+    if config:
+        channel = bot.get_channel(int(config["channel_id"]))
+        if channel is None:
+            try:
+                channel = await bot.fetch_channel(int(config["channel_id"]))
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                channel = None
+        if isinstance(channel, discord.TextChannel):
+            try:
+                report_message = await channel.send(
+                    embed=embed,
+                    view=DMReportView(report_id),
+                    allowed_mentions=discord.AllowedMentions.none()
+                )
+                db.execute(
+                    "UPDATE dm_reports SET report_message_id = ? WHERE id = ?",
+                    (report_message.id, report_id)
+                )
+                db.commit()
+            except discord.HTTPException:
+                log.exception("Could not send DM abuse report #%s", report_id)
+        else:
+            log.warning("DM abuse report channel is missing or unavailable.")
+    else:
+        log.warning("DM report #%s saved, but no report channel is configured.", report_id)
+
+    try:
+        await message.channel.send(
+            "Your message has been flagged for review under RSS League's DM Abuse Protection. "
+            "A moderator will review it; no automatic ban has been applied."
+        )
+    except discord.HTTPException:
+        pass
+    return report_id
+
+
+@bot.tree.command(
+    name="dm-report-channel",
+    description="Set the private channel for DM assistant abuse reports."
+)
+@app_commands.describe(channel="A private text channel only authorised staff can view.")
+async def dm_report_channel_command(interaction: discord.Interaction, channel: discord.TextChannel):
+    if interaction.guild is None or interaction.user.id != BOT_OWNER_ID:
+        await interaction.response.send_message(
+            "Only the bot owner can configure the DM report channel, inside a server.",
+            ephemeral=True
+        )
+        return
+    permissions = channel.permissions_for(interaction.guild.me)
+    if not (permissions.view_channel and permissions.send_messages and permissions.embed_links):
+        await interaction.response.send_message(
+            "I need View Channel, Send Messages, and Embed Links in that channel.",
+            ephemeral=True
+        )
+        return
+    db.execute(
+        """INSERT INTO dm_moderation_config (id, guild_id, channel_id)
+        VALUES (1, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET guild_id = excluded.guild_id, channel_id = excluded.channel_id""",
+        (interaction.guild.id, channel.id)
+    )
+    db.commit()
+    await interaction.response.send_message(
+        f"DM abuse reports will be sent to {channel.mention}. Keep this channel private.",
+        ephemeral=True
+    )
+
+
+@bot.tree.command(name="dm-ban", description="Block a user from the RSS League DM assistant.")
+@app_commands.describe(user_id="The user's Discord ID.", reason="Why DM access is being restricted.")
+async def dm_ban_command(interaction: discord.Interaction, user_id: str, reason: str = "Repeated DM assistant abuse"):
+    if interaction.guild is None or interaction.user.id != BOT_OWNER_ID:
+        await interaction.response.send_message("Only the bot owner can manage DM bans, inside a server.", ephemeral=True)
+        return
+    if not user_id.isdigit() or not 17 <= len(user_id) <= 20:
+        await interaction.response.send_message("Enter a valid Discord user ID.", ephemeral=True)
+        return
+    target_id = int(user_id)
+    if target_id == BOT_OWNER_ID:
+        await interaction.response.send_message("The bot owner cannot be DM-banned.", ephemeral=True)
+        return
+    set_dm_ban(target_id, reason, interaction.user.id)
+    if "companion_active" in globals():
+        companion_active.discard(target_id)
+    if "companion_history" in globals():
+        companion_history.pop(target_id, None)
+    notified = await notify_dm_user(
+        target_id,
+        "Your access to RSS League Security's DM assistant has been restricted. "
+        "This does not ban you from Discord servers."
+    )
+    await interaction.response.send_message(
+        f"DM assistant access is now banned for {target_id}. "
+        + ("The user was notified." if notified else "I could not deliver a DM notification."),
+        ephemeral=True
+    )
+
+
+@bot.tree.command(name="dm-unban", description="Restore a user's access to the RSS League DM assistant.")
+@app_commands.describe(user_id="The user's Discord ID.")
+async def dm_unban_command(interaction: discord.Interaction, user_id: str):
+    if interaction.guild is None or interaction.user.id != BOT_OWNER_ID:
+        await interaction.response.send_message("Only the bot owner can manage DM bans, inside a server.", ephemeral=True)
+        return
+    if not user_id.isdigit() or not 17 <= len(user_id) <= 20:
+        await interaction.response.send_message("Enter a valid Discord user ID.", ephemeral=True)
+        return
+    removed = clear_dm_ban(int(user_id))
+    await interaction.response.send_message(
+        f"DM access restored for {user_id}." if removed
+        else f"{user_id} does not have an active DM ban.",
+        ephemeral=True
+    )
+
+
+@bot.tree.command(name="dm-check", description="Review a user's DM assistant ban and report history.")
+@app_commands.describe(user_id="The user's Discord ID.")
+async def dm_check_command(interaction: discord.Interaction, user_id: str):
+    if interaction.guild is None or interaction.user.id != BOT_OWNER_ID:
+        await interaction.response.send_message("Only the bot owner can review DM moderation records, inside a server.", ephemeral=True)
+        return
+    if not user_id.isdigit() or not 17 <= len(user_id) <= 20:
+        await interaction.response.send_message("Enter a valid Discord user ID.", ephemeral=True)
+        return
+    target_id = int(user_id)
+    ban = db.execute("SELECT * FROM dm_user_bans WHERE user_id = ?", (target_id,)).fetchone()
+    reports = db.execute(
+        "SELECT id, category, status, created_at FROM dm_reports WHERE user_id = ? ORDER BY id DESC LIMIT 8",
+        (target_id,)
+    ).fetchall()
+    embed = discord.Embed(
+        title="DM Assistant Moderation Check",
+        description=f"User ID: {target_id}\nDM access: {'BANNED' if ban else 'Allowed'}",
+        color=discord.Color.red() if ban else discord.Color.dark_grey()
+    )
+    if ban:
+        embed.add_field(
+            name="Active ban",
+            value=f"Reason: {ban['reason'][:500]}\nBanned by: {ban['banned_by']}\nDate: {ban['banned_at']}",
+            inline=False
+        )
+    embed.add_field(
+        name="Recent reports",
+        value="\n".join(
+            f"Case #{row['id']} • {row['category']} • {row['status']} • {row['created_at']}"
+            for row in reports
+        )[:1024] if reports else "No reports found.",
+        inline=False
+    )
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+@bot.tree.command(name="dm-reports", description="List the latest pending DM assistant abuse reports.")
+async def dm_reports_command(interaction: discord.Interaction):
+    if interaction.guild is None or interaction.user.id != BOT_OWNER_ID:
+        await interaction.response.send_message("Only the bot owner can review DM reports, inside a server.", ephemeral=True)
+        return
+    rows = db.execute(
+        "SELECT id, user_id, username, category, created_at FROM dm_reports WHERE status = 'pending' ORDER BY id DESC LIMIT 10"
+    ).fetchall()
+    if not rows:
+        await interaction.response.send_message("There are no pending DM abuse reports.", ephemeral=True)
+        return
+    embed = discord.Embed(
+        title="Pending DM Abuse Reports",
+        description="\n".join(
+            f"Case #{row['id']} • {discord.utils.escape_markdown(row['username'])}\n"
+            f"ID: {row['user_id']} • {row['category']} • {row['created_at']}"
+            for row in rows
+        )[:4000],
+        color=discord.Color.orange()
+    )
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
 
 @bot.tree.command(
     name="outage-channel",
@@ -3103,6 +3543,12 @@ class CompanionStartView(discord.ui.View):
 
     @discord.ui.button(label="Start Chat", style=discord.ButtonStyle.success)
     async def start_chat(self, interaction, button):
+        if is_dm_banned(interaction.user.id):
+            await interaction.response.send_message(
+                "Your access to RSS League Security's DM assistant is restricted.",
+                ephemeral=True
+            )
+            return
         if interaction.user.id != self.user_id:
             await interaction.response.send_message(
                 "This button belongs to the person who ran the command.",
@@ -3150,6 +3596,12 @@ class CompanionStartView(discord.ui.View):
 )
 @app_commands.allowed_contexts(guilds=False, dms=True, private_channels=True)
 async def companion_memory_command(interaction):
+    if is_dm_banned(interaction.user.id):
+        await interaction.response.send_message(
+            "Your access to RSS League Security's DM features is restricted.",
+            ephemeral=True
+        )
+        return
     memory = get_companion_memory(interaction.user.id)
     if not memory:
         await interaction.response.send_message(
@@ -3186,6 +3638,12 @@ async def companion_memory_command(interaction):
 )
 @app_commands.allowed_contexts(guilds=False, dms=True, private_channels=True)
 async def companion_command(interaction):
+    if is_dm_banned(interaction.user.id):
+        await interaction.response.send_message(
+            "Your access to RSS League Security's DM assistant is restricted.",
+            ephemeral=True
+        )
+        return
     embed = discord.Embed(
         title="RSS League — Companion Mode",
         description=(
@@ -3911,6 +4369,13 @@ async def send_rss_help_reply(message, content):
 
 async def handle_rss_help_dm(message):
     global rss_help_provider_reset_at
+    if is_dm_banned(message.author.id):
+        await message.channel.send(
+            "Your access to RSS League Security's DM assistant is restricted. "
+            "If you believe this is a mistake, contact the RSS League support team."
+        )
+        return
+    await maybe_report_dm_abuse(message, message.content or "")
     if not GROQ_API_KEY:
         await message.channel.send(
             "RSS Help Assistant is not configured yet. Please try again later."
@@ -4058,6 +4523,9 @@ async def handle_rss_help_dm(message):
             return
         if not question:
             question = "Please review the attached image and explain what it shows."
+
+    # Inspect voice transcripts too; the cooldown prevents duplicate reports.
+    await maybe_report_dm_abuse(message, question)
 
     if not question:
         await message.channel.send("Please send a text message, voice message, or image.")
