@@ -2716,6 +2716,7 @@ class CompanionStartView(discord.ui.View):
     name="companion",
     description="Opt in to a friendly AI companion chat in DMs."
 )
+@app_commands.allowed_contexts(guilds=False, dms=True, private_channels=True)
 async def companion_command(interaction):
     embed = discord.Embed(
         title="RSS League — Companion Mode",
