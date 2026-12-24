@@ -298,6 +298,22 @@ CREATE TABLE IF NOT EXISTS spam_strikes (
 # Companion memory is separate from moderation records and is only written
 # after the individual user explicitly chooses a retention option.
 db.execute("""
+CREATE TABLE IF NOT EXISTS outage_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    guild_id INTEGER NOT NULL,
+    channel_id INTEGER NOT NULL
+)
+""")
+db.execute("""
+CREATE TABLE IF NOT EXISTS outage_incidents (
+    component TEXT PRIMARY KEY,
+    active INTEGER NOT NULL DEFAULT 0,
+    message_id INTEGER,
+    updated_at TEXT NOT NULL
+)
+""")
+
+db.execute("""
 CREATE TABLE IF NOT EXISTS companion_memory (
     user_id INTEGER PRIMARY KEY,
     memory_json TEXT NOT NULL,
@@ -612,6 +628,8 @@ class RSSBot(commands.Bot):
 
         log.info("Dashboard API started on port %s", PORT)
 
+        self.outage_monitor_task = asyncio.create_task(outage_monitor_loop())
+
         try:
             synced = await self.tree.sync()
             log.info("Synced %s slash commands.", len(synced))
@@ -633,6 +651,42 @@ bot = RSSBot(
     allowed_mentions=discord.AllowedMentions.none(),
     help_command=None
 )
+
+@bot.tree.command(
+    name="outage-channel",
+    description="Set the RSS League Support server's service-status channel."
+)
+@app_commands.describe(channel="The channel for RSS League outage and recovery notices.")
+async def outage_channel(interaction: discord.Interaction, channel: discord.TextChannel):
+    if interaction.guild is None or interaction.user.id != BOT_OWNER_ID:
+        await interaction.response.send_message(
+            "Only the bot owner can configure the outage announcement channel, inside a server.",
+            ephemeral=True
+        )
+        return
+
+    permissions = channel.permissions_for(interaction.guild.me)
+    if not (permissions.view_channel and permissions.send_messages and permissions.embed_links):
+        await interaction.response.send_message(
+            "I need View Channel, Send Messages, and Embed Links in that channel.",
+            ephemeral=True
+        )
+        return
+
+    db.execute(
+        """INSERT INTO outage_config (id, guild_id, channel_id)
+        VALUES (1, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            guild_id = excluded.guild_id,
+            channel_id = excluded.channel_id""",
+        (interaction.guild.id, channel.id)
+    )
+    db.commit()
+    await interaction.response.send_message(
+        f"Outage and recovery announcements will be posted in {channel.mention}. Only this server is configured.",
+        ephemeral=True
+    )
+
 
 
 # =====================================================
@@ -681,6 +735,116 @@ async def api_health(request):
         "bot_ready": bot.is_ready(),
         "guild_count": len(bot.guilds)
     })
+
+
+OUTAGE_CHECK_INTERVAL = 60
+OUTAGE_FAILURE_THRESHOLD = 2
+outage_failures = defaultdict(int)
+outage_component_state = {}
+dm_assistant_failures = 0
+
+
+async def set_dm_assistant_health(healthy):
+    global dm_assistant_failures
+    if healthy:
+        dm_assistant_failures = 0
+        await update_outage_component("dm_assistant", True)
+    else:
+        dm_assistant_failures += 1
+        if dm_assistant_failures >= 3:
+            await update_outage_component("dm_assistant", False)
+
+
+async def update_outage_component(component, healthy, detail=None):
+    previous = outage_component_state.get(component)
+    if previous is None:
+        outage_component_state[component] = healthy
+        return
+    if previous == healthy:
+        return
+    outage_component_state[component] = healthy
+
+    row = db.execute(
+        "SELECT guild_id, channel_id FROM outage_config WHERE id = 1"
+    ).fetchone()
+    if not row:
+        return
+
+    channel = bot.get_channel(int(row["channel_id"]))
+    if channel is None:
+        try:
+            channel = await bot.fetch_channel(int(row["channel_id"]))
+        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+            log.warning("Outage channel is unavailable; cannot publish status change.")
+            return
+
+    if not isinstance(channel, discord.TextChannel) or channel.guild.id != int(row["guild_id"]):
+        log.error("Configured outage channel is not in the configured support server.")
+        return
+
+    label = {
+        "website": "Website",
+        "auth_api": "Website login / dashboard connection",
+        "dm_assistant": "DM Help Assistant"
+    }.get(component, component.replace("_", " ").title())
+
+    if healthy:
+        title = "RSS League Security — Service restored"
+        description = f"**{label}** is responding again. The service has recovered."
+        color = discord.Color.green()
+    else:
+        title = "RSS League Security — Service disruption"
+        description = (
+            f"**{label}** is currently unavailable or not responding.\n\n"
+            "This is a service-side issue. Members are not responsible and do not need to change anything. "
+            "The team is investigating and working to restore service."
+        )
+        color = discord.Color.orange()
+
+    embed = discord.Embed(
+        title=title,
+        description=description,
+        color=color,
+        timestamp=discord.utils.utcnow()
+    )
+    embed.set_footer(text="RSS League Security • Made by Data")
+    try:
+        await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+    except discord.HTTPException:
+        log.exception("Could not publish outage status change.")
+
+
+async def outage_monitor_loop():
+    await bot.wait_until_ready()
+    timeout = aiohttp.ClientTimeout(total=10)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        while not bot.is_closed():
+            checks = {
+                "website": f"{WEBSITE_URL}/",
+                "auth_api": "https://rss-league-auth.onrender.com/api/health/dependencies"
+            }
+            for component, url in checks.items():
+                try:
+                    headers = {}
+                    if component == "auth_api" and API_SECRET:
+                        headers["Authorization"] = f"Bearer {API_SECRET}"
+                    async with session.get(url, headers=headers) as response:
+                        healthy = 200 <= response.status < 300
+                        if component == "auth_api" and healthy:
+                            data = await response.json()
+                            healthy = bool(data.get("bot_api_connected"))
+                    if healthy:
+                        outage_failures[component] = 0
+                        await update_outage_component(component, True)
+                    else:
+                        outage_failures[component] += 1
+                        if outage_failures[component] >= OUTAGE_FAILURE_THRESHOLD:
+                            await update_outage_component(component, False)
+                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+                    outage_failures[component] += 1
+                    if outage_failures[component] >= OUTAGE_FAILURE_THRESHOLD:
+                        await update_outage_component(component, False)
+            await asyncio.sleep(OUTAGE_CHECK_INTERVAL)
 
 
 async def api_guilds(request):
@@ -3881,6 +4045,7 @@ async def handle_rss_help_dm(message):
                         error_message = error_info.get("message", str(error_info))
                     except (ValueError, TypeError):
                         error_message = "No readable error body"
+                    await set_dm_assistant_health(False)
                     log.warning(
                         "Groq API returned HTTP %s: %s",
                         response.status,
@@ -3914,6 +4079,9 @@ async def handle_rss_help_dm(message):
             .get("message", {})
             .get("content", "")
         )
+        if isinstance(answer, str) and answer.strip():
+            await set_dm_assistant_health(True)
+
         if not isinstance(answer, str) or not answer.strip():
             await message.channel.send(
                 "I couldn't prepare a reply. Please try asking another way."
@@ -3938,10 +4106,12 @@ async def handle_rss_help_dm(message):
             )
 
     except asyncio.TimeoutError:
+        await set_dm_assistant_health(False)
         await message.channel.send(
             "The help assistant took too long to respond. Please try again."
         )
     except (aiohttp.ClientError, ValueError, KeyError, IndexError, TypeError):
+        await set_dm_assistant_health(False)
         log.exception("RSS Help Assistant request failed.")
         await message.channel.send(
             "I'm having trouble answering right now. Please try again later."
