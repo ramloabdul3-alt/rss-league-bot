@@ -11,6 +11,7 @@ import asyncio
 from pathlib import Path
 from collections import defaultdict, deque
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 import discord
@@ -55,6 +56,8 @@ DEFAULT_SETTINGS = {
     "spam_limit": 6,
     "mention_limit": 5,
     "anti_spam": True,
+    "anti_repeat": True,
+    "anti_duplicate": True,
     "anti_nuke": True,
     "slowmode_enabled": True,
     "staff_role_ids": [],
@@ -74,9 +77,32 @@ MANAGEMENT_ROLES = {
 }
 
 LINK_PATTERN = re.compile(
-    r"(https?://|www\.|discord\.gg/|discord\.com/invite/)",
+    r"(?:https?://|www\.)[^\s<>()]+|(?:discord\.gg|discord\.com/invite)/[^\s<>()]+",
     re.IGNORECASE
 )
+
+MEDIA_LINK_HOSTS = (
+    "tenor.com", "giphy.com",
+    "media.discordapp.net", "cdn.discordapp.com"
+)
+
+def contains_blocked_link(content):
+    for match in LINK_PATTERN.finditer(content or ""):
+        candidate = match.group(0).rstrip(".,!?;:)]}>")
+        parsed = urlsplit(
+            candidate if candidate.startswith(("http://", "https://"))
+            else "https://" + candidate
+        )
+        host = (parsed.hostname or "").lower().removeprefix("www.")
+        if not host:
+            continue
+        if any(host == domain or host.endswith("." + domain)
+               for domain in MEDIA_LINK_HOSTS):
+            continue
+        if parsed.path.lower().endswith(".gif"):
+            continue
+        return True
+    return False
 
 MODLOG_NAMES = {
     "rss-security-logs", "mod-logs", "mod-log",
@@ -742,7 +768,7 @@ async def api_update_settings(request):
 
     boolean_keys = {
         "automod", "block_links", "anti_spam",
-        "anti_nuke", "slowmode_enabled"
+        "anti_repeat", "anti_duplicate", "anti_nuke", "slowmode_enabled"
     }
 
     for key, value in payload.items():
@@ -2774,6 +2800,7 @@ async def purge(
 
 message_times = defaultdict(lambda: defaultdict(deque))
 channel_message_times = defaultdict(deque)
+message_history = defaultdict(deque)
 spam_cooldowns = defaultdict(float)
 
 
@@ -2831,12 +2858,31 @@ async def handle_spam(message, config):
     user_spam = len(user_times) >= config.get("spam_limit", 6)
     channel_flood = len(channel_times) >= 20
 
-    if not user_spam and not channel_flood:
+    content = re.sub(r"\s+", " ", (message.content or "").casefold()).strip()
+    repeated_text = (
+        config.get("anti_repeat", True)
+        and bool(re.search(r"(.)\1{11,}", content))
+    )
+    history = message_history[(guild.id, member.id)]
+    while history and now - history[0][0] > 20:
+        history.popleft()
+    if content:
+        history.append((now, content[:1000]))
+    duplicate_count = sum(
+        1 for _, previous in history if content and previous == content
+    )
+    duplicate_text = config.get("anti_duplicate", True) and duplicate_count >= 3
+
+    if not (user_spam or channel_flood or repeated_text or duplicate_text):
         return False
 
     key = (guild.id, member.id)
 
     if now - spam_cooldowns[key] < 20:
+        try:
+            await message.delete()
+        except discord.HTTPException:
+            pass
         return True
 
     spam_cooldowns[key] = now
@@ -2847,11 +2893,14 @@ async def handle_spam(message, config):
     except discord.HTTPException:
         pass
 
-    reason = (
-        "Repeated messages detected"
-        if user_spam
-        else "High message activity detected in this channel"
-    )
+    if repeated_text:
+        reason = "Excessive repeated characters detected"
+    elif duplicate_text:
+        reason = "Repeated duplicate messages detected"
+    elif user_spam:
+        reason = "Repeated messages detected"
+    else:
+        reason = "High message activity detected in this channel"
 
     try:
         await message.channel.send(
@@ -2915,12 +2964,12 @@ async def on_message(message):
             blocked_link = (
                 config.get("block_links", True)
                 and str(message.channel.id) not in allowed
-                and bool(LINK_PATTERN.search(message.content or ""))
+                and contains_blocked_link(message.content or "")
             )
 
             mentions_exceeded = (
                 len(message.mentions)
-                >= config.get("mention_limit", 5)
+                > config.get("mention_limit", 5)
             )
 
             if blocked_link:
