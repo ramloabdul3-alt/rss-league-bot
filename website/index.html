@@ -1969,7 +1969,7 @@ function showSettingsPage(page){
  });
 
  const activeButton=document.querySelector('.setting-nav[data-page="'+page+'"]');
- if(activeButton)$("settingsMenuCurrent").textContent=activeButton.textContent.trim().replace(/^\\d+\\s*/,"");
+ if(activeButton)$("settingsMenuCurrent").textContent=activeButton.textContent.trim().replace(/^[0-9]+\\s*/,"");
  $("settingsSidebar").classList.remove("mobile-open");
  $("settingsMenuToggle").setAttribute("aria-expanded","false");
 }
