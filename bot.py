@@ -3312,6 +3312,7 @@ async def send_rss_help_reply(message, content):
 
 
 async def handle_rss_help_dm(message):
+    global rss_help_provider_reset_at
     if not GROQ_API_KEY:
         await message.channel.send(
             "RSS Help Assistant is not configured yet. Please try again later."
@@ -3403,7 +3404,6 @@ async def handle_rss_help_dm(message):
                         rss_help_user_reset_at[user_id] = reset_at
                         # Groq limits can apply to the shared API key/model,
                         # so pause new requests until the provider's reset.
-                        global rss_help_provider_reset_at
                         rss_help_provider_reset_at = max(
                             rss_help_provider_reset_at,
                             reset_at
