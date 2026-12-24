@@ -452,6 +452,43 @@ textarea.field{min-height:120px;resize:vertical}
  .settings-sidebar nav{grid-template-columns:repeat(2,minmax(0,1fr))}
  .login-card{padding:30px 20px}
 }
+
+/* CHRISTMAS SEASONAL THEME — automatically active Dec 24–26 */
+body.christmas-season::before{
+ content:"";position:fixed;inset:0;pointer-events:none;z-index:40;opacity:.18;
+ background-image:
+  radial-gradient(1.5px 1.5px at 12% 18%,#fff 99%,transparent),
+  radial-gradient(1px 1px at 72% 32%,#f2c879 99%,transparent),
+  radial-gradient(1.5px 1.5px at 88% 76%,#fff 99%,transparent),
+  radial-gradient(1px 1px at 34% 84%,#fff 99%,transparent);
+ background-size:260px 260px;
+ animation:christmasTwinkle 5s ease-in-out infinite alternate;
+}
+.holiday-banner{
+ display:none;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;
+ padding:10px 16px;text-align:center;
+ color:#f8f3e8;background:linear-gradient(100deg,#173d30,#1d2930 55%,#6b2028);
+ border-bottom:1px solid #d8b56a55;font-size:13px;letter-spacing:.2px;
+}
+body.christmas-season .holiday-banner{display:flex}
+.holiday-banner strong{color:#f2d58c}
+.holiday-banner .holiday-sparkle{color:#f5df9a}
+.snowfall{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:45}
+.snowflake{
+ position:absolute;top:-18px;color:#fff;opacity:.75;
+ text-shadow:0 0 7px #cdeaff;
+ animation:snowFall linear infinite;
+ will-change:transform;
+}
+@keyframes snowFall{
+ to{transform:translate3d(var(--drift),110vh,0) rotate(360deg)}
+}
+@keyframes christmasTwinkle{from{opacity:.09}to{opacity:.25}}
+@media(prefers-reduced-motion:reduce){
+ body.christmas-season::before{animation:none}
+ .snowflake{display:none}
+}
+
 </style>
 </head>
 
@@ -473,6 +510,13 @@ textarea.field{min-height:120px;resize:vertical}
  </div>
 </nav>
 
+<div class="holiday-banner" role="status" aria-label="Christmas greeting">
+ <span class="holiday-sparkle" aria-hidden="true">✦</span>
+ <strong>Season’s Greetings!</strong>
+ <span>Wishing you a peaceful Christmas from RSS League Security.</span>
+ <span class="holiday-sparkle" aria-hidden="true">✦</span>
+</div>
+<div id="christmasSnowfall" class="snowfall" aria-hidden="true"></div>
 
 <div id="drawerOverlay" class="drawer-overlay"></div>
 
@@ -1878,6 +1922,28 @@ window.addEventListener("scroll",()=>{
 
  $("scrollProgress").style.width=progress+"%";
 },{passive:true});
+
+/* CHRISTMAS DECORATIONS — active December 24 through 26 */
+(function setupChristmasTheme(){
+ const now=new Date();
+ const isChristmasWindow=now.getMonth()===11&&now.getDate()>=24&&now.getDate()<=26;
+ if(!isChristmasWindow)return;
+ document.body.classList.add("christmas-season");
+ const layer=document.getElementById("christmasSnowfall");
+ if(!layer||window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ const count=window.innerWidth<600?18:32;
+ for(let i=0;i<count;i++){
+  const flake=document.createElement("span");
+  flake.className="snowflake";
+  flake.textContent=i%5===0?"✦":"❄";
+  flake.style.left=(Math.random()*100)+"%";
+  flake.style.fontSize=(8+Math.random()*10)+"px";
+  flake.style.setProperty("--drift",((Math.random()-.5)*110)+"px");
+  flake.style.animationDuration=(9+Math.random()*13)+"s";
+  flake.style.animationDelay=(-Math.random()*20)+"s";
+  layer.appendChild(flake);
+ }
+})(); 
 
 /* START */
 startDashboard();
