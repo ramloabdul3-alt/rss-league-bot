@@ -234,7 +234,44 @@ for column, definition in {
             f"ALTER TABLE feedback ADD COLUMN {column} {definition}"
         )
 
+db.execute("""
+CREATE TABLE IF NOT EXISTS spam_strikes (
+    guild_id INTEGER NOT NULL,
+    member_id INTEGER NOT NULL,
+    strikes INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (guild_id, member_id)
+)
+""")
 db.commit()
+
+
+def record_spam_strike(guild_id, member_id):
+    now = discord.utils.utcnow()
+    now_text = now.isoformat()
+    cutoff = (now - timedelta(days=30)).isoformat()
+
+    db.execute(
+        "DELETE FROM spam_strikes WHERE updated_at < ?",
+        (cutoff,)
+    )
+    db.execute(
+        """INSERT INTO spam_strikes
+        (guild_id, member_id, strikes, updated_at)
+        VALUES (?, ?, 1, ?)
+        ON CONFLICT(guild_id, member_id) DO UPDATE SET
+            strikes = spam_strikes.strikes + 1,
+            updated_at = excluded.updated_at""",
+        (guild_id, member_id, now_text)
+    )
+    db.commit()
+
+    row = db.execute(
+        """SELECT strikes FROM spam_strikes
+        WHERE guild_id = ? AND member_id = ?""",
+        (guild_id, member_id)
+    ).fetchone()
+    return int(row["strikes"]) if row else 1
 
 
 def add_warning(guild_id, member_id, moderator_id, reason):
@@ -717,7 +754,15 @@ async def api_update_settings(request):
             if isinstance(value, str) and 1 <= len(value) <= 5:
                 config[key] = value
 
-        elif key in ("spam_limit", "mention_limit"):
+        elif key == "spam_limit":
+            if (
+                isinstance(value, int)
+                and not isinstance(value, bool)
+                and 2 <= value <= 30
+            ):
+                config[key] = value
+
+        elif key == "mention_limit":
             if (
                 isinstance(value, int)
                 and not isinstance(value, bool)
@@ -2729,7 +2774,6 @@ async def purge(
 
 message_times = defaultdict(lambda: defaultdict(deque))
 channel_message_times = defaultdict(deque)
-spam_strikes = defaultdict(int)
 spam_cooldowns = defaultdict(float)
 
 
@@ -2796,7 +2840,7 @@ async def handle_spam(message, config):
         return True
 
     spam_cooldowns[key] = now
-    spam_strikes[key] += 1
+    strike_count = record_spam_strike(guild.id, member.id)
 
     try:
         await message.delete()
@@ -2830,7 +2874,7 @@ async def handle_spam(message, config):
 
     if (
         user_spam
-        and spam_strikes[key] >= 2
+        and strike_count >= 2
         and bot_can_moderate(guild, member)
     ):
         try:
@@ -2847,7 +2891,7 @@ async def handle_spam(message, config):
         f"Member: {member.mention}\n"
         f"Channel: {message.channel.mention}\n"
         f"Reason: {reason}\n"
-        f"Spam strikes: {spam_strikes[key]}"
+        f"Spam strikes: {strike_count}"
     )
 
     return True
