@@ -861,6 +861,8 @@ textarea.field{min-height:120px;resize:vertical}
       </div>
       <label class="field-label" for="raidJoinLimit">Join-raid alert threshold</label>
       <input id="raidJoinLimit" class="field" type="number" min="2" max="100">
+      <label class="field-label" for="raidWindow">Join detection window (seconds)</label>
+      <input id="raidWindow" class="field" type="number" min="5" max="600">
       <div class="settings-row">
        <div><strong>Webhook protection</strong><p>Alert when a webhook is created, changed or deleted.</p></div>
        <input id="antiWebhook" class="switch" type="checkbox">
@@ -871,18 +873,24 @@ textarea.field{min-height:120px;resize:vertical}
       </div>
       <label class="field-label" for="reactionLimit">Reaction alert threshold</label>
       <input id="reactionLimit" class="field" type="number" min="2" max="100">
+      <label class="field-label" for="reactionWindow">Reaction detection window (seconds)</label>
+      <input id="reactionWindow" class="field" type="number" min="5" max="600">
       <div class="settings-row">
        <div><strong>Thread-spam protection</strong><p>Detect bursts of thread creation and identify the responsible account where possible.</p></div>
        <input id="antiThreadSpam" class="switch" type="checkbox">
       </div>
       <label class="field-label" for="threadLimit">Thread alert threshold</label>
       <input id="threadLimit" class="field" type="number" min="2" max="100">
+      <label class="field-label" for="threadWindow">Thread detection window (seconds)</label>
+      <input id="threadWindow" class="field" type="number" min="5" max="600">
       <div class="settings-row">
        <div><strong>Excessive-pinning protection</strong><p>Monitor unusual message-pinning activity by staff members.</p></div>
        <input id="antiPinSpam" class="switch" type="checkbox">
       </div>
       <label class="field-label" for="pinLimit">Pin alert threshold</label>
       <input id="pinLimit" class="field" type="number" min="2" max="100">
+      <label class="field-label" for="pinWindow">Pin detection window (seconds)</label>
+      <input id="pinWindow" class="field" type="number" min="5" max="600">
       <div class="info-note">
        Security monitoring requires the bot to have <strong>View Audit Log</strong> permission. These protections send alerts for staff review; they do not automatically ban members or lock down the server.
       </div>
@@ -1495,6 +1503,10 @@ function populateSettings(settings){
  $("reactionLimit").value=settings.reaction_limit??12;
  $("threadLimit").value=settings.thread_limit??4;
  $("pinLimit").value=settings.pin_limit??5;
+ $("raidWindow").value=settings.raid_window??20;
+ $("reactionWindow").value=settings.reaction_window??10;
+ $("threadWindow").value=settings.thread_window??15;
+ $("pinWindow").value=settings.pin_window??60;
 
  $("prefix").value=settings.prefix||"!";
  $("spamLimit").value=settings.spam_limit??6;
@@ -1566,6 +1578,10 @@ async function saveSettings(){
   reaction_limit:Number($("reactionLimit").value),
   thread_limit:Number($("threadLimit").value),
   pin_limit:Number($("pinLimit").value),
+  raid_window:Number($("raidWindow").value),
+  reaction_window:Number($("reactionWindow").value),
+  thread_window:Number($("threadWindow").value),
+  pin_window:Number($("pinWindow").value),
   slowmode_enabled:$("slowmodeEnabled").checked,
   spam_limit:spam,
   mention_limit:mentions,
