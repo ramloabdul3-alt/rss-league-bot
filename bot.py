@@ -4333,10 +4333,11 @@ STYLE:
 # to SQLite, JSON files, or the dashboard database.
 rss_help_history = defaultdict(lambda: deque(maxlen=12))
 rss_help_last_request = defaultdict(float)
-# Provider rate limits are temporary. Track the reset separately from the
-# normal per-user message cooldown so users receive a useful return time.
-rss_help_user_reset_at = defaultdict(float)
+# A Groq quota limit applies to the shared assistant, so keep one global
+# cooldown gate. The lock prevents simultaneous DMs from reopening it twice.
 rss_help_provider_reset_at = 0.0
+rss_help_provider_was_limited = False
+rss_help_provider_cooldown_lock = asyncio.Lock()
 RSS_HELP_COOLDOWN = 4
 RSS_HELP_MAX_MESSAGE = 1500
 RSS_HELP_FALLBACK_RETRY = 60
@@ -4422,12 +4423,23 @@ async def handle_rss_help_dm(message):
     user_id = message.author.id
     now = time.monotonic()
 
-    user_wait = rss_help_user_reset_at[user_id] - now
-    provider_wait = rss_help_provider_reset_at - now
-    remaining_wait = max(user_wait, provider_wait)
-    if remaining_wait > 0:
-        await message.channel.send(rss_help_retry_message(remaining_wait))
-        return
+    # Groq's quota is shared by the whole bot. While its provider cooldown is
+    # active, silently ignore further DMs: do not call Groq and do not keep
+    # replying with repeated wait notices.
+    provider_cooldown_finished = False
+    async with rss_help_provider_cooldown_lock:
+        if rss_help_provider_reset_at > now:
+            return
+        if rss_help_provider_was_limited and rss_help_provider_reset_at:
+            rss_help_provider_reset_at = 0.0
+            rss_help_provider_was_limited = False
+            provider_cooldown_finished = True
+
+    if provider_cooldown_finished:
+        await message.channel.send(
+            "Your chat access has been restored. Thank you for waiting! "
+            "You can use the AI assistant again."
+        )
 
     if now - rss_help_last_request[user_id] < RSS_HELP_COOLDOWN:
         await message.channel.send("Please wait a few seconds before sending another question.")
@@ -4700,13 +4712,14 @@ async def handle_rss_help_dm(message):
                             str(error_message)
                         )
                         reset_at = time.monotonic() + retry_seconds
-                        rss_help_user_reset_at[user_id] = reset_at
-                        # Groq limits can apply to the shared API key/model,
-                        # so pause new requests until the provider's reset.
-                        rss_help_provider_reset_at = max(
-                            rss_help_provider_reset_at,
-                            reset_at
-                        )
+                        # Groq limits can apply to the shared API key/model.
+                        # Lock the whole DM assistant until the provider reset.
+                        async with rss_help_provider_cooldown_lock:
+                            rss_help_provider_reset_at = max(
+                                rss_help_provider_reset_at,
+                                reset_at
+                            )
+                            rss_help_provider_was_limited = True
                         await message.channel.send(
                             rss_help_retry_message(retry_seconds)
                         )
