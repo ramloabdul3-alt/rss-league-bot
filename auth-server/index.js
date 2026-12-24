@@ -1569,6 +1569,30 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+app.get("/api/health/dependencies", async (req, res) => {
+  const expected = DASHBOARD_API_SECRET
+    ? `Bearer ${DASHBOARD_API_SECRET}`
+    : "";
+  if (!expected || req.get("Authorization") !== expected) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  try {
+    const health = await botApi("/api/health");
+    const connected = Boolean(health && health.status === "ok" && health.bot_ready);
+    return res.status(connected ? 200 : 503).json({
+      bot_api_connected: connected,
+      checked_at: new Date().toISOString()
+    });
+  } catch {
+    return res.status(503).json({
+      bot_api_connected: false,
+      checked_at: new Date().toISOString()
+    });
+  }
+});
+
+
 // ==========================================
 // 404
 // ==========================================
