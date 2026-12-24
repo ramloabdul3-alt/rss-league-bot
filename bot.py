@@ -252,6 +252,10 @@ def record_spam_strike(guild_id, member_id):
     cutoff = (now - timedelta(days=30)).isoformat()
 
     db.execute(
+        "DELETE FROM spam_strikes WHERE updated_at < ?",
+        (cutoff,)
+    )
+    db.execute(
         """INSERT INTO spam_strikes
         (guild_id, member_id, strikes, updated_at)
         VALUES (?, ?, 1, ?)
@@ -259,10 +263,6 @@ def record_spam_strike(guild_id, member_id):
             strikes = spam_strikes.strikes + 1,
             updated_at = excluded.updated_at""",
         (guild_id, member_id, now_text)
-    )
-    db.execute(
-        "DELETE FROM spam_strikes WHERE updated_at < ?",
-        (cutoff,)
     )
     db.commit()
 
