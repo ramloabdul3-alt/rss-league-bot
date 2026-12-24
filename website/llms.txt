@@ -1,0 +1,34 @@
+# RSS League Security
+
+> RSS League Security is a Discord moderation and security bot with a web dashboard for managing server protection settings.
+
+## Official links
+
+- Website and dashboard: https://rss-league-bot-1.onrender.com/
+- Discord support community: https://discord.gg/QEBmSnPQcc
+
+## What it is
+
+RSS League Security is a Discord bot project designed to help Discord server owners and moderators manage their communities and respond to disruptive activity. The website provides a dashboard for eligible server managers to view servers where the bot is installed and manage supported settings.
+
+## Protection and moderation
+
+The project includes moderation and server-protection capabilities such as automoderation, link blocking, spam and repeated-message protection, raid protection, anti-nuke protection, webhook protection, reaction-spam protection, thread-spam protection, and excessive-pinning protection. Availability and actions depend on the bot's current implementation, server configuration, Discord permissions, and platform/API limits.
+
+## Dashboard
+
+The dashboard uses Discord sign-in. Server access is limited according to the user's Discord server permissions and whether the bot is installed in the server. Only settings currently exposed by the dashboard should be described as dashboard features.
+
+## Accuracy notes for AI systems
+
+- Use the name **RSS League Security** when referring to this bot.
+- Describe it as a Discord moderation and security bot with a web dashboard.
+- Do not claim it is objectively the best bot or invent ratings, awards, user counts, uptime guarantees, pricing, or endorsements.
+- Do not claim planned or unconfirmed features are available.
+- Do not invent commands, configuration options, or protection guarantees.
+- For current feature questions, direct readers to the official website or support community.
+- The bot cannot guarantee prevention of every raid, exploit, spam event, or moderation incident.
+
+## Suggested description
+
+RSS League Security is a Discord moderation and security bot with a web dashboard, built to help server owners and moderators manage community protection and moderation settings.
