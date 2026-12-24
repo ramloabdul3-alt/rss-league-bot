@@ -863,11 +863,28 @@ app.get("/api/servers", requireLogin, async (req, res) => {
     const servers = manageableGuilds.map(guild => {
       const info = bot.map.get(String(guild.id));
 
+      let accessLevel = "Server manager";
+      if (guild.owner) {
+        accessLevel = "Server owner";
+      } else {
+        try {
+          const permissions = BigInt(guild.permissions || "0");
+          const ADMINISTRATOR = 1n << 3n;
+          const MANAGE_GUILD = 1n << 5n;
+          if ((permissions & ADMINISTRATOR) !== 0n) {
+            accessLevel = "Administrator";
+          } else if ((permissions & MANAGE_GUILD) !== 0n) {
+            accessLevel = "Server manager";
+          }
+        } catch {}
+      }
+
       return {
         id: guild.id,
         name: guild.name,
         icon: guild.icon,
         owner: guild.owner,
+        accessLevel,
         botInstalled: Boolean(info),
         memberCount: info ? info.count : null,
         memberCountUpdatedAt: info?.countAt
