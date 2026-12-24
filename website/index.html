@@ -643,6 +643,10 @@ textarea.field{min-height:120px;resize:vertical}
  <section style="margin-bottom:22px">
   <h1 id="welcomeTitle">Welcome back</h1>
   <p class="muted">Manage your servers and configure RSS League Security.</p>
+  <div class="settings-row" style="margin-top:12px">
+   <div><strong>Dashboard service</strong><p id="serviceStatusDetail">Checking connection…</p></div>
+   <span id="serviceStatusBadge" class="badge">Checking</span>
+  </div>
  </section>
 
  <section class="panel">
@@ -1197,13 +1201,30 @@ async function startDashboard(){
 
   await Promise.all([
    loadServers(),
-   loadSupportTickets()
+   loadSupportTickets(),
+   loadServiceStatus()
   ]);
 
  }catch(error){
   $("loginMessage").textContent=
    error.message||"Could not connect. Please try again.";
   $("retryBtn").classList.remove("hidden");
+ }
+}
+
+/* AUTH API STATUS */
+async function loadServiceStatus(){
+ const badge=$("serviceStatusBadge");
+ const detail=$("serviceStatusDetail");
+ try{
+  const status=await api("/api/health");
+  badge.textContent=status.status==="online"?"Online":"Degraded";
+  detail.textContent=
+   "Auth API reachable · "+(status.sessions==="redis"?"persistent sessions":"temporary sessions")+
+   (status.bot_api_configured?" · bot API configured":" · bot API configuration needs checking");
+ }catch(error){
+  badge.textContent="Unavailable";
+  detail.textContent="Could not reach the authentication service. Try refreshing the dashboard.";
  }
 }
 
