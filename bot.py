@@ -356,6 +356,7 @@ CREATE TABLE IF NOT EXISTS dm_reports (
     username TEXT NOT NULL,
     category TEXT NOT NULL,
     message_excerpt TEXT NOT NULL,
+    conversation_context TEXT NOT NULL DEFAULT '',
     attachment_urls TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending',
@@ -366,6 +367,11 @@ CREATE TABLE IF NOT EXISTS dm_reports (
 )
 """)
 # Keep report evidence for no longer than 90 days.
+dm_report_columns = {
+    row["name"] for row in db.execute("PRAGMA table_info(dm_reports)").fetchall()
+}
+if "conversation_context" not in dm_report_columns:
+    db.execute("ALTER TABLE dm_reports ADD COLUMN conversation_context TEXT NOT NULL DEFAULT ''")
 db.execute(
     "DELETE FROM dm_reports WHERE created_at < ?",
     ((discord.utils.utcnow() - timedelta(days=90)).isoformat(),)
@@ -885,13 +891,31 @@ async def maybe_report_dm_abuse(message, content):
     dm_report_cooldowns[key] = now
 
     excerpt = (content or "[No text content]").strip()[:1200]
+    active_history = (
+        companion_history.get(message.author.id, [])
+        if message.author.id in companion_active
+        else rss_help_history.get(message.author.id, [])
+    )
+    context_lines = []
+    for item in list(active_history)[-4:]:
+        role = "User" if item.get("role") == "user" else "Assistant"
+        prior_content = item.get("content", "")
+        if isinstance(prior_content, list):
+            prior_content = " ".join(
+                part.get("text", "[media attachment]")
+                for part in prior_content if isinstance(part, dict)
+            )
+        if isinstance(prior_content, str) and prior_content.strip():
+            context_lines.append(f"{role}: {prior_content.strip()[:450]}")
+    conversation_context = "\n".join(context_lines)[:1800]
+
     attachment_urls = [item.url for item in message.attachments[:5]]
     cursor = db.execute(
         """INSERT INTO dm_reports
-        (user_id, username, category, message_excerpt, attachment_urls, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)""",
+        (user_id, username, category, message_excerpt, conversation_context, attachment_urls, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)""",
         (int(message.author.id), str(message.author)[:200], category, excerpt,
-         json.dumps(attachment_urls), discord.utils.utcnow().isoformat())
+         conversation_context, json.dumps(attachment_urls), discord.utils.utcnow().isoformat())
     )
     report_id = int(cursor.lastrowid)
     db.commit()
@@ -907,10 +931,16 @@ async def maybe_report_dm_abuse(message, content):
         timestamp=discord.utils.utcnow()
     )
     embed.add_field(
-        name="Message evidence",
+        name="Flagged message",
         value=discord.utils.escape_markdown(excerpt)[:1024],
         inline=False
     )
+    if conversation_context:
+        embed.add_field(
+            name="Recent conversation context",
+            value=discord.utils.escape_markdown(conversation_context)[:1024],
+            inline=False
+        )
     if attachment_urls:
         embed.add_field(
             name="Attachments",
@@ -971,6 +1001,12 @@ async def dm_report_channel_command(interaction: discord.Interaction, channel: d
     if interaction.guild is None or interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message(
             "Only the bot owner can configure the DM report channel, inside a server.",
+            ephemeral=True
+        )
+        return
+    if channel.permissions_for(interaction.guild.default_role).view_channel:
+        await interaction.response.send_message(
+            "That channel is visible to everyone. Choose a private channel and grant access only to authorised reviewers.",
             ephemeral=True
         )
         return
