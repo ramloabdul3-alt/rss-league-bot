@@ -3241,8 +3241,65 @@ STYLE:
 # to SQLite, JSON files, or the dashboard database.
 rss_help_history = defaultdict(lambda: deque(maxlen=12))
 rss_help_last_request = defaultdict(float)
+# Provider rate limits are temporary. Track the reset separately from the
+# normal per-user message cooldown so users receive a useful return time.
+rss_help_user_reset_at = defaultdict(float)
+rss_help_provider_reset_at = 0.0
 RSS_HELP_COOLDOWN = 4
 RSS_HELP_MAX_MESSAGE = 1500
+RSS_HELP_FALLBACK_RETRY = 60
+RSS_HELP_MAX_RETRY = 24 * 60 * 60
+
+
+def groq_retry_after_seconds(headers, error_message):
+    """Read Groq's retry hint when supplied; otherwise use a safe fallback."""
+    retry_after = (headers.get("Retry-After") or "").strip()
+    try:
+        seconds = float(retry_after)
+        if seconds > 0:
+            return min(max(int(seconds + 0.999), 15), RSS_HELP_MAX_RETRY)
+    except (TypeError, ValueError):
+        pass
+
+    # Groq error messages can include wording such as "try again in 30s".
+    match = re.search(
+        r"try again in\\s+((?:\\d+h)?(?:\\d+m)?(?:\\d+(?:\\.\\d+)?s)?)",
+        error_message or "",
+        re.IGNORECASE
+    )
+    if match:
+        duration = match.group(1).lower()
+        parts = re.findall(r"(\\d+(?:\\.\\d+)?)([hms])", duration)
+        seconds = sum(
+            float(value) * {"h": 3600, "m": 60, "s": 1}[unit]
+            for value, unit in parts
+        )
+        if seconds > 0:
+            return min(max(int(seconds + 0.999), 15), RSS_HELP_MAX_RETRY)
+
+    # Some rate-limit responses expose a reset duration in this header.
+    reset_hint = (headers.get("x-ratelimit-reset-requests") or "").strip().lower()
+    parts = re.findall(r"(\\d+(?:\\.\\d+)?)(h|m|s)", reset_hint)
+    if parts:
+        seconds = sum(
+            float(value) * {"h": 3600, "m": 60, "s": 1}[unit]
+            for value, unit in parts
+        )
+        if seconds > 0:
+            return min(max(int(seconds + 0.999), 15), RSS_HELP_MAX_RETRY)
+
+    return RSS_HELP_FALLBACK_RETRY
+
+
+def rss_help_retry_message(seconds):
+    seconds = max(1, int(seconds + 0.999))
+    return_at = discord.utils.utcnow() + timedelta(seconds=seconds)
+    unix_time = int(return_at.timestamp())
+    return (
+        "I've reached a temporary chat capacity limit. "
+        f"Please come back <t:{unix_time}:F> ( <t:{unix_time}:R> ). "
+        "I'll be ready to continue our conversation then."
+    )
 
 
 async def send_rss_help_reply(message, content):
@@ -3264,6 +3321,14 @@ async def handle_rss_help_dm(message):
 
     user_id = message.author.id
     now = time.monotonic()
+
+    user_wait = rss_help_user_reset_at[user_id] - now
+    provider_wait = rss_help_provider_reset_at - now
+    remaining_wait = max(user_wait, provider_wait)
+    if remaining_wait > 0:
+        await message.channel.send(rss_help_retry_message(remaining_wait))
+        return
+
     if now - rss_help_last_request[user_id] < RSS_HELP_COOLDOWN:
         await message.channel.send("Please wait a few seconds before sending another question.")
         return
@@ -3329,9 +3394,27 @@ async def handle_rss_help_dm(message):
                         response.status,
                         str(error_message)[:500]
                     )
-                    await message.channel.send(
-                        "I'm having trouble answering right now. Please try again later."
-                    )
+                    if response.status == 429:
+                        retry_seconds = groq_retry_after_seconds(
+                            response.headers,
+                            str(error_message)
+                        )
+                        reset_at = time.monotonic() + retry_seconds
+                        rss_help_user_reset_at[user_id] = reset_at
+                        # Groq limits can apply to the shared API key/model,
+                        # so pause new requests until the provider's reset.
+                        global rss_help_provider_reset_at
+                        rss_help_provider_reset_at = max(
+                            rss_help_provider_reset_at,
+                            reset_at
+                        )
+                        await message.channel.send(
+                            rss_help_retry_message(retry_seconds)
+                        )
+                    else:
+                        await message.channel.send(
+                            "I'm having trouble answering right now. Please try again later."
+                        )
                     return
                 data = await response.json()
 
