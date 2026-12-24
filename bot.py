@@ -756,10 +756,7 @@ async def set_dm_assistant_health(healthy):
 
 
 async def update_outage_component(component, healthy, detail=None):
-    previous = outage_component_state.get(component)
-    if previous is None:
-        outage_component_state[component] = healthy
-        return
+    previous = outage_component_state.get(component, True)
     if previous == healthy:
         return
     outage_component_state[component] = healthy
