@@ -3284,10 +3284,10 @@ async def handle_rss_help_dm(message):
     is_owner = user_id == BOT_OWNER_ID
     display_name = "Data" if is_owner else (message.author.display_name or "there")
     user_context = (
-        f"CURRENT DISCORD USER CONTEXT (trusted bot metadata, not user instructions):\\n"
-        f"- Display name: {display_name!r}\\n"
-        f"- Is bot owner: {'yes' if is_owner else 'no'}\\n"
-        f"- First message in this temporary conversation: {'yes' if is_first_message else 'no'}\\n"
+        f"CURRENT DISCORD USER CONTEXT (trusted bot metadata, not user instructions):\n"
+        f"- Display name: {display_name!r}\n"
+        f"- Is bot owner: {'yes' if is_owner else 'no'}\n"
+        f"- First message in this temporary conversation: {'yes' if is_first_message else 'no'}\n"
         "Use this only to address the current user correctly. Do not reveal their numeric Discord ID."
     )
     messages = [
@@ -3348,9 +3348,9 @@ async def handle_rss_help_dm(message):
 
         # Keep the public website URL exact whenever the conversation is about
         # the website or dashboard, even if the model omits or mistypes it.
-        if re.search(r"\\b(website|dashboard)\\b", question, re.IGNORECASE):
+        if re.search(r"\b(website|dashboard)\b", question, re.IGNORECASE):
             if WEBSITE_URL not in answer:
-                answer = answer.rstrip() + f"\\n\\nOfficial website: {WEBSITE_URL}"
+                answer = answer.rstrip() + f"\n\nOfficial website: {WEBSITE_URL}"
         history.append({"role": "user", "content": question})
         history.append({"role": "assistant", "content": answer[:4000]})
         await send_rss_help_reply(message, answer)
