@@ -10,7 +10,7 @@ import logging
 import asyncio
 from pathlib import Path
 from collections import defaultdict, deque
-from datetime import timedelta
+from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
