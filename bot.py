@@ -756,26 +756,33 @@ async def set_dm_assistant_health(healthy):
 
 
 async def update_outage_component(component, healthy, detail=None):
-    previous = outage_component_state.get(component, True)
-    if previous == healthy:
-        return
-    outage_component_state[component] = healthy
-
-    row = db.execute(
+    config = db.execute(
         "SELECT guild_id, channel_id FROM outage_config WHERE id = 1"
     ).fetchone()
-    if not row:
+    if not config:
         return
 
-    channel = bot.get_channel(int(row["channel_id"]))
+    incident = db.execute(
+        "SELECT active, message_id, updated_at FROM outage_incidents WHERE component = ?",
+        (component,)
+    ).fetchone()
+
+    previous = outage_component_state.get(
+        component,
+        bool(incident and incident["active"])
+    )
+    if previous == healthy:
+        return
+
+    channel = bot.get_channel(int(config["channel_id"]))
     if channel is None:
         try:
-            channel = await bot.fetch_channel(int(row["channel_id"]))
+            channel = await bot.fetch_channel(int(config["channel_id"]))
         except (discord.NotFound, discord.Forbidden, discord.HTTPException):
             log.warning("Outage channel is unavailable; cannot publish status change.")
             return
 
-    if not isinstance(channel, discord.TextChannel) or channel.guild.id != int(row["guild_id"]):
+    if not isinstance(channel, discord.TextChannel) or channel.guild.id != int(config["guild_id"]):
         log.error("Configured outage channel is not in the configured support server.")
         return
 
@@ -785,28 +792,85 @@ async def update_outage_component(component, healthy, detail=None):
         "dm_assistant": "DM Help Assistant"
     }.get(component, component.replace("_", " ").title())
 
-    if healthy:
-        title = "RSS League Security — Service restored"
-        description = f"**{label}** is responding again. The service has recovered."
-        color = discord.Color.green()
-    else:
-        title = "RSS League Security — Service disruption"
-        description = (
-            f"**{label}** is currently unavailable or not responding.\n\n"
-            "This is a service-side issue. Members are not responsible and do not need to change anything. "
-            "The team is investigating and working to restore service."
-        )
-        color = discord.Color.orange()
+    now = discord.utils.utcnow()
 
+    if not healthy:
+        started_at = now
+        db.execute(
+            """INSERT INTO outage_incidents (component, active, message_id, updated_at)
+            VALUES (?, 1, NULL, ?)
+            ON CONFLICT(component) DO UPDATE SET
+                active = 1,
+                message_id = NULL,
+                updated_at = excluded.updated_at""",
+            (component, started_at.isoformat())
+        )
+        db.commit()
+
+        title = "❌ Outage"
+        description = (
+            f"**{label}** is not responding.\n\n"
+            f"**Since:** <t:{int(started_at.timestamp())}:t> "
+            f"(<t:{int(started_at.timestamp())}:R>)\n\n"
+            "We are on it and will post here as soon as it is back."
+        )
+        color = discord.Color.red()
+    else:
+        if not incident or not incident["active"]:
+            outage_component_state[component] = True
+            return
+
+        try:
+            started_at = datetime.fromisoformat(incident["updated_at"])
+        except (TypeError, ValueError):
+            started_at = now
+
+        duration_seconds = max(0, int((now - started_at).total_seconds()))
+        minutes, seconds = divmod(duration_seconds, 60)
+        hours, minutes = divmod(minutes, 60)
+        duration_parts = []
+        if hours:
+            duration_parts.append(f"{hours} hour{'s' if hours != 1 else ''}")
+        if minutes:
+            duration_parts.append(f"{minutes} minute{'s' if minutes != 1 else ''}")
+        if seconds or not duration_parts:
+            duration_parts.append(f"{seconds} second{'s' if seconds != 1 else ''}")
+        duration_text = ", ".join(duration_parts)
+
+        title = "🟢 Resolved"
+        description = (
+            f"**{label}** is back online.\n\n"
+            f"**Duration:** {duration_text}\n\n"
+            "If it is still unavailable for you, please try again shortly."
+        )
+        color = discord.Color.green()
+
+        db.execute(
+            "UPDATE outage_incidents SET active = 0, updated_at = ? WHERE component = ?",
+            (now.isoformat(), component)
+        )
+        db.commit()
+
+    outage_component_state[component] = healthy
     embed = discord.Embed(
         title=title,
         description=description,
         color=color,
-        timestamp=discord.utils.utcnow()
+        timestamp=now
     )
     embed.set_footer(text="RSS League Security • Made by Data")
+
     try:
-        await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        message = await channel.send(
+            embed=embed,
+            allowed_mentions=discord.AllowedMentions.none()
+        )
+        if not healthy:
+            db.execute(
+                "UPDATE outage_incidents SET message_id = ? WHERE component = ?",
+                (message.id, component)
+            )
+            db.commit()
     except discord.HTTPException:
         log.exception("Could not publish outage status change.")
 
