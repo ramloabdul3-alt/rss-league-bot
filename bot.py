@@ -29,7 +29,13 @@ load_dotenv()
 TOKEN = os.getenv("DISCORD_TOKEN")
 API_SECRET = os.getenv("DASHBOARD_API_SECRET", "")
 GROQ_API_KEY = (os.getenv("GROQ_API_KEY") or os.getenv("GROK_API_KEY") or "").strip()
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
+configured_groq_model = (os.getenv("GROQ_MODEL") or "").strip()
+# Groq shut down llama-3.3-70b-versatile on 2026-08-16.
+# Automatically migrate the old default if it is still set on the host.
+if configured_groq_model in {"", "llama-3.3-70b-versatile"}:
+    GROQ_MODEL = "openai/gpt-oss-120b"
+else:
+    GROQ_MODEL = configured_groq_model
 PORT = int(os.getenv("PORT", os.getenv("SERVER_PORT", "8080")))
 BOT_OWNER_ID = int(os.getenv("BOT_OWNER_ID", "1510670623754686514"))
 
@@ -3286,8 +3292,7 @@ async def handle_rss_help_dm(message):
     payload = {
         "model": GROQ_MODEL,
         "messages": messages,
-        "temperature": 0.3,
-        "max_tokens": 500
+        "max_completion_tokens": 500
     }
 
     try:
