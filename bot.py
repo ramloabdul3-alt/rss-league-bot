@@ -769,7 +769,7 @@ async def update_outage_component(component, healthy, detail=None):
 
     previous = outage_component_state.get(
         component,
-        bool(incident and incident["active"])
+        not bool(incident and incident["active"])
     )
     if previous == healthy:
         return
