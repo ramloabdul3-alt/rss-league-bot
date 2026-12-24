@@ -8,6 +8,8 @@ import hmac
 import sqlite3
 import logging
 import asyncio
+import base64
+import mimetypes
 from pathlib import Path
 from collections import defaultdict, deque
 from datetime import datetime, timedelta
@@ -36,6 +38,13 @@ if configured_groq_model in {"", "llama-3.3-70b-versatile"}:
     GROQ_MODEL = "openai/gpt-oss-120b"
 else:
     GROQ_MODEL = configured_groq_model
+
+# Used only when a DM contains image attachments. Normal text keeps GROQ_MODEL.
+GROQ_VISION_MODEL = "qwen/qwen3.8-27b"
+GROQ_VISION_MAX_IMAGES = 3
+GROQ_VISION_MAX_IMAGE_BYTES = 20 * 1024 * 1024
+GROQ_VISION_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
+
 PORT = int(os.getenv("PORT", os.getenv("SERVER_PORT", "8080")))
 BOT_OWNER_ID = int(os.getenv("BOT_OWNER_ID", "1510670623754686514"))
 
@@ -3987,8 +3996,63 @@ async def handle_rss_help_dm(message):
             )
             return
 
+    # Analyse image attachments in DMs with Groq's vision-capable model.
+    image_attachments = [
+        attachment for attachment in message.attachments
+        if (
+            (attachment.content_type or "").lower().startswith("image/")
+            or mimetypes.guess_type(attachment.filename)[0] in GROQ_VISION_MIME_TYPES
+        )
+    ]
+    image_parts = []
+    if image_attachments:
+        if len(image_attachments) > GROQ_VISION_MAX_IMAGES:
+            await message.channel.send(
+                f"Please send no more than {GROQ_VISION_MAX_IMAGES} images at a time."
+            )
+            return
+        try:
+            async with message.channel.typing():
+                for image_attachment in image_attachments:
+                    image_type = (
+                        (image_attachment.content_type or "").lower()
+                        or mimetypes.guess_type(image_attachment.filename)[0]
+                        or ""
+                    )
+                    if image_type not in GROQ_VISION_MIME_TYPES:
+                        await message.channel.send(
+                            "I can review JPEG, PNG, and WebP images. Please resend the image in one of those formats."
+                        )
+                        return
+                    if image_attachment.size > GROQ_VISION_MAX_IMAGE_BYTES:
+                        await message.channel.send(
+                            "That image is too large. Please send an image under 20 MB."
+                        )
+                        return
+                    image_bytes = await image_attachment.read()
+                    if len(image_bytes) > GROQ_VISION_MAX_IMAGE_BYTES:
+                        await message.channel.send(
+                            "That image is too large. Please send an image under 20 MB."
+                        )
+                        return
+                    encoded_image = base64.b64encode(image_bytes).decode("ascii")
+                    image_parts.append({
+                        "type": "image_url",
+                        "image_url": {
+                            "url": f"data:{image_type};base64,{encoded_image}"
+                        }
+                    })
+        except (aiohttp.ClientError, asyncio.TimeoutError, discord.HTTPException, OSError) as exc:
+            log.warning("Image attachment processing failed: %s", str(exc)[:300])
+            await message.channel.send(
+                "I couldn't read that image right now. Please try sending it again."
+            )
+            return
+        if not question:
+            question = "Please review the attached image and explain what it shows."
+
     if not question:
-        await message.channel.send("Please send a text message or a voice message.")
+        await message.channel.send("Please send a text message, voice message, or image.")
         return
     if len(question) > RSS_HELP_MAX_MESSAGE:
         await message.channel.send(
@@ -4074,16 +4138,25 @@ async def handle_rss_help_dm(message):
                 )
             })
     messages.extend(list(history))
-    messages.append({"role": "user", "content": question})
+    if image_parts:
+        messages.append({
+            "role": "user",
+            "content": [
+                {"type": "text", "text": question},
+                *image_parts
+            ]
+        })
+    else:
+        messages.append({"role": "user", "content": question})
 
     headers = {
         "Authorization": f"Bearer {GROQ_API_KEY}",
         "Content-Type": "application/json"
     }
     payload = {
-        "model": GROQ_MODEL,
+        "model": GROQ_VISION_MODEL if image_parts else GROQ_MODEL,
         "messages": messages,
-        "max_completion_tokens": 500
+        "max_completion_tokens": 700 if image_parts else 500
     }
 
     try:
