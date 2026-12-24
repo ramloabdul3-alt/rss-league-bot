@@ -59,6 +59,15 @@ DEFAULT_SETTINGS = {
     "anti_repeat": True,
     "anti_duplicate": True,
     "anti_nuke": True,
+    "anti_raid": True,
+    "anti_webhook": True,
+    "anti_reaction_spam": True,
+    "anti_thread_spam": True,
+    "anti_excessive_pinning": True,
+    "raid_join_limit": 8,
+    "reaction_limit": 12,
+    "thread_limit": 4,
+    "pin_limit": 5,
     "slowmode_enabled": True,
     "staff_role_ids": [],
     "ticket_category_id": None,
@@ -135,7 +144,10 @@ DANGEROUS_PERMISSIONS = (
     "manage_webhooks",
     "ban_members",
     "kick_members",
-    "manage_permissions"
+    "manage_permissions",
+    "manage_emojis_and_stickers",
+    "manage_events",
+    "mention_everyone"
 )
 
 
@@ -768,7 +780,9 @@ async def api_update_settings(request):
 
     boolean_keys = {
         "automod", "block_links", "anti_spam",
-        "anti_repeat", "anti_duplicate", "anti_nuke", "slowmode_enabled"
+        "anti_repeat", "anti_duplicate", "anti_nuke", "anti_raid",
+        "anti_webhook", "anti_reaction_spam", "anti_thread_spam",
+        "anti_excessive_pinning", "slowmode_enabled"
     }
 
     for key, value in payload.items():
@@ -793,6 +807,17 @@ async def api_update_settings(request):
                 isinstance(value, int)
                 and not isinstance(value, bool)
                 and 1 <= value <= 50
+            ):
+                config[key] = value
+
+        elif key in (
+            "raid_join_limit", "reaction_limit",
+            "thread_limit", "pin_limit"
+        ):
+            if (
+                isinstance(value, int)
+                and not isinstance(value, bool)
+                and 2 <= value <= 100
             ):
                 config[key] = value
 
@@ -1591,7 +1616,7 @@ async def send_antinuke_alert(
 
     await notify_owner(
         guild,
-        "Security Alert — Possible Server Raid",
+        f"Security Alert — {action_name}",
         description
     )
 
@@ -1635,11 +1660,12 @@ async def record_antinuke_event(
     actor,
     details,
     threshold=ANTINUKE_THRESHOLD,
-    immediate=False
+    immediate=False,
+    feature_key="anti_nuke"
 ):
     config = get_settings(guild.id)
 
-    if not config.get("anti_nuke", True):
+    if not config.get(feature_key, True):
         return
 
     actor_id = actor.id if actor else 0
@@ -1683,7 +1709,8 @@ async def process_antinuke_audit_event(
     action_name,
     details,
     threshold=ANTINUKE_THRESHOLD,
-    immediate=False
+    immediate=False,
+    feature_key="anti_nuke"
 ):
     """
     Wait briefly for Discord's audit log to update, then attribute
@@ -1720,8 +1747,113 @@ async def process_antinuke_audit_event(
         actor,
         details,
         threshold=threshold,
-        immediate=immediate
+        immediate=immediate,
+        feature_key=feature_key
     )
+
+
+# =====================================================
+# ADDITIONAL SECURITY PROTECTIONS
+# =====================================================
+
+raid_join_events = defaultdict(deque)
+raid_alert_cooldowns = defaultdict(float)
+reaction_events = defaultdict(deque)
+reaction_alert_cooldowns = defaultdict(float)
+
+
+async def delete_matching_duplicate_messages(message, normalized_content, limit=50):
+    """Delete recent matching messages from this same author only."""
+    if not normalized_content:
+        return 0
+
+    deleted = []
+    try:
+        async for previous in message.channel.history(limit=limit):
+            if previous.author.id != message.author.id:
+                continue
+            normalized = re.sub(
+                r"\s+", " ",
+                (previous.content or "").casefold()
+            ).strip()
+            if normalized and normalized[:1000] == normalized_content[:1000]:
+                deleted.append(previous)
+
+        if deleted:
+            await message.channel.delete_messages(deleted[:100])
+    except discord.Forbidden:
+        log.warning("Missing Manage Messages permission for duplicate cleanup.")
+    except discord.HTTPException:
+        log.exception("Could not bulk-delete duplicate messages.")
+    return len(deleted)
+
+
+async def alert_security_activity(guild, action_name, actor, count, details):
+    await send_antinuke_alert(guild, action_name, actor, count, details)
+
+
+async def inspect_pin_audit(guild, channel):
+    """Attribute pin activity through the audit log and count per staff member."""
+    await asyncio.sleep(AUDIT_LOOKUP_DELAY)
+    try:
+        async for entry in guild.audit_logs(limit=10, action=discord.AuditLogAction.message_pin):
+            if not entry.target or entry.target.id != channel.id:
+                continue
+            age = (discord.utils.utcnow() - entry.created_at).total_seconds()
+            if age < -2 or age > AUDIT_MAX_AGE:
+                continue
+            async with audit_lock:
+                if entry.id in processed_audit_entries:
+                    return
+                processed_audit_entries[entry.id] = time.time()
+            config = get_settings(guild.id)
+            await record_antinuke_event(
+                guild, "Excessive message pinning", entry.user,
+                f"Pin activity detected in channel {channel.name}. Review the audit log.",
+                threshold=config.get("pin_limit", 5),
+                feature_key="anti_excessive_pinning"
+            )
+            return
+    except discord.Forbidden:
+        log.warning("Missing View Audit Log permission for pin monitoring in %s", guild.name)
+    except discord.HTTPException:
+        log.exception("Could not inspect pin audit log in %s", guild.name)
+
+
+async def inspect_webhook_audit(guild):
+    """Alert on webhook creation, modification, or deletion."""
+    await asyncio.sleep(AUDIT_LOOKUP_DELAY)
+    actions = {
+        discord.AuditLogAction.webhook_create,
+        discord.AuditLogAction.webhook_update,
+        discord.AuditLogAction.webhook_delete
+    }
+    try:
+        async for entry in guild.audit_logs(limit=15):
+            if entry.action not in actions:
+                continue
+            age = (discord.utils.utcnow() - entry.created_at).total_seconds()
+            if age < -2 or age > AUDIT_MAX_AGE:
+                continue
+            async with audit_lock:
+                if entry.id in processed_audit_entries:
+                    continue
+                processed_audit_entries[entry.id] = time.time()
+            target_name = getattr(entry.target, "name", "Unknown webhook")
+            action_name = {
+                discord.AuditLogAction.webhook_create: "Webhook creation",
+                discord.AuditLogAction.webhook_update: "Webhook modification",
+                discord.AuditLogAction.webhook_delete: "Webhook deletion"
+            }.get(entry.action, "Webhook activity")
+            await record_antinuke_event(
+                guild, action_name, entry.user,
+                f"{target_name} (audit entry {entry.id}). Review whether this change was authorized.",
+                threshold=1, immediate=True, feature_key="anti_webhook"
+            )
+    except discord.Forbidden:
+        log.warning("Missing View Audit Log permission for webhook monitoring in %s", guild.name)
+    except discord.HTTPException:
+        log.exception("Could not inspect webhook audit log in %s", guild.name)
 
 
 # =====================================================
@@ -2304,6 +2436,82 @@ async def on_guild_role_update(before, after):
             immediate=True
         )
     )
+
+
+@bot.event
+async def on_member_join(member):
+    guild = member.guild
+    config = get_settings(guild.id)
+    if not config.get("anti_raid", True):
+        return
+    now = time.monotonic()
+    events = raid_join_events[guild.id]
+    events.append(now)
+    window = 20
+    while events and now - events[0] > window:
+        events.popleft()
+    threshold = config.get("raid_join_limit", 8)
+    if len(events) < threshold or now - raid_alert_cooldowns[guild.id] < 60:
+        return
+    raid_alert_cooldowns[guild.id] = now
+    await alert_security_activity(
+        guild, "Possible join raid", member, len(events),
+        f"{len(events)} accounts joined within {window} seconds. No members were automatically punished."
+    )
+
+
+@bot.event
+async def on_reaction_add(reaction, user):
+    if user.bot or reaction.message.guild is None:
+        return
+    guild = reaction.message.guild
+    if not get_settings(guild.id).get("anti_reaction_spam", True):
+        return
+    member = guild.get_member(user.id)
+    if member and is_management(member):
+        return
+    now = time.monotonic()
+    key = (guild.id, user.id)
+    events = reaction_events[key]
+    events.append(now)
+    while events and now - events[0] > 10:
+        events.popleft()
+    threshold = get_settings(guild.id).get("reaction_limit", 12)
+    if len(events) < threshold or now - reaction_alert_cooldowns[key] < 60:
+        return
+    reaction_alert_cooldowns[key] = now
+    await alert_security_activity(
+        guild, "Reaction spam", user, len(events),
+        "Rapid reaction activity was detected across the server. Review the member's recent reactions."
+    )
+
+
+@bot.event
+async def on_thread_create(thread):
+    config = get_settings(thread.guild.id)
+    if not config.get("anti_thread_spam", True):
+        return
+    asyncio.create_task(
+        process_antinuke_audit_event(
+            thread.guild, discord.AuditLogAction.thread_create,
+            thread.id, "Thread creation spam",
+            f"Thread {thread.name} was created.",
+            threshold=config.get("thread_limit", 4),
+            feature_key="anti_thread_spam"
+        )
+    )
+
+
+@bot.event
+async def on_webhooks_update(channel):
+    if get_settings(channel.guild.id).get("anti_webhook", True):
+        asyncio.create_task(inspect_webhook_audit(channel.guild))
+
+
+@bot.event
+async def on_guild_channel_pins_update(channel, last_pin):
+    if get_settings(channel.guild.id).get("anti_excessive_pinning", True):
+        asyncio.create_task(inspect_pin_audit(channel.guild, channel))
 
 
 @bot.event
@@ -2898,6 +3106,7 @@ async def _handle_spam_locked(message, config):
         reason = "Excessive repeated characters detected"
     elif duplicate_text:
         reason = "Repeated duplicate messages detected"
+        await delete_matching_duplicate_messages(message, content)
     elif user_spam:
         reason = "Repeated messages detected"
     else:
