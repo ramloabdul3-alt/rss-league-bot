@@ -4405,7 +4405,7 @@ async def send_rss_help_reply(message, content):
 
 
 async def handle_rss_help_dm(message):
-    global rss_help_provider_reset_at
+    global rss_help_provider_reset_at, rss_help_provider_was_limited
     if is_dm_banned(message.author.id):
         await message.channel.send(
             "Your access to RSS League Security's DM assistant is restricted. "
