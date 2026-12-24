@@ -571,6 +571,70 @@ body.christmas-season::before{opacity:.07;animation:none}
  *,*::before,*::after{scroll-behavior:auto!important;transition:none!important}
 }
 
+
+/* Final visual direction: plain, product-led, no gradients or pink accents */
+:root{
+ --bg:#121513;--panel:#191e1b;--panel2:#202722;--panel3:#28312b;
+ --border:#303a33;--text:#e9eee9;--muted:#a0aaa2;
+ --green:#86b99a;--green-dark:#386b4b;--blue:#386b4b;
+ --gold:#c5ad78;--shadow:none;
+}
+body.light{
+ --bg:#f1f3f0;--panel:#fff;--panel2:#f5f7f4;--panel3:#e9eee8;
+ --border:#d9e0d8;--text:#202720;--muted:#68736a;
+ --green:#39734e;--green-dark:#315f42;--blue:#315f42;
+ --gold:#8c7543;--shadow:none;
+}
+body{background:var(--bg);font-family:Arial,Helvetica,sans-serif;line-height:1.5}
+.navbar{background:var(--bg);border-bottom:1px solid var(--border);height:62px}
+.brand{font-size:16px;letter-spacing:.2px;font-weight:700}
+.brand span{color:var(--green)}
+.login-screen{min-height:calc(100vh - 62px);padding:48px 6%;display:flex;align-items:center;justify-content:center}
+.login-layout{width:100%;max-width:960px;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,390px);gap:clamp(35px,8vw,100px);align-items:center}
+.login-intro{max-width:490px}
+.login-wordmark{font-size:17px;font-weight:700;letter-spacing:.2px;color:var(--text)}
+.login-wordmark span{color:var(--green)}
+.login-product{margin-top:52px;color:var(--green);font-size:11px;font-weight:700;letter-spacing:1.5px}
+.login-intro h1{font-size:clamp(30px,4.3vw,43px);line-height:1.14;letter-spacing:-1.2px;font-weight:700;margin:13px 0 16px;max-width:430px}
+.login-description{font-size:15px;color:var(--muted);max-width:410px;line-height:1.75}
+.login-rule{height:1px;background:var(--border);width:100%;max-width:390px;margin:35px 0 14px}
+.login-credit{font-size:12px;color:var(--muted)}
+.login-credit span{padding:0 5px;color:var(--green)}
+.login-card{width:100%;max-width:390px;text-align:left;padding:28px;background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:none}
+.login-form-label{font-size:10px!important;font-weight:700;letter-spacing:1.2px;color:var(--green)!important;margin:0 0 10px!important}
+.login-card h2{font-size:24px;font-weight:700;letter-spacing:-.4px;margin:0 0 4px}
+.login-card .login-copy{font-size:14px;color:var(--muted);margin:0 0 25px}
+.login-card .login-button{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;border-radius:6px;background:#315f42;color:#fff;font-size:14px;font-weight:700;text-decoration:none;box-shadow:none}
+.login-card .login-button:hover{background:#3b704e;filter:none}
+.login-card .login-button svg{width:19px;height:19px;flex:none}
+.login-card .message{font-size:12px;margin:12px 0 0;color:var(--muted)}
+.login-help{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid var(--border);margin-top:26px;padding-top:17px;font-size:12px}
+.login-help span{color:var(--muted)}
+.login-help a{color:var(--green);text-decoration:none}
+.login-help a:hover{text-decoration:underline}
+.login-security{font-size:11px;color:var(--muted);margin:18px 0 0!important}
+.login-card>p:last-child{margin-bottom:0}
+.primary{background:var(--blue)}
+.green{background:var(--green-dark)}
+.btn{border-radius:6px;box-shadow:none}
+.panel,.stat-card,.server,.settings-sidebar,.support-card,.ticket{box-shadow:none;border-radius:8px}
+.server:hover,.support-card:hover{transform:none}
+.holiday-banner{background:#1d3024;color:#e6eee8;border-bottom-color:#385b43}
+body.christmas-season::before{opacity:.04;animation:none}
+.snowflake{opacity:.2;text-shadow:none}
+@media(max-width:700px){
+ .login-screen{padding:34px 20px;align-items:flex-start}
+ .login-layout{grid-template-columns:1fr;gap:28px;max-width:440px}
+ .login-product{margin-top:30px}
+ .login-intro h1{font-size:31px;max-width:360px}
+ .login-description{font-size:14px}
+ .login-rule{margin:22px 0 10px}
+ .login-card{max-width:none;padding:23px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{transition:none!important;animation:none!important}
+}
+
 </style>
 </head>
 
@@ -627,15 +691,31 @@ body.christmas-season::before{opacity:.07;animation:none}
 </aside>
 
 <section id="loginScreen" class="login-screen">
- <div class="login-card">
-  <div class="login-logo" aria-hidden="true">RSS</div>
-  <p class="login-eyebrow">RSS LEAGUE SECURITY</p>
-  <h1>Sign in to your dashboard</h1>
-  <p>Manage your Discord servers and configure their security settings.</p>
-  <a class="btn primary login-button" href="https://rss-league-auth.onrender.com/auth/discord">Continue with Discord</a>
-  <p id="loginMessage" class="message">You’ll be redirected to Discord to authorise access.</p>
-  <button id="retryBtn" class="btn secondary hidden">Retry</button>
-  <p><a href="https://discord.gg/QEBmSnPQcc">Need help? Join our support server.</a></p>
+ <div class="login-layout">
+  <div class="login-intro">
+   <div class="login-wordmark">RSS <span>LEAGUE</span></div>
+   <p class="login-product">SECURITY DASHBOARD</p>
+   <h1>Keep your Discord server in order.</h1>
+   <p class="login-description">Manage moderation settings, review protection and handle support requests from one place.</p>
+   <div class="login-rule"></div>
+   <p class="login-credit">RSS League Security <span>·</span> Made by data</p>
+  </div>
+  <div class="login-card">
+   <p class="login-form-label">ACCOUNT ACCESS</p>
+   <h2>Sign in</h2>
+   <p class="login-copy">Use your Discord account to continue.</p>
+   <a class="btn primary login-button" href="https://rss-league-auth.onrender.com/auth/discord">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.7 5.2a18 18 0 0 0-4.4-1.4l-.5 1a16.7 16.7 0 0 0-5.6 0l-.5-1a18 18 0 0 0-4.4 1.4C1.5 9.4.7 13.5 1.1 17.5a18 18 0 0 0 5.4 2.7l1.2-2a11 11 0 0 1-1.9-.9l.5-.4a12.8 12.8 0 0 0 11.4 0l.5.4a11 11 0 0 1-1.9.9l1.2 2a18 18 0 0 0 5.4-2.7c.5-4.6-.8-8.7-3.2-12.3ZM8.8 14.7c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.4 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>
+    Continue with Discord
+   </a>
+   <p id="loginMessage" class="message">You’ll be redirected to Discord to authorise access.</p>
+   <button id="retryBtn" class="btn secondary hidden">Retry</button>
+   <div class="login-help">
+    <span>Having trouble signing in?</span>
+    <a href="https://discord.gg/QEBmSnPQcc">Contact support</a>
+   </div>
+   <p class="login-security">Authentication is handled securely by Discord.</p>
+  </div>
  </div>
 </section>
 
