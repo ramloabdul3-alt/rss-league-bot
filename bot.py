@@ -28,8 +28,8 @@ load_dotenv()
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 API_SECRET = os.getenv("DASHBOARD_API_SECRET", "")
-GROK_API_KEY = os.getenv("GROK_API_KEY", "").strip()
-GROK_MODEL = os.getenv("GROK_MODEL", "grok-3-mini").strip()
+GROQ_API_KEY = (os.getenv("GROQ_API_KEY") or os.getenv("GROK_API_KEY") or "").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
 PORT = int(os.getenv("PORT", os.getenv("SERVER_PORT", "8080")))
 BOT_OWNER_ID = int(os.getenv("BOT_OWNER_ID", "1510670623754686514"))
 
@@ -3250,11 +3250,11 @@ async def send_rss_help_reply(message, content):
 
 
 async def handle_rss_help_dm(message):
-    if not GROK_API_KEY:
+    if not GROQ_API_KEY:
         await message.channel.send(
             "RSS Help Assistant is not configured yet. Please try again later."
         )
-        log.warning("A user tried the DM help assistant, but GROK_API_KEY is missing.")
+        log.warning("A user tried the DM help assistant, but GROQ_API_KEY is missing.")
         return
 
     user_id = message.author.id
@@ -3280,11 +3280,11 @@ async def handle_rss_help_dm(message):
     messages.append({"role": "user", "content": question})
 
     headers = {
-        "Authorization": f"Bearer {GROK_API_KEY}",
+        "Authorization": f"Bearer {GROQ_API_KEY}",
         "Content-Type": "application/json"
     }
     payload = {
-        "model": GROK_MODEL,
+        "model": GROQ_MODEL,
         "messages": messages,
         "temperature": 0.3,
         "max_tokens": 500
@@ -3294,14 +3294,24 @@ async def handle_rss_help_dm(message):
         timeout = aiohttp.ClientTimeout(total=45)
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.post(
-                "https://api.x.ai/v1/chat/completions",
+                "https://api.groq.com/openai/v1/chat/completions",
                 headers=headers,
                 json=payload
             ) as response:
                 if response.status != 200:
-                    # Do not log response bodies; they may contain sensitive
-                    # provider details. Never log the API key.
-                    log.warning("Grok API returned HTTP %s for the DM help assistant.", response.status)
+                    # Log the provider's error message (never headers or API key)
+                    # so HTTP 400 model/request errors can be diagnosed.
+                    try:
+                        error_data = await response.json()
+                        error_info = error_data.get("error", {})
+                        error_message = error_info.get("message", str(error_info))
+                    except (ValueError, TypeError):
+                        error_message = "No readable error body"
+                    log.warning(
+                        "Groq API returned HTTP %s: %s",
+                        response.status,
+                        str(error_message)[:500]
+                    )
                     await message.channel.send(
                         "I'm having trouble answering right now. Please try again later."
                     )
