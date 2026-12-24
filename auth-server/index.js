@@ -688,37 +688,81 @@ async function getBotGuilds() {
 // DISCORD LOGIN
 // ==========================================
 
+// Turnstile-protected Discord login. The public site key is on the website;
+// the private secret is read only from the auth service environment.
 app.get("/auth/discord", (req, res) => {
-  if (!CLIENT_ID || !REDIRECT_URI) {
-    return res.status(503).send(
-      "Discord login is not configured."
-    );
-  }
+  res.status(405).send("Please start login from the RSS League website.");
+});
 
-  const state = crypto.randomBytes(32).toString("hex");
-
-  req.session.oauthState = state;
-
-  const params = new URLSearchParams({
-    client_id: CLIENT_ID,
-    redirect_uri: REDIRECT_URI,
-    response_type: "code",
-    scope: "identify guilds",
-    state
-  });
-
-  req.session.save(error => {
-    if (error) {
-      console.error(error);
-      return res.status(500).send(
-        "Could not start Discord login."
-      );
+app.post("/auth/discord", verifyWebsiteOrigin, async (req, res) => {
+  try {
+    if (!CLIENT_ID || !REDIRECT_URI) {
+      return res.status(503).json({ error: "Discord login is not configured." });
     }
 
-    res.redirect(
-      `https://discord.com/oauth2/authorize?${params.toString()}`
+    const secret = process.env.TURNSTILE_SECRET_KEY;
+    const token = cleanText(req.body?.token, 4096);
+
+    if (!secret) {
+      console.error("TURNSTILE_SECRET_KEY is missing from the auth service environment.");
+      return res.status(503).json({ error: "Login verification is not configured yet." });
+    }
+
+    if (!token) {
+      return res.status(400).json({ error: "Complete the human verification first." });
+    }
+
+    const verificationBody = new URLSearchParams({
+      secret,
+      response: token
+    });
+
+    if (req.ip) verificationBody.set("remoteip", req.ip);
+
+    const verificationResponse = await fetch(
+      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: verificationBody,
+        signal: AbortSignal.timeout(7000)
+      }
     );
-  });
+
+    const verification = await verificationResponse.json().catch(() => null);
+
+    if (!verificationResponse.ok || verification?.success !== true) {
+      console.warn("Turnstile rejected a login attempt:", verification?.["error-codes"] || "verification unavailable");
+      return res.status(403).json({
+        error: "Human verification failed. Please try again."
+      });
+    }
+
+    const state = crypto.randomBytes(32).toString("hex");
+    req.session.oauthState = state;
+
+    const params = new URLSearchParams({
+      client_id: CLIENT_ID,
+      redirect_uri: REDIRECT_URI,
+      response_type: "code",
+      scope: "identify guilds",
+      state
+    });
+
+    req.session.save(error => {
+      if (error) {
+        console.error(error);
+        return res.status(500).json({ error: "Could not start Discord login." });
+      }
+
+      res.json({
+        authorize_url: `https://discord.com/oauth2/authorize?${params.toString()}`
+      });
+    });
+  } catch (error) {
+    console.error("Turnstile login verification error:", error.message);
+    res.status(502).json({ error: "Login verification is temporarily unavailable. Please try again." });
+  }
 });
 
 app.get("/auth/discord/callback", async (req, res) => {
