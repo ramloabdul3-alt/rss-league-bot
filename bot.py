@@ -1790,6 +1790,9 @@ async def delete_matching_duplicate_messages(message, normalized_content, limit=
         async for previous in message.channel.history(limit=limit):
             if previous.author.id != message.author.id:
                 continue
+            age = (discord.utils.utcnow() - previous.created_at).total_seconds()
+            if age > 30:
+                continue
             normalized = re.sub(
                 r"\s+", " ",
                 (previous.content or "").casefold()
@@ -1821,6 +1824,10 @@ async def inspect_pin_audit(guild, channel):
             if age < -2 or age > AUDIT_MAX_AGE:
                 continue
             async with audit_lock:
+                cutoff = time.time() - 300
+                for old_id, timestamp in list(processed_audit_entries.items()):
+                    if timestamp < cutoff:
+                        processed_audit_entries.pop(old_id, None)
                 if entry.id in processed_audit_entries:
                     return
                 processed_audit_entries[entry.id] = time.time()
@@ -1855,6 +1862,10 @@ async def inspect_webhook_audit(guild):
             if age < -2 or age > AUDIT_MAX_AGE:
                 continue
             async with audit_lock:
+                cutoff = time.time() - 300
+                for old_id, timestamp in list(processed_audit_entries.items()):
+                    if timestamp < cutoff:
+                        processed_audit_entries.pop(old_id, None)
                 if entry.id in processed_audit_entries:
                     continue
                 processed_audit_entries[entry.id] = time.time()
