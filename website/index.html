@@ -1545,7 +1545,7 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
        <h3>Create a command</h3>
        <label class="field-label" for="customCommandName">Command name</label>
        <input id="customCommandName" class="field" maxlength="32" placeholder="e.g. socials">
-       <p class="field-help">Use 2–32 letters, numbers, hyphens or underscores. Members run it with the server prefix, for example !socials.</p>
+       <p class="field-help">Use 2–32 letters, numbers, hyphens or underscores. Members run it with the server’s configured prefix, followed by the command name.</p>
        <label class="field-label" for="customCommandResponse">Command response</label>
        <textarea id="customCommandResponse" class="field" maxlength="1800" placeholder="Write the message the bot should send..."></textarea>
        <div class="actions"><button id="createCustomCommandBtn" class="btn green" type="button">Create command</button><button id="refreshCustomCommandsBtn" class="btn secondary" type="button">Refresh list</button></div>
@@ -2743,7 +2743,7 @@ async function loadCustomCommands(){
   commands.forEach(command=>{
    const row=document.createElement("div");row.className="settings-row";
    const details=document.createElement("div");
-   const name=document.createElement("strong");name.textContent="!"+command.name;
+   const name=document.createElement("strong");name.textContent=command.name;
    const response=document.createElement("p");response.textContent=command.response;
    const creator=document.createElement("p");creator.className="field-help";creator.textContent="Created by Discord user "+command.creator_id;
    details.append(name,response,creator);
