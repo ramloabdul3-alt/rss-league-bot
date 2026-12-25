@@ -2793,14 +2793,19 @@ async def api_create_custom_command(request):
         return web.json_response({"error": "Responses must contain 1–1800 characters."}, status=400)
     if not isinstance(creator_id, str) or not creator_id.isdigit() or not 17 <= len(creator_id) <= 20:
         return web.json_response({"error": "Invalid creator account."}, status=400)
+    creator = guild.get_member(int(creator_id))
+    if creator is None:
+        return web.json_response({"error": "The creator must be a current server member."}, status=403)
+    creator_permissions = creator.guild_permissions
+    if creator.id != guild.owner_id and not (
+        creator_permissions.manage_guild or creator_permissions.administrator
+    ):
+        return web.json_response({"error": "Only the server owner or a server manager can create custom commands."}, status=403)
     if bot.get_command(name) is not None or name in {"owner", "cc-create", "cc-delete", "cc-list"}:
         return web.json_response({"error": "That name is already used by a built-in command."}, status=409)
     total = db.execute("SELECT COUNT(*) FROM custom_commands WHERE guild_id = ?", (guild_id,)).fetchone()[0]
-    mine = db.execute("SELECT COUNT(*) FROM custom_commands WHERE guild_id = ? AND creator_id = ?", (guild_id, int(creator_id))).fetchone()[0]
     if total >= 50:
         return web.json_response({"error": "This server has reached the 50-command limit."}, status=409)
-    if mine >= 5:
-        return web.json_response({"error": "Each member can create up to 5 commands per server."}, status=409)
     try:
         db.execute(
             "INSERT INTO custom_commands (guild_id, command_name, response, creator_id, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -2821,6 +2826,8 @@ async def api_delete_custom_command(request):
     guild = bot.get_guild(guild_id)
     if guild is None:
         return web.json_response({"error": "Server not found"}, status=404)
+    # This endpoint is only called by the authenticated dashboard service.
+    # The dashboard checks the Discord user's owner/manager permission first.
     cursor = db.execute(
         "DELETE FROM custom_commands WHERE guild_id = ? AND command_name = ?",
         (guild_id, name)
@@ -6682,8 +6689,14 @@ async def handle_rss_help_dm(message):
 
 @bot.command(name="cc-create")
 async def create_custom_command(ctx, name: str, *, response: str):
-    """Create a custom text command for this server. Available to all members."""
+    """Create a custom text command. Server owners and managers only."""
     if ctx.guild is None:
+        return
+    permissions = ctx.author.guild_permissions
+    if ctx.author.id != ctx.guild.owner_id and not (
+        permissions.manage_guild or permissions.administrator
+    ):
+        await ctx.send("Only the server owner or a server manager can create custom commands.")
         return
     name = name.lower().strip()
     if not 2 <= len(name) <= 32 or not all(ch.isalnum() or ch in "-_" for ch in name):
@@ -6701,20 +6714,13 @@ async def create_custom_command(ctx, name: str, *, response: str):
         (ctx.guild.id, name)
     ).fetchone()
     if existing:
-        await ctx.send("That custom command already exists. Only its creator or a server manager can delete it first.")
+        await ctx.send("That custom command already exists. A server manager can delete it first.")
         return
     total = db.execute(
         "SELECT COUNT(*) FROM custom_commands WHERE guild_id = ?", (ctx.guild.id,)
     ).fetchone()[0]
-    mine = db.execute(
-        "SELECT COUNT(*) FROM custom_commands WHERE guild_id = ? AND creator_id = ?",
-        (ctx.guild.id, ctx.author.id)
-    ).fetchone()[0]
     if total >= 50:
         await ctx.send("This server has reached the limit of 50 custom commands.")
-        return
-    if mine >= 5:
-        await ctx.send("You can create up to 5 custom commands in this server.")
         return
     db.execute(
         "INSERT INTO custom_commands (guild_id, command_name, response, creator_id, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -6729,7 +6735,7 @@ async def create_custom_command(ctx, name: str, *, response: str):
 
 @bot.command(name="cc-delete")
 async def delete_custom_command(ctx, name: str):
-    """Delete your own custom command; server managers can delete any."""
+    """Delete a custom command. Server owners and managers only."""
     if ctx.guild is None:
         return
     name = name.lower().strip()
@@ -6740,10 +6746,11 @@ async def delete_custom_command(ctx, name: str):
     if not row:
         await ctx.send("That custom command does not exist.")
         return
-    if row["creator_id"] != ctx.author.id and not (
-        ctx.author.guild_permissions.manage_guild or ctx.author.guild_permissions.administrator
+    permissions = ctx.author.guild_permissions
+    if ctx.author.id != ctx.guild.owner_id and not (
+        permissions.manage_guild or permissions.administrator
     ):
-        await ctx.send("You can delete only commands you created. Server managers can delete any command.")
+        await ctx.send("Only the server owner or a server manager can delete custom commands.")
         return
     db.execute(
         "DELETE FROM custom_commands WHERE guild_id = ? AND command_name = ?",
@@ -6800,8 +6807,8 @@ async def on_message(message):
 
     config = get_settings(message.guild.id)
 
-    # Server-specific custom commands: any member can create and use these.
-    # Responses disable mentions so a custom response cannot ping everyone.
+    # Server-specific custom commands: all members can use them.
+    # Creation and deletion are restricted to server owners and managers.
     prefix = config.get("prefix", "!")
     content = message.content or ""
     if prefix and content.startswith(prefix):
