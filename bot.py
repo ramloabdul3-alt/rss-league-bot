@@ -1091,6 +1091,9 @@ class RSSBot(commands.Bot):
             "/api/guilds/{guild_id}/settings",
             api_update_settings
         )
+        app.router.add_get("/api/guilds/{guild_id}/messages/templates", api_message_templates)
+        app.router.add_put("/api/guilds/{guild_id}/messages/templates", api_save_message_templates)
+        app.router.add_post("/api/guilds/{guild_id}/messages/send", api_send_custom_message)
         app.router.add_get("/api/profile", api_get_profile)
         app.router.add_patch("/api/profile", api_update_profile)
 
@@ -2136,6 +2139,268 @@ async def api_update_settings(request):
         "id": str(guild.id),
         "name": guild.name,
         "settings": config
+    })
+
+
+def valid_https_url(value):
+    if not value:
+        return True
+    if not isinstance(value, str) or len(value) > 1000:
+        return False
+    try:
+        parsed = urlsplit(value.strip())
+        return parsed.scheme == "https" and bool(parsed.netloc)
+    except ValueError:
+        return False
+
+
+def validate_message_template(payload):
+    if not isinstance(payload, dict):
+        raise ValueError("Template must be an object.")
+
+    name = str(payload.get("name") or "").strip()
+    fmt = payload.get("format", "v1")
+    content = str(payload.get("content") or "")
+    title = str(payload.get("title") or "")
+    description = str(payload.get("description") or "")
+    color = str(payload.get("color") or "68c99a").lstrip("#")
+    author = str(payload.get("author") or "")
+    footer = str(payload.get("footer") or "")
+    image = payload.get("image") or ""
+    thumbnail = payload.get("thumbnail") or ""
+    fields = payload.get("fields") or []
+    buttons = payload.get("buttons") or []
+
+    if not name or len(name) > 60:
+        raise ValueError("Template name must be 1–60 characters.")
+    if fmt not in {"v1", "v2"}:
+        raise ValueError("Choose V1 or V2 message format.")
+    if len(content) > 2000 or len(title) > 256 or len(description) > 4000:
+        raise ValueError("Message content, title or description is too long.")
+    if len(author) > 256 or len(footer) > 2048:
+        raise ValueError("Author or footer text is too long.")
+    if not re.fullmatch(r"[0-9a-fA-F]{6}", color):
+        raise ValueError("Colour must be a six-digit hex value.")
+    if not valid_https_url(image) or not valid_https_url(thumbnail):
+        raise ValueError("Images must use secure HTTPS URLs.")
+    if not isinstance(fields, list) or len(fields) > 5:
+        raise ValueError("Use no more than five fields.")
+    if not isinstance(buttons, list) or len(buttons) > 5:
+        raise ValueError("Use no more than five link buttons.")
+
+    clean_fields = []
+    for item in fields:
+        if not isinstance(item, dict):
+            raise ValueError("Each field must be an object.")
+        field_name = str(item.get("name") or "").strip()
+        field_value = str(item.get("value") or "").strip()
+        if not field_name or len(field_name) > 256 or not field_value or len(field_value) > 1024:
+            raise ValueError("Each field needs a name (max 256) and value (max 1024).")
+        clean_fields.append({
+            "name": field_name,
+            "value": field_value,
+            "inline": bool(item.get("inline", False))
+        })
+
+    clean_buttons = []
+    for item in buttons:
+        if not isinstance(item, dict):
+            raise ValueError("Each button must be an object.")
+        label = str(item.get("label") or "").strip()
+        url = str(item.get("url") or "").strip()
+        if not label or len(label) > 80 or not valid_https_url(url) or not url:
+            raise ValueError("Link buttons need a label (max 80) and HTTPS URL.")
+        clean_buttons.append({"label": label, "url": url})
+
+    if not any([content.strip(), title.strip(), description.strip(), clean_fields]):
+        raise ValueError("Add message text, a title, a description or at least one field.")
+
+    return {
+        "id": str(payload.get("id") or ""),
+        "name": name,
+        "format": fmt,
+        "content": content,
+        "title": title,
+        "description": description,
+        "color": color.lower(),
+        "author": author,
+        "footer": footer,
+        "image": image,
+        "thumbnail": thumbnail,
+        "fields": clean_fields,
+        "buttons": clean_buttons
+    }
+
+
+def build_custom_message_view(template):
+    view = discord.ui.View(timeout=None) if template.get("buttons") else None
+    if view is not None:
+        for item in template["buttons"]:
+            view.add_item(discord.ui.Button(
+                label=item["label"],
+                style=discord.ButtonStyle.link,
+                url=item["url"]
+            ))
+    return view
+
+
+def build_custom_message_embed(template):
+    embed = discord.Embed(
+        title=template["title"] or None,
+        description=template["description"] or None,
+        color=discord.Colour(int(template["color"], 16))
+    )
+    if template["author"]:
+        embed.set_author(name=template["author"])
+    if template["footer"]:
+        embed.set_footer(text=template["footer"])
+    if template["image"]:
+        embed.set_image(url=template["image"])
+    if template["thumbnail"]:
+        embed.set_thumbnail(url=template["thumbnail"])
+    for item in template["fields"]:
+        embed.add_field(
+            name=item["name"],
+            value=item["value"],
+            inline=item["inline"]
+        )
+    if len(embed) > 6000:
+        raise ValueError("Discord embeds have a combined 6,000-character limit.")
+    return embed
+
+
+async def api_message_templates(request):
+    try:
+        guild_id = int(request.match_info["guild_id"])
+    except (TypeError, ValueError):
+        return web.json_response({"error": "Invalid server ID"}, status=400)
+
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "Server not found"}, status=404)
+
+    config = get_settings(guild.id)
+    templates = config.get("message_templates", [])
+    if not isinstance(templates, list):
+        templates = []
+    return web.json_response({
+        "default_format": config.get("message_format", "v1"),
+        "templates": templates[:20]
+    })
+
+
+async def api_save_message_templates(request):
+    try:
+        guild_id = int(request.match_info["guild_id"])
+        payload = await request.json()
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return web.json_response({"error": "Invalid request"}, status=400)
+
+    if not isinstance(payload, dict):
+        return web.json_response({"error": "Expected JSON object"}, status=400)
+
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "Server not found"}, status=404)
+
+    raw_templates = payload.get("templates")
+    default_format = payload.get("default_format", "v1")
+    if not isinstance(raw_templates, list) or len(raw_templates) > 20:
+        return web.json_response({"error": "You can save up to 20 templates."}, status=400)
+    if default_format not in {"v1", "v2"}:
+        return web.json_response({"error": "Choose V1 or V2 as the default format."}, status=400)
+
+    clean_templates = []
+    seen_ids = set()
+    try:
+        for raw in raw_templates:
+            item = validate_message_template(raw)
+            template_id = item["id"] or os.urandom(8).hex()
+            if template_id in seen_ids:
+                raise ValueError("Template IDs must be unique.")
+            item["id"] = template_id
+            seen_ids.add(template_id)
+            clean_templates.append(item)
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+
+    config = get_settings(guild.id)
+    config["message_templates"] = clean_templates
+    config["message_format"] = default_format
+    save_settings()
+    return web.json_response({
+        "success": True,
+        "default_format": default_format,
+        "templates": clean_templates
+    })
+
+
+async def api_send_custom_message(request):
+    try:
+        guild_id = int(request.match_info["guild_id"])
+        payload = await request.json()
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return web.json_response({"error": "Invalid request"}, status=400)
+
+    if not isinstance(payload, dict):
+        return web.json_response({"error": "Expected JSON object"}, status=400)
+
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "Server not found"}, status=404)
+
+    try:
+        template = validate_message_template(payload)
+        channel_id = int(payload.get("channel_id"))
+    except (TypeError, ValueError) as exc:
+        return web.json_response({"error": str(exc) or "Invalid channel."}, status=400)
+
+    channel = guild.get_channel(channel_id)
+    if not isinstance(channel, (discord.TextChannel, discord.Thread)):
+        return web.json_response({"error": "Choose a text channel in this server."}, status=400)
+
+    permissions = channel.permissions_for(guild.me)
+    if not permissions.send_messages or not permissions.embed_links:
+        return web.json_response({
+            "error": "The bot needs Send Messages and Embed Links permissions in that channel."
+        }, status=403)
+
+    try:
+        embed = build_custom_message_embed(template)
+        view = build_custom_message_view(template)
+        allowed_mentions = discord.AllowedMentions.none()
+        if template["format"] == "v2":
+            layout = make_rss_component_layout(
+                embed=embed,
+                content=template["content"],
+                legacy_view=view
+            )
+            message = await channel.send(
+                view=layout,
+                allowed_mentions=allowed_mentions
+            )
+        else:
+            message = await channel.send(
+                content=template["content"] or None,
+                embed=embed,
+                view=view,
+                allowed_mentions=allowed_mentions
+            )
+    except (ValueError, discord.HTTPException) as exc:
+        log.warning("Custom dashboard message failed in guild %s: %s", guild.id, str(exc)[:300])
+        return web.json_response({"error": "Discord could not send that message. Check its content and the bot's channel permissions."}, status=400)
+
+    await record_shared_audit(
+        "dashboard_message_sent",
+        guild.id,
+        target_id=channel.id,
+        details=f"Custom {template['format'].upper()} message sent to #{channel.name}"
+    )
+    return web.json_response({
+        "success": True,
+        "message_id": str(message.id),
+        "channel_id": str(channel.id),
+        "format": template["format"]
     })
 
 
