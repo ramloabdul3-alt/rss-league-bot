@@ -2567,7 +2567,7 @@ async function saveMessageTemplate(){
   payload.id=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now());
   next.push(payload);
  }
- if(next.length>20){status.textContent="You can save up to 20 templates.";return;}
+ if(next.length>10){status.textContent="You can save up to 10 templates.";return;}
  const button=$("saveMessageTemplateBtn");
  button.disabled=true;
  status.textContent="Saving template...";
