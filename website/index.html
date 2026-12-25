@@ -1350,6 +1350,16 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
         </div>
         <label class="field-label" for="messageTemplateName">Template name</label>
         <input id="messageTemplateName" class="field" maxlength="60" placeholder="e.g. Server rules">
+        <label class="field-label" for="messageEvent">Use template for</label>
+        <select id="messageEvent" class="field">
+         <option value="general">General message only</option>
+         <option value="warn">Warning DM</option>
+         <option value="kick">Kick DM</option>
+         <option value="ban">Ban DM</option>
+         <option value="timeout">Timeout DM</option>
+         <option value="untimeout">Timeout removed DM</option>
+        </select>
+        <p class="field-help">Moderation templates are sent automatically when the matching action succeeds. Placeholders: {member}, {member_id}, {server}, {moderator}, {reason}, {warnings}, {duration}.</p>
         <label class="field-label" for="messageFormat">Message format</label>
         <select id="messageFormat" class="field">
          <option value="v1">V1 — Classic Discord embed</option>
@@ -2265,6 +2275,7 @@ function messageBuilderPayload(){
   id:activeMessageTemplateId,
   name:$("messageTemplateName").value.trim(),
   format:$("messageFormat").value,
+  event:$("messageEvent").value,
   content:$("messageContent").value,
   title:$("messageTitle").value,
   description:$("messageDescription").value,
@@ -2362,6 +2373,7 @@ function clearMessageBuilder(){
  activeMessageTemplateId="";
  $("messageTemplateName").value="";
  $("messageFormat").value="v1";
+ $("messageEvent").value="general";
  $("messageContent").value="";
  $("messageTitle").value="";
  $("messageDescription").value="";
@@ -2386,6 +2398,7 @@ function loadMessageTemplate(template){
  activeMessageTemplateId=template.id;
  $("messageTemplateName").value=template.name||"";
  $("messageFormat").value=template.format||"v1";
+ $("messageEvent").value=template.event||"general";
  $("messageContent").value=template.content||"";
  $("messageTitle").value=template.title||"";
  $("messageDescription").value=template.description||"";
