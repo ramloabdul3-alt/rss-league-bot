@@ -441,6 +441,10 @@ def find_blocked_phrase(content, rules, legacy_phrases=None):
             elif isinstance(rule, str) and rule.strip():
                 normalized_rules.append({"phrase": rule.strip(), "message": ""})
     if not normalized_rules:
+        # An explicit structured rule list may contain only disabled rules.
+        # Do not reactivate those rules through the legacy phrase fallback.
+        if isinstance(rules, list) and any(isinstance(rule, dict) for rule in rules):
+            return None
         phrases = legacy_phrases if legacy_phrases is not None else rules
         if isinstance(phrases, str): phrases = phrases.splitlines()
         if isinstance(phrases, (list, tuple, set)):
