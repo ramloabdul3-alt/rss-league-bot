@@ -20,6 +20,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 import aiohttp
+import asyncpg
 from aiohttp import web
 
 # =====================================================
@@ -85,6 +86,131 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)s | %(message)s"
 )
 log = logging.getLogger("RSS-League-Security")
+
+# Shared PostgreSQL records used by both the website and bot.
+# The existing private SQLite database remains the bot's operational store.
+shared_db_pool = None
+
+async def initialize_shared_database():
+    global shared_db_pool
+    database_url = (os.getenv("DATABASE_URL") or "").strip()
+    if not database_url:
+        log.warning("DATABASE_URL is not set; shared website/bot records are disabled.")
+        return
+
+    shared_db_pool = await asyncpg.create_pool(
+        dsn=database_url,
+        min_size=1,
+        max_size=3,
+        command_timeout=15,
+        ssl=True
+    )
+
+    async with shared_db_pool.acquire() as conn:
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS bot_user_profiles (
+                discord_user_id VARCHAR(20) PRIMARY KEY,
+                username TEXT NOT NULL,
+                display_name TEXT,
+                first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS bot_server_records (
+                guild_id VARCHAR(20) PRIMARY KEY,
+                guild_name TEXT NOT NULL,
+                owner_id VARCHAR(20),
+                member_count INTEGER,
+                is_active BOOLEAN NOT NULL DEFAULT TRUE,
+                first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS bot_audit_events (
+                id BIGSERIAL PRIMARY KEY,
+                guild_id VARCHAR(20),
+                actor_id VARCHAR(20),
+                target_id VARCHAR(20),
+                event_type VARCHAR(100) NOT NULL,
+                details TEXT NOT NULL DEFAULT '',
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        await conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_bot_audit_guild_date
+            ON bot_audit_events(guild_id, created_at DESC)
+        """)
+
+    log.info("Shared PostgreSQL records are connected.")
+
+async def record_shared_user(user):
+    if shared_db_pool is None or user is None:
+        return
+    user_id = str(getattr(user, "id", ""))
+    if not user_id.isdigit():
+        return
+    username = str(getattr(user, "name", "") or "")[:100]
+    display_name = str(getattr(user, "display_name", username) or username)[:100]
+    try:
+        async with shared_db_pool.acquire() as conn:
+            await conn.execute("""
+                INSERT INTO bot_user_profiles
+                    (discord_user_id, username, display_name)
+                VALUES ($1, $2, $3)
+                ON CONFLICT (discord_user_id) DO UPDATE SET
+                    username = EXCLUDED.username,
+                    display_name = EXCLUDED.display_name,
+                    last_seen_at = NOW()
+            """, user_id, username, display_name)
+    except Exception:
+        log.exception("Could not save shared Discord user record.")
+
+async def record_shared_server(guild, active=True):
+    if shared_db_pool is None or guild is None:
+        return
+    try:
+        async with shared_db_pool.acquire() as conn:
+            await conn.execute("""
+                INSERT INTO bot_server_records
+                    (guild_id, guild_name, owner_id, member_count, is_active)
+                VALUES ($1, $2, $3, $4, $5)
+                ON CONFLICT (guild_id) DO UPDATE SET
+                    guild_name = EXCLUDED.guild_name,
+                    owner_id = EXCLUDED.owner_id,
+                    member_count = EXCLUDED.member_count,
+                    is_active = EXCLUDED.is_active,
+                    last_seen_at = NOW()
+            """,
+                str(guild.id),
+                str(guild.name)[:100],
+                str(guild.owner_id) if getattr(guild, "owner_id", None) else None,
+                int(guild.member_count) if getattr(guild, "member_count", None) is not None else None,
+                bool(active)
+            )
+    except Exception:
+        log.exception("Could not save shared Discord server record.")
+
+async def record_shared_audit(event_type, guild_id=None, actor_id=None, target_id=None, details=""):
+    if shared_db_pool is None:
+        return
+    try:
+        async with shared_db_pool.acquire() as conn:
+            await conn.execute("""
+                INSERT INTO bot_audit_events
+                    (guild_id, actor_id, target_id, event_type, details)
+                VALUES ($1, $2, $3, $4, $5)
+            """,
+                str(guild_id) if guild_id is not None else None,
+                str(actor_id) if actor_id is not None else None,
+                str(target_id) if target_id is not None else None,
+                str(event_type)[:100],
+                str(details)[:500]
+            )
+    except Exception:
+        log.exception("Could not save shared audit event.")
+
 
 DEFAULT_SETTINGS = {
     "prefix": "!",
@@ -3225,13 +3351,17 @@ async def feedback_history(interaction):
 
 @bot.event
 async def on_ready():
+    await initialize_shared_database()
     log.info("RSS League Security is online as %s", bot.user)
     log.info("Connected to %s servers.", len(bot.guilds))
 
     for guild in bot.guilds:
         try:
             sync_server_record(guild, snapshot=True)
+            await record_shared_server(guild, active=True)
             owner = guild.get_member(guild.owner_id)
+            if owner is not None:
+                await record_shared_user(owner)
             if owner is not None:
                 record_user(owner)
                 db.commit()
@@ -3247,6 +3377,9 @@ async def on_ready():
 
 @bot.event
 async def on_guild_join(guild):
+    await record_shared_server(guild, active=True)
+    await record_shared_audit("bot_joined_server", guild.id, target_id=guild.owner_id,
+                              details="RSS League Security joined this server")
     get_settings(guild.id)
     save_settings()
     sync_server_record(guild, snapshot=True)
@@ -3287,6 +3420,9 @@ async def on_guild_join(guild):
 
 @bot.event
 async def on_guild_remove(guild):
+    await record_shared_server(guild, active=False)
+    await record_shared_audit("bot_left_server", guild.id, target_id=guild.owner_id,
+                              details="RSS League Security left or was removed from this server")
     log.info(
         "Bot removed from server: %s (%s)",
         guild.name,
@@ -3416,6 +3552,9 @@ async def on_guild_role_update(before, after):
 
 @bot.event
 async def on_member_join(member):
+    await record_shared_user(member)
+    await record_shared_server(member.guild, active=True)
+    await record_shared_audit("member_joined", member.guild.id, target_id=member.id)
     record_user(member)
     sync_server_record(member.guild, snapshot=False)
     record_audit("member_joined", member.guild.id, target_id=member.id)
@@ -3511,6 +3650,9 @@ async def on_member_ban(guild, user):
 
 @bot.event
 async def on_member_remove(member):
+    await record_shared_user(member)
+    await record_shared_server(member.guild, active=True)
+    await record_shared_audit("member_left", member.guild.id, target_id=member.id)
     record_user(member)
     sync_server_record(member.guild, snapshot=False)
     record_audit("member_left", member.guild.id, target_id=member.id)
