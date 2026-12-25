@@ -488,6 +488,14 @@ textarea.field{min-height:120px;resize:vertical}
  color:var(--green);
 }
 
+.blocked-word-rules{display:grid;gap:12px;margin-top:12px}
+.blocked-word-rule{padding:14px;background:var(--panel2);border:1px solid var(--border);border-radius:10px}
+.blocked-word-rule-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.blocked-word-rule-head strong{font-size:13px}
+.blocked-word-rule .field{margin-top:6px}
+.blocked-word-rule textarea.field{min-height:76px}
+.blocked-word-rule .field-label{margin-top:10px}
+.blocked-word-rule .rule-remove{flex-shrink:0}
 .message-builder-subsection{margin-top:20px;padding-top:15px;border-top:1px solid var(--border)}
 .message-field-row,.message-button-row{padding:12px;margin:10px 0;background:var(--panel2);border:1px solid var(--border);border-radius:9px}
 .message-field-row .message-builder-two{margin-top:0}
@@ -1366,9 +1374,12 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
       </div>
       <div class="message-builder-subsection">
        <h3>Content filters</h3>
-       <label class="field-label" for="blockedWords">Blocked words and phrases</label>
-       <textarea id="blockedWords" class="field" rows="6" maxlength="9000" placeholder="One word or phrase per line"></textarea>
-       <p class="field-help">Up to 100 entries. Matching messages are removed and the member is notified. Use exact words or phrases, one per line.</p>
+       <div class="section-heading" style="margin-top:14px">
+        <div><h3>Blocked words and phrases</h3><p class="field-help">Set a different warning message for every rule.</p></div>
+        <button id="addBlockedWordRule" class="btn secondary small" type="button">Add rule</button>
+       </div>
+       <div id="blockedWordRules" class="blocked-word-rules" aria-live="polite"></div>
+       <p class="field-help">Up to 100 rules. When a phrase matches, the bot deletes the message and sends that rule's custom warning in the channel and by DM.</p>
       </div>
       <div class="info-note">
        Discord's built-in AutoMod rules are separate from RSS League's filters and are managed in your server's Discord settings.
@@ -2255,7 +2266,11 @@ function populateSettings(settings){
  $("prefix").value=settings.prefix||"!";
  $("spamLimit").value=settings.spam_limit??6;
  $("mentionLimit").value=settings.mention_limit??5;
- $("blockedWords").value=(settings.blocked_words||[]).join("\n");
+ renderBlockedWordRules(
+  Array.isArray(settings.blocked_word_rules) && settings.blocked_word_rules.length
+   ? settings.blocked_word_rules
+   : (settings.blocked_words||[]).map(phrase=>({phrase,message:"Your message was removed because it contains a word or phrase that is not allowed in this server."}))
+ );
 
  fillChannel(
   "allowedLinkChannels",
@@ -2274,6 +2289,30 @@ function populateSettings(settings){
  updateOverview();
 }
 
+function renderBlockedWordRules(rules=[]){
+ const root=$("blockedWordRules");if(!root)return;root.replaceChildren();
+ (Array.isArray(rules)?rules:[]).slice(0,100).forEach((rule,index)=>{
+  const row=document.createElement("div");row.className="blocked-word-rule";
+  const head=document.createElement("div");head.className="blocked-word-rule-head";
+  const title=document.createElement("strong");title.textContent="Rule "+(index+1);
+  const remove=document.createElement("button");remove.type="button";remove.className="btn danger small rule-remove";remove.textContent="Remove";
+  remove.addEventListener("click",()=>{const current=collectBlockedWordRules();current.splice(index,1);renderBlockedWordRules(current);});
+  head.append(title,remove);
+  const phraseLabel=document.createElement("label");phraseLabel.className="field-label";phraseLabel.textContent="Blocked word or phrase";
+  const phrase=document.createElement("input");phrase.className="field";phrase.type="text";phrase.maxLength=80;phrase.placeholder="Enter a word or phrase";phrase.value=typeof rule.phrase==="string"?rule.phrase:"";phrase.dataset.blockedPhrase="";phraseLabel.append(phrase);
+  const messageLabel=document.createElement("label");messageLabel.className="field-label";messageLabel.textContent="Custom warning message";
+  const message=document.createElement("textarea");message.className="field";message.rows=3;message.maxLength=500;message.placeholder="Write the warning members should see when this rule is triggered.";message.value=typeof rule.message==="string"&&rule.message?rule.message:"Your message was removed because it contains a word or phrase that is not allowed in this server.";message.dataset.blockedMessage="";messageLabel.append(message);
+  const help=document.createElement("p");help.className="field-help";help.textContent="Placeholders: {user}, {server}, {channel}, {word}.";
+  row.append(head,phraseLabel,messageLabel,help);root.append(row);
+ });
+ if(!root.children.length){const empty=document.createElement("p");empty.className="info-note";empty.textContent="No blocked-word rules yet. Select Add rule to create one.";root.append(empty);}
+}
+function collectBlockedWordRules(){
+ return Array.from(document.querySelectorAll(".blocked-word-rule")).map(row=>({
+  phrase:row.querySelector("[data-blocked-phrase]")?.value.trim()||"",
+  message:row.querySelector("[data-blocked-message]")?.value.trim()||"Your message was removed because it contains a word or phrase that is not allowed in this server."
+ })).filter(rule=>rule.phrase).slice(0,100);
+}
 function updateOverview(){
  setBadge("overviewAutomod",$("automod").checked);
  setBadge("overviewLinks",$("linksEnabled").checked);
@@ -2330,7 +2369,8 @@ async function saveSettings(){
   slowmode_enabled:$("slowmodeEnabled").checked,
   spam_limit:spam,
   mention_limit:mentions,
-  blocked_words:$("blockedWords").value.split(/\r?\n/).map(word=>word.trim()).filter(Boolean).slice(0,100),
+  blocked_word_rules:collectBlockedWordRules(),
+  blocked_words:collectBlockedWordRules().map(rule=>rule.phrase),
   modlog_channel:$("modlogChannel").value||null,
   allowed_link_channels:getSelected("allowedLinkChannels"),
   staff_role_ids:getSelected("staffRoles"),
@@ -3351,6 +3391,12 @@ if(loginForm){
 
 /* START */
 startDashboard();
+$("addBlockedWordRule")?.addEventListener("click",()=>{
+ const rules=collectBlockedWordRules();
+ if(rules.length>=100){toast("You can add up to 100 blocked-word rules.");return;}
+ rules.push({phrase:"",message:"Your message was removed because it contains a word or phrase that is not allowed in this server."});
+ renderBlockedWordRules(rules);
+});
 </script>
 
 </body>
