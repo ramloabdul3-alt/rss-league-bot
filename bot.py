@@ -1570,11 +1570,6 @@ async def maybe_report_dm_abuse(message, content):
     return report_id
 
 
-@bot.tree.command(
-    name="dm-report-channel",
-    description="Set the private channel for DM assistant abuse reports."
-)
-@app_commands.describe(channel="A private text channel only authorised staff can view.")
 async def dm_report_channel_command(interaction: discord.Interaction, channel: discord.TextChannel):
     if interaction.guild is None or interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message(
@@ -1608,8 +1603,6 @@ async def dm_report_channel_command(interaction: discord.Interaction, channel: d
     )
 
 
-@bot.tree.command(name="dm-ban", description="Block a user from the RSS League DM assistant.")
-@app_commands.describe(user_id="The user's Discord ID.", reason="Why DM access is being restricted.")
 async def dm_ban_command(interaction: discord.Interaction, user_id: str, reason: str = "Repeated DM assistant abuse"):
     if interaction.guild is None or interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message("Only the bot owner can manage DM bans, inside a server.", ephemeral=True)
@@ -1638,8 +1631,6 @@ async def dm_ban_command(interaction: discord.Interaction, user_id: str, reason:
     )
 
 
-@bot.tree.command(name="dm-unban", description="Restore a user's access to the RSS League DM assistant.")
-@app_commands.describe(user_id="The user's Discord ID.")
 async def dm_unban_command(interaction: discord.Interaction, user_id: str):
     if interaction.guild is None or interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message("Only the bot owner can manage DM bans, inside a server.", ephemeral=True)
@@ -1655,8 +1646,6 @@ async def dm_unban_command(interaction: discord.Interaction, user_id: str):
     )
 
 
-@bot.tree.command(name="dm-check", description="Review a user's DM assistant ban and report history.")
-@app_commands.describe(user_id="The user's Discord ID.")
 async def dm_check_command(interaction: discord.Interaction, user_id: str):
     if interaction.guild is None or interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message("Only the bot owner can review DM moderation records, inside a server.", ephemeral=True)
@@ -1692,7 +1681,6 @@ async def dm_check_command(interaction: discord.Interaction, user_id: str):
     await interaction.response.send_message(view=make_rss_component_layout(embed=embed), ephemeral=True)
 
 
-@bot.tree.command(name="dm-reports", description="List the latest pending DM assistant abuse reports.")
 async def dm_reports_command(interaction: discord.Interaction):
     if interaction.guild is None or interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message("Only the bot owner can review DM reports, inside a server.", ephemeral=True)
@@ -1715,11 +1703,6 @@ async def dm_reports_command(interaction: discord.Interaction):
     await interaction.response.send_message(view=make_rss_component_layout(embed=embed), ephemeral=True)
 
 
-@bot.tree.command(
-    name="outage-channel",
-    description="Set the RSS League Support server's service-status channel."
-)
-@app_commands.describe(channel="The channel for RSS League outage and recovery notices.")
 async def outage_channel(interaction: discord.Interaction, channel: discord.TextChannel):
     if interaction.guild is None or interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message(
@@ -1752,10 +1735,6 @@ async def outage_channel(interaction: discord.Interaction, channel: discord.Text
 
 
 
-@bot.tree.command(
-    name="security-check",
-    description="Audit this server's security settings and risky role permissions."
-)
 async def security_check(interaction: discord.Interaction):
     """Owner-only read-only security audit. It never changes server settings or roles."""
     if interaction.user.id != BOT_OWNER_ID:
@@ -3942,11 +3921,6 @@ async def send_ticket_transcript(guild, channel, ticket_row):
         log.exception("Could not send ticket transcript.")
 
 
-@bot.tree.command(
-    name="globalblacklist_add",
-    description="Restrict a Discord user from using RSS League Security globally."
-)
-@app_commands.describe(user="The Discord account to restrict", reason="Why this account is being restricted", evidence="Optional evidence reference or short notes")
 async def globalblacklist_add(interaction: discord.Interaction, user: discord.User, reason: str, evidence: str = ""):
     if interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message("Only the bot owner can manage the global blacklist.", ephemeral=True)
@@ -3979,8 +3953,6 @@ async def globalblacklist_add(interaction: discord.Interaction, user: discord.Us
     )
 
 
-@bot.tree.command(name="globalblacklist_remove", description="Remove a user from the global blacklist.")
-@app_commands.describe(user="The Discord account to unrestrict", reason="Reason for removing the restriction")
 async def globalblacklist_remove(interaction: discord.Interaction, user: discord.User, reason: str = "Reviewed by the bot owner"):
     if interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message("Only the bot owner can manage the global blacklist.", ephemeral=True)
@@ -3998,7 +3970,6 @@ async def globalblacklist_remove(interaction: discord.Interaction, user: discord
     await interaction.response.send_message(result, ephemeral=True)
 
 
-@bot.tree.command(name="globalblacklist_check", description="Check whether a user is globally restricted.")
 async def globalblacklist_check(interaction: discord.Interaction, user: discord.User):
     if interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message("Only the bot owner can view global blacklist records.", ephemeral=True)
@@ -4014,37 +3985,6 @@ async def globalblacklist_check(interaction: discord.Interaction, user: discord.
     )
 
 
-@bot.tree.command(name="globalblacklist_appeal", description="Appeal a global RSS League Security restriction.")
-@app_commands.describe(message="Explain why the restriction should be reviewed.")
-async def globalblacklist_appeal(interaction: discord.Interaction, message: str):
-    entry = get_global_blacklist_entry(interaction.user.id)
-    if not entry:
-        await interaction.response.send_message("You are not currently on the global blacklist.", ephemeral=True)
-        return
-    appeal_text = message.strip()
-    if len(appeal_text) < 20:
-        await interaction.response.send_message("Please provide at least 20 characters for the review.", ephemeral=True)
-        return
-    now = discord.utils.utcnow().isoformat()
-    db.execute("INSERT INTO global_blacklist_appeals (user_id, appeal, created_at) VALUES (?, ?, ?)",
-               (interaction.user.id, appeal_text[:2000], now))
-    appeal_id = db.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
-    db.commit()
-    record_audit("global_blacklist_appeal_submitted", actor_id=interaction.user.id,
-                 target_id=interaction.user.id, details=f"Appeal case #{appeal_id}")
-    db.commit()
-    try:
-        owner = await bot.fetch_user(BOT_OWNER_ID)
-        await owner.send(f"Global blacklist appeal #{appeal_id} from {interaction.user} ({interaction.user.id}):\n\n{appeal_text[:1500]}")
-    except discord.HTTPException:
-        log.warning("Could not DM the bot owner about appeal #%s", appeal_id)
-    await interaction.response.send_message(
-        f"Your appeal was recorded as case #{appeal_id}. Your restriction remains active during review.",
-        ephemeral=True
-    )
-
-
-@bot.tree.command(name="globalblacklist_appeals", description="View pending global blacklist appeals.")
 async def globalblacklist_appeals(interaction: discord.Interaction):
     if interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message("Only the bot owner can view global blacklist appeals.", ephemeral=True)
@@ -4063,8 +4003,6 @@ async def globalblacklist_appeals(interaction: discord.Interaction):
     await interaction.response.send_message("\n\n".join(lines), ephemeral=True)
 
 
-@bot.tree.command(name="globalblacklist_appeal_review", description="Approve or reject a pending global blacklist appeal.")
-@app_commands.describe(case_id="The appeal case number", approve="Approve removes the global restriction", reason="Short explanation of the decision")
 async def globalblacklist_appeal_review(interaction: discord.Interaction, case_id: int, approve: bool, reason: str):
     if interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message("Only the bot owner can review global blacklist appeals.", ephemeral=True)
@@ -4095,164 +4033,6 @@ async def globalblacklist_appeal_review(interaction: discord.Interaction, case_i
     await interaction.response.send_message(f"Appeal #{case_id} {status}.", ephemeral=True)
 
 
-@bot.tree.command(
-    name="ticket",
-    description="Create a private support ticket."
-)
-async def ticket(interaction):
-    guild = interaction.guild
-
-    if guild is None:
-        await interaction.response.send_message(
-            "Use this command inside a server.",
-            ephemeral=True
-        )
-        return
-
-    existing = db.execute(
-        """SELECT channel_id FROM tickets
-        WHERE guild_id = ? AND creator_id = ?""",
-        (guild.id, interaction.user.id)
-    ).fetchone()
-
-    if existing:
-        existing_channel = guild.get_channel(existing["channel_id"])
-
-        if existing_channel:
-            await interaction.response.send_message(
-                f"You already have an open ticket: {existing_channel.mention}",
-                ephemeral=True
-            )
-            return
-
-        db.execute(
-            "DELETE FROM tickets WHERE channel_id = ?",
-            (existing["channel_id"],)
-        )
-        db.commit()
-
-    await interaction.response.defer(ephemeral=True)
-
-    await automatic_server_setup(guild)
-    config = get_settings(guild.id)
-
-    category_id = config.get("ticket_category_id")
-    category = (
-        guild.get_channel(int(category_id))
-        if str(category_id).isdigit()
-        else None
-    )
-
-    if not isinstance(category, discord.CategoryChannel):
-        category = find_category(guild)
-
-    overwrites = {
-        guild.default_role: discord.PermissionOverwrite(view_channel=False),
-        interaction.user: discord.PermissionOverwrite(
-            view_channel=True,
-            send_messages=True,
-            read_message_history=True
-        )
-    }
-
-    me = guild.me
-
-    if me:
-        overwrites[me] = discord.PermissionOverwrite(
-            view_channel=True,
-            send_messages=True,
-            read_message_history=True,
-            manage_channels=True
-        )
-
-    for role_id in config.get("ticket_staff_roles", []):
-        role = guild.get_role(int(role_id))
-
-        if role:
-            overwrites[role] = discord.PermissionOverwrite(
-                view_channel=True,
-                send_messages=True,
-                read_message_history=True
-            )
-
-    safe_name = re.sub(
-        r"[^a-z0-9-]",
-        "-",
-        interaction.user.name.lower()
-    )[:20].strip("-") or "member"
-
-    try:
-        channel = await guild.create_text_channel(
-            name=f"ticket-{safe_name}",
-            category=category,
-            overwrites=overwrites,
-            topic=f"RSS ticket owner:{interaction.user.id}",
-            reason="Support ticket created"
-        )
-
-        ticket_id = db.execute(
-            "SELECT COALESCE(MAX(ticket_id), 0) + 1 FROM tickets"
-        ).fetchone()[0]
-        record_user(interaction.user)
-        db.execute(
-            """INSERT INTO tickets
-            (channel_id, guild_id, creator_id, claimed_by, created_at, ticket_id)
-            VALUES (?, ?, ?, NULL, ?, ?)""",
-            (
-                channel.id,
-                guild.id,
-                interaction.user.id,
-                discord.utils.utcnow().isoformat(),
-                ticket_id
-            )
-        )
-        record_audit(
-            "ticket_opened", guild.id, interaction.user.id, interaction.user.id,
-            f"Ticket #{ticket_id} opened"
-        )
-        db.commit()
-
-        embed = discord.Embed(
-            title="Support Ticket",
-            description=(
-                f"Hello {interaction.user.mention}.\n\n"
-                "Please explain what you need help with. "
-                "A staff member will assist you."
-            ),
-            color=discord.Color.dark_blue()
-        )
-        embed.set_footer(text="RSS League Security")
-
-        await channel.send(
-            view=make_rss_component_layout(embed=embed, content=interaction.user.mention, legacy_view=TicketView())
-        )
-
-        await interaction.followup.send(
-            f"Your ticket has been created: {channel.mention}",
-            ephemeral=True
-        )
-
-    except discord.Forbidden:
-        await interaction.followup.send(
-            "The bot needs Manage Channels permission to create tickets.",
-            ephemeral=True
-        )
-    except discord.HTTPException:
-        log.exception("Ticket creation failed.")
-        await interaction.followup.send(
-            "Could not create your ticket. Please try again later.",
-            ephemeral=True
-        )
-
-
-# =====================================================
-# FEEDBACK HISTORY COMMAND
-# =====================================================
-
-@bot.tree.command(
-    name="feedback",
-    description="View recent RSS League Security removal feedback."
-)
 async def feedback_history(interaction):
     if interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message(
@@ -4299,6 +4079,150 @@ async def feedback_history(interaction):
         view=make_rss_component_layout(embed=embed),
         ephemeral=True
     )
+
+
+# =====================================================
+# PRIVATE BOT-OWNER PREFIX COMMANDS
+# =====================================================
+# These commands are deliberately NOT registered as slash commands.
+# All command output is sent to the owner's DMs, never to the server channel.
+
+class OwnerCommandResponse:
+    def __init__(self, interaction):
+        self.interaction = interaction
+
+    async def send_message(self, content=None, *, embed=None, embeds=None, view=None,
+                           file=None, files=None, allowed_mentions=None, **kwargs):
+        try:
+            await self.interaction.user.send(
+                content=content, embed=embed, embeds=embeds, view=view,
+                file=file, files=files,
+                allowed_mentions=allowed_mentions or discord.AllowedMentions.none()
+            )
+        except discord.HTTPException:
+            log.warning('Could not DM a private owner-command result.')
+
+    async def defer(self, **kwargs):
+        return None
+
+class OwnerCommandFollowup:
+    def __init__(self, interaction):
+        self.interaction = interaction
+
+    async def send(self, content=None, *, embed=None, embeds=None, view=None,
+                   file=None, files=None, allowed_mentions=None, **kwargs):
+        await self.interaction.response.send_message(
+            content=content, embed=embed, embeds=embeds, view=view,
+            file=file, files=files, allowed_mentions=allowed_mentions
+        )
+
+class OwnerCommandInteraction:
+    def __init__(self, ctx):
+        self.user = ctx.author
+        self.guild = ctx.guild
+        self.channel = ctx.channel
+        self.client = bot
+        self.response = OwnerCommandResponse(self)
+        self.followup = OwnerCommandFollowup(self)
+
+@bot.group(name='owner', invoke_without_command=True)
+async def owner_command_group(ctx):
+    if ctx.author.id != BOT_OWNER_ID:
+        return
+    prefix = get_prefix(ctx.guild, bot) if ctx.guild else '!'
+    help_text = (
+        '**RSS League Security — Private Owner Commands**\n'
+        f'`{prefix}owner dm-report-channel #private-channel`\n'
+        f'`{prefix}owner dm-ban USER_ID [reason]`\n'
+        f'`{prefix}owner dm-unban USER_ID`\n'
+        f'`{prefix}owner dm-check USER_ID`\n'
+        f'`{prefix}owner dm-reports`\n'
+        f'`{prefix}owner outage-channel #channel`\n'
+        f'`{prefix}owner security-check`\n'
+        f'`{prefix}owner globalblacklist-add @user reason`\n'
+        f'`{prefix}owner globalblacklist-remove @user [reason]`\n'
+        f'`{prefix}owner globalblacklist-check @user`\n'
+        f'`{prefix}owner globalblacklist-appeals`\n'
+        f'`{prefix}owner globalblacklist-review CASE_ID yes/no reason`\n'
+        f'`{prefix}owner feedback`'
+    )
+    try:
+        await ctx.author.send(help_text)
+    except discord.HTTPException:
+        log.warning('Could not DM the owner-command help list.')
+
+@owner_command_group.before_invoke
+async def owner_command_authorization(ctx):
+    if ctx.author.id != BOT_OWNER_ID:
+        raise commands.CheckFailure('This command is restricted to the bot owner.')
+
+@owner_command_group.command(name='dm-report-channel')
+async def owner_dm_report_channel(ctx, channel: discord.TextChannel):
+    await dm_report_channel_command(OwnerCommandInteraction(ctx), channel)
+
+@owner_command_group.command(name='dm-ban')
+async def owner_dm_ban(ctx, user_id: str, *, reason: str = 'Repeated DM assistant abuse'):
+    await dm_ban_command(OwnerCommandInteraction(ctx), user_id, reason)
+
+@owner_command_group.command(name='dm-unban')
+async def owner_dm_unban(ctx, user_id: str):
+    await dm_unban_command(OwnerCommandInteraction(ctx), user_id)
+
+@owner_command_group.command(name='dm-check')
+async def owner_dm_check(ctx, user_id: str):
+    await dm_check_command(OwnerCommandInteraction(ctx), user_id)
+
+@owner_command_group.command(name='dm-reports')
+async def owner_dm_reports(ctx):
+    await dm_reports_command(OwnerCommandInteraction(ctx))
+
+@owner_command_group.command(name='outage-channel')
+async def owner_outage_channel(ctx, channel: discord.TextChannel):
+    await outage_channel(OwnerCommandInteraction(ctx), channel)
+
+@owner_command_group.command(name='security-check')
+async def owner_security_check(ctx):
+    await security_check(OwnerCommandInteraction(ctx))
+
+@owner_command_group.command(name='globalblacklist-add')
+async def owner_globalblacklist_add(ctx, user: discord.User, *, reason: str):
+    await globalblacklist_add(OwnerCommandInteraction(ctx), user, reason, '')
+
+@owner_command_group.command(name='globalblacklist-remove')
+async def owner_globalblacklist_remove(ctx, user: discord.User, *, reason: str = 'Reviewed by the bot owner'):
+    await globalblacklist_remove(OwnerCommandInteraction(ctx), user, reason)
+
+@owner_command_group.command(name='globalblacklist-check')
+async def owner_globalblacklist_check(ctx, user: discord.User):
+    await globalblacklist_check(OwnerCommandInteraction(ctx), user)
+
+@owner_command_group.command(name='globalblacklist-appeals')
+async def owner_globalblacklist_appeals(ctx):
+    await globalblacklist_appeals(OwnerCommandInteraction(ctx))
+
+@owner_command_group.command(name='globalblacklist-review')
+async def owner_globalblacklist_review(ctx, case_id: int, approve: bool, *, reason: str):
+    await globalblacklist_appeal_review(OwnerCommandInteraction(ctx), case_id, approve, reason)
+
+@owner_command_group.command(name='feedback')
+async def owner_feedback(ctx):
+    await feedback_history(OwnerCommandInteraction(ctx))
+
+@owner_command_group.error
+async def owner_command_error(ctx, error):
+    if isinstance(error, commands.CheckFailure):
+        return
+    if isinstance(error, commands.MissingRequiredArgument):
+        message = f'Missing argument: {error.param.name}. Use the owner command help.'
+    elif isinstance(error, commands.BadArgument):
+        message = 'I could not understand a user, channel, or command argument. Check it and try again.'
+    else:
+        log.error('Owner prefix command failed: %s', error, exc_info=(type(error), error, error.__traceback__))
+        message = 'The owner command failed. Check the bot host logs for details.'
+    try:
+        await ctx.author.send(message)
+    except discord.HTTPException:
+        pass
 
 
 # =====================================================
