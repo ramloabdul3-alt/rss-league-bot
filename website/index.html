@@ -3386,6 +3386,7 @@ if(loginForm){
    message.textContent="Please complete the human verification first.";
    return;
   }
+  const saveIp=window.confirm("IP ADDRESS STORAGE\n\nDo you agree to let RSS League Security save your IP address with this login for account-security purposes?\n\nChoose OK to agree, or Cancel to continue without saving your raw IP address. You can still sign in either way.");
   button.disabled=true;
   message.textContent="Verifying and connecting to Discord...";
   try{
@@ -3393,7 +3394,7 @@ if(loginForm){
     method:"POST",
     credentials:"include",
     headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({token})
+    body:JSON.stringify({token,saveIp})
    });
    const result=await response.json().catch(()=>({}));
    if(!response.ok||!result.authorize_url)throw new Error(result.error||"Login could not be started.");
