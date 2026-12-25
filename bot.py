@@ -346,6 +346,7 @@ DEFAULT_SETTINGS = {
     "prefix": "!",
     "automod": True,
     "block_links": True,
+    "blocked_words": [],
     "allowed_link_channels": [],
     "modlog_channel": None,
     "spam_limit": 6,
@@ -411,6 +412,20 @@ def contains_blocked_link(content):
             continue
         return True
     return False
+
+
+def contains_blocked_phrase(content, phrases):
+    text = str(content or "")
+    for phrase in phrases if isinstance(phrases, list) else []:
+        term = str(phrase or "").strip()
+        if term and re.search(
+            r"(?<!\\w)" + re.escape(term) + r"(?!\\w)",
+            text,
+            re.IGNORECASE
+        ):
+            return True
+    return False
+
 
 MODLOG_NAMES = {
     "rss-security-logs", "mod-logs", "mod-log",
@@ -2078,6 +2093,20 @@ async def api_update_settings(request):
                 and 1 <= value <= 50
             ):
                 config[key] = value
+
+        elif key == "blocked_words":
+            if isinstance(value, list) and len(value) <= 100:
+                clean_words = []
+                seen_words = set()
+                for item in value:
+                    if not isinstance(item, str):
+                        continue
+                    phrase = item.strip()
+                    folded = phrase.casefold()
+                    if 1 <= len(phrase) <= 80 and folded not in seen_words:
+                        clean_words.append(phrase)
+                        seen_words.add(folded)
+                config[key] = clean_words
 
         elif key in (
             "raid_join_limit", "reaction_limit",
@@ -6423,6 +6452,10 @@ async def on_message(message):
                 and str(message.channel.id) not in allowed
                 and contains_blocked_link(message.content or "")
             )
+            blocked_phrase = contains_blocked_phrase(
+                message.content or "",
+                config.get("blocked_words", [])
+            )
 
             # Count user mentions, role mentions, and @everyone/@here.
             # The configured limit is the maximum allowed, not the first
@@ -6440,6 +6473,13 @@ async def on_message(message):
                 await warn_for_automod(
                     message,
                     "Links are not allowed here"
+                )
+                blocked = True
+
+            elif blocked_phrase:
+                await warn_for_automod(
+                    message,
+                    "A blocked word or phrase was detected"
                 )
                 blocked = True
 
