@@ -134,6 +134,25 @@ class RSSComponentLayout(discord.ui.LayoutView):
         if len(body) > 3900:
             body = body[:3897].rstrip() + "..."
         container.add_item(discord.ui.TextDisplay(body))
+
+        # Components V2 uses a native media gallery for message images.
+        media_items = []
+        if embed is not None:
+            image_url = getattr(getattr(embed, "image", None), "url", None)
+            thumbnail_url = getattr(getattr(embed, "thumbnail", None), "url", None)
+            if image_url:
+                media_items.append(discord.MediaGalleryItem(
+                    image_url,
+                    description="Message image"
+                ))
+            if thumbnail_url:
+                media_items.append(discord.MediaGalleryItem(
+                    thumbnail_url,
+                    description="Message thumbnail"
+                ))
+        if media_items:
+            container.add_item(discord.ui.MediaGallery(*media_items))
+
         if attachment_name:
             container.add_item(discord.ui.File(f"attachment://{attachment_name}"))
 
