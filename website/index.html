@@ -2307,6 +2307,7 @@ function renderMessageFields(fields=[]){
   remove.textContent="Remove";
   remove.addEventListener("click",()=>{
    row.remove();
+   $("addMessageFieldBtn").disabled=document.querySelectorAll(".message-field-row").length>=25;
    renderMessagePreview();
   });
   actions.append(remove);
@@ -2355,6 +2356,7 @@ function renderMessageButtons(buttons=[]){
   remove.textContent="Remove";
   remove.addEventListener("click",()=>{
    row.remove();
+   $("addMessageButtonBtn").disabled=document.querySelectorAll(".message-button-row").length>=5;
    renderMessagePreview();
   });
   actions.append(remove);
@@ -2649,7 +2651,6 @@ $("deleteMessageTemplateBtn").addEventListener("click",async()=>{
 });
 $("saveMessageTemplateBtn").addEventListener("click",saveMessageTemplate);
 $("sendCustomMessageBtn").addEventListener("click",sendCustomMessage);
-document.querySelectorAll("#messageBuilderGrid input, #messageBuilderGrid textarea, #messageBuilderGrid select").forEach(input=>input.addEventListener("input",renderMessagePreview));
 document.querySelectorAll(".message-builder-grid input, .message-builder-grid textarea, .message-builder-grid select").forEach(input=>input.addEventListener("input",renderMessagePreview));
 
 function setBadge(id,enabled){
