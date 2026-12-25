@@ -1072,7 +1072,22 @@ body.light .server-workspace-header{background:linear-gradient(110deg,#fff 0%,#f
 #settingsSection .settings-row strong{font-size:14px}
 #settingsSection .settings-row p{font-size:12px}
 #settingsSection .message-builder-grid{gap:28px}
-#serverDashboardReactRoot{width:100%}
+.server-nav-toggle{display:none;width:100%;align-items:center;justify-content:space-between;padding:12px 14px;border:1px solid var(--border);border-radius:9px;background:var(--panel2);color:var(--text);font-size:12px;font-weight:750;text-align:left}
+.server-settings-nav{display:flex;flex-direction:column;gap:3px}
+.server-nav-group{padding:4px 0 13px;margin-bottom:8px;border-bottom:1px solid var(--border)}
+.server-nav-group:last-child{padding-bottom:0;margin-bottom:0;border:0}
+.server-nav-label{display:block;padding:8px 11px 9px;font-size:9px;letter-spacing:1.35px;font-weight:850;color:var(--muted)}
+.server-settings-nav .setting-nav{display:flex;align-items:center;gap:11px;width:100%;min-height:44px;padding:10px 12px;margin:2px 0;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--muted);text-align:left;font-size:13px;font-weight:650}
+.server-settings-nav .setting-nav:hover{background:var(--panel2);color:var(--text)}
+.server-settings-nav .setting-nav.active{background:#294332;border-color:#3b6848;color:#e1eee4}
+body.light .server-settings-nav .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#285d3d}
+.server-settings-nav .nav-mark{width:23px;flex:0 0 23px;display:inline-grid;place-items:center;font-size:10px;font-weight:900;color:var(--muted)}
+.server-settings-nav .setting-nav.active .nav-mark{color:var(--green)}
+@media(max-width:900px){
+ .server-nav-toggle{display:flex}
+ #settingsSection .server-settings-nav{display:none;margin-top:10px}
+ #settingsSection .settings-sidebar.mobile-open .server-settings-nav{display:flex}
+}
 .react-settings-nav{display:flex;flex-direction:column;gap:3px}
 .react-nav-group{padding:4px 0 13px;margin-bottom:8px;border-bottom:1px solid var(--border)}
 .react-nav-group:last-child{padding-bottom:0;margin-bottom:0;border:0}
@@ -1253,7 +1268,33 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 
   <div class="settings-layout">
    <aside class="settings-sidebar" id="settingsSidebar">
-    <div id="serverDashboardReactRoot" aria-label="Server dashboard navigation"></div>
+    <button id="serverNavToggle" class="server-nav-toggle" type="button" aria-expanded="true" aria-controls="serverSettingsNav">
+     <span>SERVER NAVIGATION</span><span aria-hidden="true">⌄</span>
+    </button>
+    <nav id="serverSettingsNav" class="server-settings-nav" aria-label="Server settings">
+     <div class="server-nav-group">
+      <span class="server-nav-label">GENERAL</span>
+      <button type="button" class="setting-nav active" data-page="overview"><span class="nav-mark">OV</span>Overview</button>
+     </div>
+     <div class="server-nav-group">
+      <span class="server-nav-label">SECURITY &amp; AUTOMOD</span>
+      <button type="button" class="setting-nav" data-page="automod"><span class="nav-mark">AM</span>Auto Moderation</button>
+      <button type="button" class="setting-nav" data-page="spam"><span class="nav-mark">SP</span>Spam protection</button>
+      <button type="button" class="setting-nav" data-page="links"><span class="nav-mark">LK</span>Link protection</button>
+      <button type="button" class="setting-nav" data-page="other"><span class="nav-mark">SH</span>Security settings</button>
+     </div>
+     <div class="server-nav-group">
+      <span class="server-nav-label">MODERATION &amp; TOOLS</span>
+      <button type="button" class="setting-nav" data-page="moderation"><span class="nav-mark">MD</span>Moderation</button>
+      <button type="button" class="setting-nav" data-page="messages"><span class="nav-mark">MS</span>Message Builder</button>
+      <button type="button" class="setting-nav" data-page="tickets"><span class="nav-mark">TK</span>Tickets</button>
+      <button type="button" class="setting-nav" data-page="staff"><span class="nav-mark">ST</span>Staff roles</button>
+     </div>
+     <div class="server-nav-group">
+      <span class="server-nav-label">MONITORING</span>
+      <button type="button" class="setting-nav" data-page="activity"><span class="nav-mark">LG</span>Activity logs</button>
+     </div>
+    </nav>
    </aside>
 
    <div>
@@ -2005,19 +2046,23 @@ async function openSettings(server){
  $("resourceMessage").textContent="Loading server settings...";
 
  try{
-  const [data,resources]=await Promise.all([
-   api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)),
-   api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/resources")
-  ]);
-
+  // Load core settings first. A separate Discord resource failure must not
+  // prevent the rest of the server dashboard from opening.
+  const data=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId));
   const settings=data.settings||data;
 
-  guildResources=resources.resources||resources.data||resources;
-
-  guildResources.channels=Array.isArray(guildResources.channels)
-   ?guildResources.channels:[];
-  guildResources.roles=Array.isArray(guildResources.roles)
-   ?guildResources.roles:[];
+  guildResources={channels:[],roles:[]};
+  try{
+   const resources=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/resources");
+   const loaded=resources.resources||resources.data||resources||{};
+   guildResources.channels=Array.isArray(loaded.channels)?loaded.channels:[];
+   guildResources.roles=Array.isArray(loaded.roles)?loaded.roles:[];
+  }catch(resourceError){
+   $("resourceMessage").textContent=
+    "Server settings loaded, but Discord roles/channels could not be fetched: "+resourceError.message+
+    ". Check that the bot is in the server and has View Channels, Manage Roles, and access to the relevant channels.";
+   $("resourceMessage").classList.remove("hidden");
+  }
 
   populateSettings(settings);
   loadMessageBuilder();
@@ -2745,6 +2790,23 @@ document.addEventListener("rss:settings-page-change",event=>{
  if(event.detail&&event.detail.page)showSettingsPage(event.detail.page);
 });
 
+// Native navigation: no third-party React/CDN dependency is needed for settings.
+document.querySelectorAll("#serverSettingsNav [data-page]").forEach(button=>{
+ button.addEventListener("click",()=>{
+  showSettingsPage(button.dataset.page);
+  const sidebar=$("settingsSidebar");
+  if(sidebar)sidebar.classList.remove("mobile-open");
+  const toggle=$("serverNavToggle");
+  if(toggle)toggle.setAttribute("aria-expanded","false");
+ });
+});
+$("serverNavToggle").addEventListener("click",()=>{
+ const sidebar=$("settingsSidebar");
+ if(!sidebar)return;
+ const open=sidebar.classList.toggle("mobile-open");
+ $("serverNavToggle").setAttribute("aria-expanded",String(open));
+});
+
 function showSettingsPage(page){
  const target=document.querySelector('.settings-page[data-section="'+page+'"]');
  if(!target){
@@ -3290,6 +3352,6 @@ if(loginForm){
 /* START */
 startDashboard();
 </script>
-<script type="module" src="/dashboard-shell.js"></script>
+
 </body>
 </html>
