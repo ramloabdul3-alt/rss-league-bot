@@ -2,6 +2,7 @@
 import os
 import re
 import io
+import gzip
 import json
 import time
 import hmac
@@ -1365,8 +1366,11 @@ bot = RSSBot(
 async def server_backup_command(interaction: discord.Interaction):
     guild = interaction.guild
     if guild is None:
-        await interaction.response.send_message("Use this command inside your server.", ephemeral=True)
+        await interaction.response.send_message(
+            "Use this command inside your server.", ephemeral=True
+        )
         return
+
     permissions = getattr(interaction.user, "guild_permissions", None)
     if interaction.user.id != guild.owner_id and not (
         permissions and (permissions.manage_guild or permissions.administrator)
@@ -1377,38 +1381,67 @@ async def server_backup_command(interaction: discord.Interaction):
         )
         return
 
-    row = db.execute(
-        "SELECT snapshot_json, saved_at FROM server_snapshots WHERE guild_id = ?",
-        (guild.id,)
-    ).fetchone()
-    if not row:
-        save_server_snapshot(guild)
+    # Defer first so larger servers do not hit Discord's short interaction timeout.
+    await interaction.response.defer(ephemeral=True, thinking=True)
+
+    try:
         row = db.execute(
             "SELECT snapshot_json, saved_at FROM server_snapshots WHERE guild_id = ?",
             (guild.id,)
         ).fetchone()
-    if not row:
-        await interaction.response.send_message(
-            "No backup is available yet. Try again shortly.",
+
+        if not row:
+            saved = save_server_snapshot(guild)
+            row = db.execute(
+                "SELECT snapshot_json, saved_at FROM server_snapshots WHERE guild_id = ?",
+                (guild.id,)
+            ).fetchone()
+
+        if not row:
+            await interaction.followup.send(
+                "No saved snapshot is available yet. Check that the bot has access "
+                "to this server's channels and roles, then try again.",
+                ephemeral=True
+            )
+            return
+
+        # Validate stored JSON before attempting to deliver it.
+        snapshot = json.loads(row["snapshot_json"])
+        raw_data = json.dumps(
+            snapshot, ensure_ascii=False, indent=2
+        ).encode("utf-8")
+        compressed = gzip.compress(raw_data, compresslevel=6)
+        file = discord.File(
+            io.BytesIO(compressed),
+            filename=f"rss-server-backup-{guild.id}.json.gz"
+        )
+
+        saved_at = datetime.fromisoformat(row["saved_at"])
+        await interaction.followup.send(
+            content=(
+                f"**Saved server structure backup**\n"
+                f"Saved: {discord.utils.format_dt(saved_at, style='F')}\n"
+                f"Channels: {snapshot.get('counts', {}).get('channels', 'unknown')} · "
+                f"Roles: {snapshot.get('counts', {}).get('roles', 'unknown')}\n"
+                "The attachment is gzip-compressed JSON. Extract it to view the "
+                "backup. It contains structure metadata, not messages or member accounts."
+            ),
+            file=file,
             ephemeral=True
         )
-        return
-
-    data = row["snapshot_json"].encode("utf-8")
-    file = discord.File(
-        io.BytesIO(data),
-        filename=f"rss-server-backup-{guild.id}.json"
-    )
-    saved_at = datetime.fromisoformat(row["saved_at"])
-    await interaction.response.send_message(
-        content=(
-            f"**Latest saved server structure**\n"
-            f"Saved: {discord.utils.format_dt(saved_at, style='F')}\n"
-            "This file contains channel and role metadata. It does not contain message history."
-        ),
-        file=file,
-        ephemeral=True
-    )
+    except Exception:
+        log.exception(
+            "Server backup download failed for guild %s (%s)",
+            guild.name, guild.id
+        )
+        message = (
+            "I couldn't prepare the backup file. The error has been recorded in "
+            "the bot host logs. Please check that the bot's database storage is writable."
+        )
+        try:
+            await interaction.followup.send(message, ephemeral=True)
+        except discord.HTTPException:
+            log.exception("Could not send server-backup failure notice for guild %s", guild.id)
 
 
 @bot.check
