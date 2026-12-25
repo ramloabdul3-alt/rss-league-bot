@@ -718,8 +718,9 @@ bot = RSSBot(
 # =====================================================
 
 DM_ABUSE_RULES = (
+    # Sexual harassment and unwanted explicit requests.
     ("Sexual harassment", re.compile(
-        r"\b(?:suck|lick|touch|show|send)\b.{0,50}\b(?:dick|cock|pussy|boobs?|tits|nudes?)\b",
+        r"\b(?:suck|lick|touch|show|send|grab)\b.{0,70}\b(?:dick|cock|pussy|boobs?|tits|nudes?|ass)\b",
         re.IGNORECASE
     )),
     ("Sexual harassment", re.compile(
@@ -730,17 +731,29 @@ DM_ABUSE_RULES = (
         r"\b(?:send|show)\s+(?:me\s+)?(?:nudes?|naked pics?|explicit photos?)\b",
         re.IGNORECASE
     )),
+    ("Sexual harassment", re.compile(
+        r"\b(?:i want to|wanna)\s+(?:see|touch|feel)\s+(?:your|ur)\s+\w+",
+        re.IGNORECASE
+    )),
+    # Threats and encouragement of harm.
     ("Threats", re.compile(
-        r"\b(?:kill yourself|kys|i(?:'ll| will) hurt you|i(?:'ll| will) find you)\b",
+        r"\b(?:kill yourself|kys|go die|i(?:'ll| will) hurt you|i(?:'ll| will) find you|"
+        r"i(?:'ll| will) kill you|you(?:'re| are) dead)\b",
+        re.IGNORECASE
+    )),
+    # Direct insults, repeated profanity aimed at the recipient, and harassment.
+    ("Targeted harassment", re.compile(
+        r"\b(?:you(?:'re| are)\s+(?:a\s+)?(?:bitch|slut|whore|idiot|moron|stupid|"
+        r"disgusting|worthless|pathetic|loser|freak|ugly)|"
+        r"shut the fuck up|fuck off|"
+        r"you are so dumb|nobody likes you|everyone hates you)\b",
         re.IGNORECASE
     )),
     ("Targeted harassment", re.compile(
-        r"\b(?:you(?:'re| are)\s+(?:a\s+)?(?:bitch|slut|whore|idiot|moron)|shut the fuck up|fuck off)\b",
+        r"\b(?:you|your)\b.{0,35}\b(?:piece of shit|dumbass|asshole|bastard)\b",
         re.IGNORECASE
     ))
 )
-
-dm_report_cooldowns = {}
 
 
 def is_dm_banned(user_id):
@@ -884,11 +897,7 @@ async def maybe_report_dm_abuse(message, content):
     if not category:
         return None
 
-    now = time.monotonic()
-    key = (int(message.author.id), category)
-    if now - dm_report_cooldowns.get(key, 0) < 300:
-        return None
-    dm_report_cooldowns[key] = now
+    # Every matching message gets its own report; do not suppress repeat incidents.
 
     excerpt = (content or "[No text content]").strip()[:1200]
     active_history = (
@@ -956,6 +965,7 @@ async def maybe_report_dm_abuse(message, content):
     config = db.execute(
         "SELECT channel_id FROM dm_moderation_config WHERE id = 1"
     ).fetchone()
+    report_sent = False
     if config:
         channel = bot.get_channel(int(config["channel_id"]))
         if channel is None:
@@ -975,12 +985,30 @@ async def maybe_report_dm_abuse(message, content):
                     (report_message.id, report_id)
                 )
                 db.commit()
+                report_sent = True
             except discord.HTTPException:
-                log.exception("Could not send DM abuse report #%s", report_id)
-        else:
-            log.warning("DM abuse report channel is missing or unavailable.")
-    else:
-        log.warning("DM report #%s saved, but no report channel is configured.", report_id)
+                log.exception("Could not send DM abuse report #%s to configured channel", report_id)
+
+    # Fallback: still notify the owner privately if the report channel is
+    # missing, inaccessible, or could not accept the report.
+    if not report_sent and BOT_OWNER_ID:
+        try:
+            owner = await bot.fetch_user(int(BOT_OWNER_ID))
+            report_message = await owner.send(
+                embed=embed,
+                view=DMReportView(report_id)
+            )
+            db.execute(
+                "UPDATE dm_reports SET report_message_id = ? WHERE id = ?",
+                (report_message.id, report_id)
+            )
+            db.commit()
+            report_sent = True
+        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+            log.exception("Could not deliver DM abuse report #%s to the owner", report_id)
+
+    if not report_sent:
+        log.error("DM abuse report #%s was saved but could not be delivered.", report_id)
 
     try:
         await message.channel.send(
@@ -4412,7 +4440,18 @@ async def handle_rss_help_dm(message):
             "If you believe this is a mistake, contact the RSS League support team."
         )
         return
-    await maybe_report_dm_abuse(message, message.content or "")
+    # Flagged text is reported and stopped before it reaches the AI provider.
+    report_id = await maybe_report_dm_abuse(message, message.content or "")
+    if report_id:
+        try:
+            await message.channel.send(
+                "This message was flagged and reported for review. "
+                "The AI assistant will not respond to it."
+            )
+        except discord.HTTPException:
+            pass
+        return
+
     if not GROQ_API_KEY:
         await message.channel.send(
             "RSS Help Assistant is not configured yet. Please try again later."
@@ -4572,8 +4611,17 @@ async def handle_rss_help_dm(message):
         if not question:
             question = "Please review the attached image and explain what it shows."
 
-    # Inspect voice transcripts too; the cooldown prevents duplicate reports.
-    await maybe_report_dm_abuse(message, question)
+    # Inspect voice transcripts too; stop processing if the transcript is flagged.
+    transcript_report_id = await maybe_report_dm_abuse(message, question)
+    if transcript_report_id:
+        try:
+            await message.channel.send(
+                "This voice message was flagged and reported for review. "
+                "The AI assistant will not respond to it."
+            )
+        except discord.HTTPException:
+            pass
+        return
 
     if not question:
         await message.channel.send("Please send a text message, voice message, or image.")
