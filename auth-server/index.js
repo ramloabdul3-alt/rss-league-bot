@@ -1496,6 +1496,34 @@ app.patch(
         }
       }
 
+      // Blocked words are server-scoped text phrases, not Discord IDs.
+      if (body.blocked_words !== undefined) {
+        if (
+          !Array.isArray(body.blocked_words) ||
+          body.blocked_words.length > 100 ||
+          !body.blocked_words.every(
+            (word) =>
+              typeof word === "string" &&
+              word.trim().length >= 1 &&
+              word.trim().length <= 80
+          )
+        ) {
+          return res.status(400).json({
+            error: "Blocked words must contain up to 100 phrases, each 1–80 characters."
+          });
+        }
+
+        const seenBlockedWords = new Set();
+        settings.blocked_words = body.blocked_words
+          .map((word) => word.trim().replace(/\\s+/g, " "))
+          .filter((word) => {
+            const normalized = word.normalize("NFKC").toLocaleLowerCase();
+            if (seenBlockedWords.has(normalized)) return false;
+            seenBlockedWords.add(normalized);
+            return true;
+          });
+      }
+
       const arrayKeys = [
         "allowed_link_channels",
         "staff_role_ids",
