@@ -2026,8 +2026,9 @@ async function fetchServers(){
    top.append(img,info);
    const button=document.createElement("button");
    button.className="btn "+(server.botInstalled?"primary":"secondary");
-   button.textContent=server.botInstalled?(server.canManage?"Configure":"Custom Commands"):"Invite Bot";
-   button.onclick=()=>server.botInstalled?(server.canManage?openSettings(server):openMemberCustomCommands(server)):inviteBot(server.id);
+   button.textContent=server.botInstalled?(server.canManage?"Configure":"Manager access required"):"Invite Bot";
+   button.disabled=server.botInstalled&&!server.canManage;
+   button.onclick=()=>server.botInstalled?(server.canManage?openSettings(server):null):inviteBot(server.id);
    card.append(top,button);$("servers").append(card);
   });
 
@@ -2062,26 +2063,6 @@ function inviteBot(guildId){
 }
 
 /* SERVER SETTINGS */
-async function openMemberCustomCommands(server){
- currentGuildId=String(server.id);
- $("serverWorkspaceIcon").src=guildIcon(server);
- $("serverWorkspaceIcon").alt=(server.name||"Discord server")+" icon";
- $("settingsTitle").textContent=(server.name||"Server")+" — Custom Commands";
- $("serverSection").classList.add("hidden");
- $("settingsSection").classList.remove("hidden");
- document.querySelectorAll(".settings-page").forEach(page=>{
-  page.classList.toggle("active",page.dataset.section==="customcommands");
- });
- document.querySelectorAll(".setting-nav").forEach(item=>{
-  item.hidden=item.dataset.page!=="customcommands";
- });
- const title=document.querySelector('[data-section="customcommands"] h2');
- if(title)title.textContent="Custom Commands";
- const intro=document.querySelector('[data-section="customcommands"] .section-heading .muted');
- if(intro)intro.textContent="Create commands for this server. You can manage the commands you create.";
- loadCustomCommands();
-}
-
 async function openSettings(server){
  document.querySelectorAll(".setting-nav").forEach(item=>{item.hidden=false;});
  document.querySelectorAll(".settings-page").forEach(page=>page.classList.toggle("active",page.dataset.section==="overview"));
