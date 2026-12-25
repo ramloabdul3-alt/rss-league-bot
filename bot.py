@@ -98,6 +98,9 @@ async def initialize_shared_database():
         log.warning("DATABASE_URL is not set; shared website/bot records are disabled.")
         return
 
+    if shared_db_pool is not None:
+        return
+
     shared_db_pool = await asyncpg.create_pool(
         dsn=database_url,
         min_size=1,
@@ -108,13 +111,20 @@ async def initialize_shared_database():
 
     async with shared_db_pool.acquire() as conn:
         await conn.execute("""
-            CREATE TABLE IF NOT EXISTS bot_user_profiles (
+            CREATE TABLE IF NOT EXISTS website_users (
                 discord_user_id VARCHAR(20) PRIMARY KEY,
                 username TEXT NOT NULL,
                 display_name TEXT,
-                first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                avatar_hash TEXT,
+                first_login_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                last_login_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                login_count BIGINT NOT NULL DEFAULT 1
             )
+        """)
+        await conn.execute("""
+            ALTER TABLE website_users
+            ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         """)
         await conn.execute("""
             CREATE TABLE IF NOT EXISTS bot_server_records (
@@ -156,7 +166,7 @@ async def record_shared_user(user):
     try:
         async with shared_db_pool.acquire() as conn:
             await conn.execute("""
-                INSERT INTO bot_user_profiles
+                INSERT INTO website_users
                     (discord_user_id, username, display_name)
                 VALUES ($1, $2, $3)
                 ON CONFLICT (discord_user_id) DO UPDATE SET
