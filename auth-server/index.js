@@ -1182,6 +1182,86 @@ app.get(
 );
 
 // ==========================================
+// SERVER ACTIVITY LOGS
+// ==========================================
+
+app.get(
+  "/api/dashboard/guilds/:guildId/activity",
+  requireLogin,
+  async (req, res) => {
+    try {
+      const guildId = String(req.params.guildId || "");
+
+      // Re-check Discord permissions on every request. Never trust a
+      // guild ID supplied by the browser on its own.
+      const allowed = await checkGuildAccess(req, guildId);
+      if (!allowed) {
+        return res.status(403).json({
+          error: "You cannot view activity for this server."
+        });
+      }
+
+      if (!databasePool) {
+        return res.status(503).json({
+          error: "Activity storage is not configured."
+        });
+      }
+
+      const rawLimit = Number.parseInt(req.query.limit, 10);
+      const rawOffset = Number.parseInt(req.query.offset, 10);
+      const limit = Number.isInteger(rawLimit)
+        ? Math.min(100, Math.max(1, rawLimit))
+        : 50;
+      const offset = Number.isInteger(rawOffset)
+        ? Math.min(10000, Math.max(0, rawOffset))
+        : 0;
+
+      const eventType = cleanText(req.query.type, 100);
+      if (eventType && !/^[a-z0-9_]+$/i.test(eventType)) {
+        return res.status(400).json({
+          error: "Invalid activity event filter."
+        });
+      }
+
+      const result = await databasePool.query(
+        `SELECT id, actor_id, target_id, event_type, details, created_at
+         FROM bot_audit_events
+         WHERE guild_id = $1
+           AND ($2::text IS NULL OR event_type = $2)
+         ORDER BY created_at DESC, id DESC
+         LIMIT $3 OFFSET $4`,
+        [guildId, eventType || null, limit + 1, offset]
+      );
+
+      const hasMore = result.rows.length > limit;
+      const rows = result.rows.slice(0, limit);
+
+      res.json({
+        events: rows.map(row => ({
+          id: String(row.id),
+          actor_id: row.actor_id ? String(row.actor_id) : null,
+          target_id: row.target_id ? String(row.target_id) : null,
+          event_type: cleanText(row.event_type, 100),
+          details: cleanText(row.details, 500),
+          created_at: new Date(row.created_at).toISOString()
+        })),
+        limit,
+        offset,
+        has_more: hasMore,
+        next_offset: hasMore ? offset + rows.length : null
+      });
+    } catch (error) {
+      if (error && error.code === "42P01") {
+        return res.status(503).json({
+          error: "Activity logs are not ready yet. Make sure the bot has connected to the shared database."
+        });
+      }
+      sendError(res, error);
+    }
+  }
+);
+
+// ==========================================
 // READ SERVER SETTINGS
 // ==========================================
 
