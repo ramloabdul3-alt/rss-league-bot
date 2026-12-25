@@ -1279,6 +1279,78 @@ app.get(
   }
 );
 
+
+// ==========================================
+// SERVER MESSAGE BUILDER
+// ==========================================
+
+app.get(
+  "/api/dashboard/guilds/:guildId/messages/templates",
+  requireLogin,
+  async (req, res) => {
+    try {
+      const guildId = String(req.params.guildId || "");
+      if (!await checkGuildAccess(req, guildId)) {
+        return res.status(403).json({ error: "You cannot manage this server." });
+      }
+      const data = await botApi(
+        `/api/guilds/${encodeURIComponent(guildId)}/messages/templates`
+      );
+      res.json(data);
+    } catch (error) {
+      sendError(res, error);
+    }
+  }
+);
+
+app.put(
+  "/api/dashboard/guilds/:guildId/messages/templates",
+  requireLogin,
+  verifyWebsiteOrigin,
+  async (req, res) => {
+    try {
+      const guildId = String(req.params.guildId || "");
+      if (!await checkGuildAccess(req, guildId)) {
+        return res.status(403).json({ error: "You cannot manage this server." });
+      }
+      const data = await botApi(
+        `/api/guilds/${encodeURIComponent(guildId)}/messages/templates`,
+        {
+          method: "PUT",
+          body: JSON.stringify(req.body || {})
+        }
+      );
+      res.json(data);
+    } catch (error) {
+      sendError(res, error);
+    }
+  }
+);
+
+app.post(
+  "/api/dashboard/guilds/:guildId/messages/send",
+  requireLogin,
+  verifyWebsiteOrigin,
+  async (req, res) => {
+    try {
+      const guildId = String(req.params.guildId || "");
+      if (!await checkGuildAccess(req, guildId)) {
+        return res.status(403).json({ error: "You cannot manage this server." });
+      }
+      const data = await botApi(
+        `/api/guilds/${encodeURIComponent(guildId)}/messages/send`,
+        {
+          method: "POST",
+          body: JSON.stringify(req.body || {})
+        }
+      );
+      res.json(data);
+    } catch (error) {
+      sendError(res, error);
+    }
+  }
+);
+
 // ==========================================
 // READ SERVER SETTINGS
 // ==========================================
