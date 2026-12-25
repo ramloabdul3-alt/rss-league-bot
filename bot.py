@@ -720,53 +720,53 @@ bot = RSSBot(
 DM_ABUSE_RULES = (
     # Threats, hacking threats, and attempts to intimidate the bot or its owner.
     ("Threats / hacking threats", re.compile(
-        r"\\b(?:i(?:'ll| will| am going to|m gonna)\\s+)?"
-        r"(?:hack|ddos|dox|swat|attack|crash|take down|break into)\\b"
-        r"(?:.{0,100}\\b(?:you|your|the bot|this bot|rss league|your account|your server|your system)\\b)?",
+        r"\b(?:i(?:'ll| will| am going to|m gonna)\s+)?"
+        r"(?:hack|ddos|dox|swat|attack|crash|take down|break into)\b"
+        r"(?:.{0,100}\b(?:you|your|the bot|this bot|rss league|your account|your server|your system)\b)?",
         re.IGNORECASE
     )),
     ("Threats", re.compile(
-        r"\\b(?:kill yourself|kys|go die|i(?:'ll| will) hurt you|i(?:'ll| will) find you|"
+        r"\b(?:kill yourself|kys|go die|i(?:'ll| will) hurt you|i(?:'ll| will) find you|"
         r"i(?:'ll| will) kill you|you(?:'re| are) dead|"
-        r"i(?:'ll| will) make you regret|watch your back)\\b",
+        r"i(?:'ll| will) make you regret|watch your back)\b",
         re.IGNORECASE
     )),
     # Sexual harassment and explicit/unwanted sexual requests.
     ("Sexual harassment", re.compile(
-        r"\\b(?:suck|lick|touch|show|send|grab|ride|finger)\\b.{0,90}"
-        r"\\b(?:dick|cock|pussy|boobs?|tits|nudes?|ass|genitals?)\\b",
+        r"\b(?:suck|lick|touch|show|send|grab|ride|finger)\b.{0,90}"
+        r"\b(?:dick|cock|pussy|boobs?|tits|nudes?|ass|genitals?)\b",
         re.IGNORECASE
     )),
     ("Sexual harassment", re.compile(
-        r"\\b(?:fuck|have sex|sleep)\\s+(?:me|you|with me|with you)\\b|"
-        r"\\b(?:send|show)\\s+(?:me\\s+)?(?:nudes?|naked pics?|explicit photos?)\\b",
+        r"\b(?:fuck|have sex|sleep)\s+(?:me|you|with me|with you)\b|"
+        r"\b(?:send|show)\s+(?:me\s+)?(?:nudes?|naked pics?|explicit photos?)\b",
         re.IGNORECASE
     )),
     ("Sexual harassment", re.compile(
-        r"\\b(?:i want to|wanna)\\s+(?:see|touch|feel)\\s+(?:your|ur)\\s+\\w+",
+        r"\b(?:i want to|wanna)\s+(?:see|touch|feel)\s+(?:your|ur)\s+\w+",
         re.IGNORECASE
     )),
     # Broad profanity/slur detection. This catches standalone profanity too,
     # but does not treat ordinary mild words such as "damn" as abuse.
     ("Profanity / abusive language", re.compile(
-        r"\\b(?:fuck(?:ing|ed|er|ers)?|shit(?:ty|ting)?|bullshit|"
+        r"\b(?:fuck(?:ing|ed|er|ers)?|shit(?:ty|ting)?|bullshit|"
         r"bitch(?:es)?|bastard(?:s)?|asshole(?:s)?|dickhead(?:s)?|"
         r"motherfucker(?:s)?|cunt(?:s)?|twat(?:s)?|"
         r"whore(?:s)?|slut(?:s)?|retard(?:ed)?|"
-        r"nigger(?:s)?|faggot(?:s)?|fag(?:s)?)\\b",
+        r"nigger(?:s)?|faggot(?:s)?|fag(?:s)?)\b",
         re.IGNORECASE
     )),
     # Direct personal attacks and repeated targeted insults.
     ("Targeted harassment", re.compile(
-        r"\\b(?:you(?:'re| are)\\s+(?:a\\s+)?(?:idiot|moron|stupid|disgusting|"
+        r"\b(?:you(?:'re| are)\s+(?:a\s+)?(?:idiot|moron|stupid|disgusting|"
         r"worthless|pathetic|loser|freak|ugly|dumb|useless|trash)|"
         r"shut the fuck up|fuck off|you are so dumb|"
-        r"nobody likes you|everyone hates you)\\b",
+        r"nobody likes you|everyone hates you)\b",
         re.IGNORECASE
     )),
     ("Targeted harassment", re.compile(
-        r"\\b(?:you|your)\\b.{0,45}\\b(?:piece of shit|dumbass|asshole|"
-        r"bastard|motherfucker|son of a bitch)\\b",
+        r"\b(?:you|your)\b.{0,45}\b(?:piece of shit|dumbass|asshole|"
+        r"bastard|motherfucker|son of a bitch)\b",
         re.IGNORECASE
     ))
 )
