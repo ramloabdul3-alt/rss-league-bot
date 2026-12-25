@@ -94,7 +94,7 @@ log = logging.getLogger("RSS-League-Security")
 class RSSComponentLayout(discord.ui.LayoutView):
     """Render branded bot messages with Discord Components V2."""
 
-    def __init__(self, embed=None, content=None, legacy_view=None):
+    def __init__(self, embed=None, content=None, legacy_view=None, attachment_name=None):
         timeout = getattr(legacy_view, "timeout", 180) if legacy_view else 180
         super().__init__(timeout=timeout)
         self.legacy_view = legacy_view
@@ -134,6 +134,8 @@ class RSSComponentLayout(discord.ui.LayoutView):
         if len(body) > 3900:
             body = body[:3897].rstrip() + "..."
         container.add_item(discord.ui.TextDisplay(body))
+        if attachment_name:
+            container.add_item(discord.ui.File(f"attachment://{attachment_name}"))
 
         # Carry existing buttons and selects into V2 ActionRows.
         if legacy_view is not None:
@@ -172,8 +174,13 @@ class RSSComponentLayout(discord.ui.LayoutView):
             log.error("RSS Components V2 interaction failed.", exc_info=(type(error), error, error.__traceback__))
 
 
-def make_rss_component_layout(embed=None, content=None, legacy_view=None):
-    return RSSComponentLayout(embed=embed, content=content, legacy_view=legacy_view)
+def make_rss_component_layout(embed=None, content=None, legacy_view=None, attachment_name=None):
+    return RSSComponentLayout(
+        embed=embed,
+        content=content,
+        legacy_view=legacy_view,
+        attachment_name=attachment_name
+    )
 
 
 # Shared PostgreSQL records used by both the website and bot.
@@ -3319,7 +3326,7 @@ async def send_ticket_transcript(guild, channel, ticket_row):
     )
 
     try:
-        await log_channel.send(view=make_rss_component_layout(embed=embed), file=file)
+        await log_channel.send(view=make_rss_component_layout(embed=embed, attachment_name=file.filename), file=file)
     except discord.HTTPException:
         log.exception("Could not send ticket transcript.")
 
