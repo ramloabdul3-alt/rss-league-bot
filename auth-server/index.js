@@ -1318,6 +1318,38 @@ app.get(
 );
 
 
+
+
+// SERVER CUSTOM COMMANDS
+app.get("/api/dashboard/guilds/:guildId/custom-commands", requireLogin, async (req, res) => {
+  try {
+    const guildId = String(req.params.guildId || "");
+    if (!await checkGuildAccess(req, guildId)) return res.status(403).json({ error: "You cannot manage this server." });
+    res.json(await botApi(`/api/guilds/${encodeURIComponent(guildId)}/custom-commands`));
+  } catch (error) { sendError(res, error); }
+});
+
+app.post("/api/dashboard/guilds/:guildId/custom-commands", requireLogin, verifyWebsiteOrigin, async (req, res) => {
+  try {
+    const guildId = String(req.params.guildId || "");
+    if (!await checkGuildAccess(req, guildId)) return res.status(403).json({ error: "You cannot manage this server." });
+    const data = await botApi(`/api/guilds/${encodeURIComponent(guildId)}/custom-commands`, {
+      method: "POST",
+      body: JSON.stringify({ name: req.body?.name, response: req.body?.response, creator_id: String(req.session.user.id) })
+    });
+    res.status(201).json(data);
+  } catch (error) { sendError(res, error); }
+});
+
+app.delete("/api/dashboard/guilds/:guildId/custom-commands/:name", requireLogin, verifyWebsiteOrigin, async (req, res) => {
+  try {
+    const guildId = String(req.params.guildId || "");
+    if (!await checkGuildAccess(req, guildId)) return res.status(403).json({ error: "You cannot manage this server." });
+    const name = cleanText(req.params.name, 32).toLowerCase();
+    res.json(await botApi(`/api/guilds/${encodeURIComponent(guildId)}/custom-commands/${encodeURIComponent(name)}`, { method: "DELETE" }));
+  } catch (error) { sendError(res, error); }
+});
+
 // ==========================================
 // SERVER MESSAGE BUILDER
 // ==========================================
