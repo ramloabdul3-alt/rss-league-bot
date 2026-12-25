@@ -1264,6 +1264,9 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
     <section class="settings-page" data-section="automod">
      <div class="panel">
       <h2>AutoMod protection</h2>
+      <p class="muted">Configure RSS League's message protection for this server.</p>
+      <div class="message-builder-subsection">
+       <h3>Protection status</h3>
       <div class="settings-row">
        <div><strong>Enable AutoMod</strong><p>Automatically moderate messages.</p></div>
        <input id="automod" class="switch" type="checkbox">
@@ -1272,15 +1275,22 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
        <div><strong>Block links</strong><p>Enable link filtering across the server.</p></div>
        <input id="blockLinks" class="switch" type="checkbox">
       </div>
+      </div>
       <div class="message-builder-subsection">
        <h3>Core message filters</h3>
        <p class="field-help">These filters run on new messages. Staff and configured management roles are exempt.</p>
        <label class="field-label" for="mentionLimit">Mention limit</label>
        <input id="mentionLimit" class="field" type="number" min="1" max="50">
        <p class="field-help">Maximum user, role and everyone mentions allowed in one message.</p>
+      </div>
+      <div class="message-builder-subsection">
+       <h3>Content filters</h3>
        <label class="field-label" for="blockedWords">Blocked words and phrases</label>
        <textarea id="blockedWords" class="field" rows="6" maxlength="9000" placeholder="One word or phrase per line"></textarea>
        <p class="field-help">Up to 100 entries. Matching messages are removed and the member is notified. Use exact words or phrases, one per line.</p>
+      </div>
+      <div class="info-note">
+       Discord's built-in AutoMod rules are separate from RSS League's filters and are managed in your server's Discord settings.
       </div>
       <button class="btn primary save-settings" style="margin-top:18px">Save changes</button>
       <p id="automodMessage" class="message"></p>
