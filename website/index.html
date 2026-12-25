@@ -2032,7 +2032,7 @@ async function fetchServers(){
   });
 
   renderMemberTotals();
-  $("serverMessage").textContent=cachedServers.length?"":"No manageable servers found.";
+  $("serverMessage").textContent=cachedServers.length?"":"No servers with RSS League Security installed were found.";
  }catch(error){
   $("serverMessage").textContent="Could not refresh: "+error.message+
    (cachedServers.length?" Showing the last known data.":"");
@@ -2083,6 +2083,8 @@ async function openMemberCustomCommands(server){
 }
 
 async function openSettings(server){
+ document.querySelectorAll(".setting-nav").forEach(item=>{item.hidden=false;});
+ document.querySelectorAll(".settings-page").forEach(page=>page.classList.toggle("active",page.dataset.section==="overview"));
  currentGuildId=String(server.id);
  $("serverWorkspaceIcon").src=server.icon
   ?"https://cdn.discordapp.com/icons/"+server.id+"/"+server.icon+".png"
