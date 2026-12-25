@@ -3769,7 +3769,10 @@ async def send_antinuke_alert(
         "Please review the server audit log and confirm whether "
         "this activity was authorized.\n\n"
         "RSS League Security has not automatically banned or punished "
-        "anyone."
+        "anyone.\n\n"
+        "A saved server-structure snapshot is protected from overwrite after "
+        "channel or role deletions. A server owner or manager can download it "
+        "with /server-backup."
     )
 
     await notify_owner(
