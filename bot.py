@@ -4185,6 +4185,13 @@ async def owner_command_group(ctx):
 async def owner_command_authorization(ctx):
     if ctx.author.id != BOT_OWNER_ID:
         raise commands.CheckFailure('This command is restricted to the bot owner.')
+    # Remove the invocation from the server when the bot has permission.
+    # Results and help are always sent privately to the owner's DMs.
+    if ctx.guild is not None and ctx.channel.permissions_for(ctx.guild.me).manage_messages:
+        try:
+            await ctx.message.delete()
+        except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+            pass
 
 @owner_command_group.command(name='dm-report-channel')
 async def owner_dm_report_channel(ctx, channel: discord.TextChannel):
