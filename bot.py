@@ -347,6 +347,7 @@ DEFAULT_SETTINGS = {
     "automod": True,
     "block_links": True,
     "blocked_words": [],
+    "blocked_word_rules": [],
     "allowed_link_channels": [],
     "modlog_channel": None,
     "spam_limit": 6,
@@ -422,27 +423,31 @@ def normalize_blocked_text(value):
     return re.sub(r"\s+", " ", text).strip()
 
 
-def contains_blocked_phrase(content, phrases):
+def find_blocked_phrase(content, rules, legacy_phrases=None):
+    """Return the first matching rule and its custom AutoMod response."""
     text = normalize_blocked_text(content)
     if not text:
-        return False
-
-    if isinstance(phrases, str):
-        phrases = phrases.splitlines()
-    if not isinstance(phrases, (list, tuple, set)):
-        return False
-
-    for phrase in phrases:
-        term = normalize_blocked_text(phrase)
-        if not term:
-            continue
-
-        # Match whole words/phrases, allowing flexible whitespace.
+        return None
+    normalized_rules = []
+    if isinstance(rules, list):
+        for rule in rules:
+            if isinstance(rule, dict):
+                phrase = str(rule.get("phrase") or "").strip()
+                response = str(rule.get("message") or "").strip()
+                if phrase: normalized_rules.append({"phrase": phrase, "message": response})
+            elif isinstance(rule, str) and rule.strip():
+                normalized_rules.append({"phrase": rule.strip(), "message": ""})
+    if not normalized_rules:
+        phrases = legacy_phrases if legacy_phrases is not None else rules
+        if isinstance(phrases, str): phrases = phrases.splitlines()
+        if isinstance(phrases, (list, tuple, set)):
+            normalized_rules = [{"phrase": str(x).strip(), "message": ""} for x in phrases if str(x).strip()]
+    for rule in normalized_rules:
+        term = normalize_blocked_text(rule["phrase"])
+        if not term: continue
         pattern = r"\s+".join(re.escape(part) for part in term.split())
-        if re.search(r"(?<!\w)" + pattern + r"(?!\w)", text):
-            return True
-    return False
-
+        if re.search(r"(?<!\w)" + pattern + r"(?!\w)", text): return rule
+    return None
 
 MODLOG_NAMES = {
     "rss-security-logs", "mod-logs", "mod-log",
@@ -2111,16 +2116,28 @@ async def api_update_settings(request):
             ):
                 config[key] = value
 
+        elif key == "blocked_word_rules":
+            if isinstance(value, list) and len(value) <= 100:
+                clean_rules = []
+                seen_rules = set()
+                for item in value:
+                    if not isinstance(item, dict): continue
+                    phrase = re.sub(r"\s+", " ", str(item.get("phrase") or "")).strip()
+                    response = str(item.get("message") or "").strip()
+                    folded = normalize_blocked_text(phrase)
+                    if 1 <= len(phrase) <= 80 and 1 <= len(response) <= 500 and folded not in seen_rules:
+                        clean_rules.append({"phrase": phrase, "message": response})
+                        seen_rules.add(folded)
+                config["blocked_word_rules"] = clean_rules
+                config["blocked_words"] = [rule["phrase"] for rule in clean_rules]
+
         elif key == "blocked_words":
-            # Accept arrays and newline-separated text from dashboard clients.
-            if isinstance(value, str):
-                value = value.splitlines()
+            if isinstance(value, str): value = value.splitlines()
             if isinstance(value, list) and len(value) <= 100:
                 clean_words = []
                 seen_words = set()
                 for item in value:
-                    if not isinstance(item, str):
-                        continue
+                    if not isinstance(item, str): continue
                     phrase = re.sub(r"\s+", " ", item).strip()
                     folded = normalize_blocked_text(phrase)
                     if 1 <= len(phrase) <= 80 and folded not in seen_words:
@@ -5563,41 +5580,38 @@ spam_cooldowns = defaultdict(float)
 spam_locks = defaultdict(asyncio.Lock)
 
 
-async def warn_for_automod(message, reason):
-    await record_shared_audit(
-        "automod_action", message.guild.id, target_id=message.author.id,
-        details=f"{reason} in channel #{message.channel.name}"
-    )
+async def warn_for_automod(message, reason, custom_message=None, matched_word=None):
+    await record_shared_audit("automod_action", message.guild.id, target_id=message.author.id,
+        details=f"{reason} in channel #{message.channel.name}")
     try:
         await message.delete()
     except discord.HTTPException:
         pass
-
+    template = (custom_message or "").strip()
+    if template:
+        response = template
+        for token, value in {
+            "{user}": message.author.display_name,
+            "{server}": message.guild.name,
+            "{channel}": f"#{message.channel.name}",
+            "{word}": matched_word or "the blocked phrase"
+        }.items():
+            response = response.replace(token, str(value))
+        response = response[:1800]
+    else:
+        response = "Your message was removed because it contains a word or phrase that is not allowed in this server."
     try:
-        await message.channel.send(
-            f"{message.author.mention}, your message was removed: "
-            f"**{reason}**.",
-            delete_after=8
-        )
+        await message.channel.send(f"{message.author.mention} {response}", delete_after=12)
     except discord.HTTPException:
         pass
-
     try:
         await message.author.send(
-            f"Your message in **{message.guild.name}** was removed.\n"
-            f"Reason: {reason}"
+            f"**RSS League Security • AutoMod**\nYour message in **{message.guild.name}** was removed.\n{response}"
         )
     except discord.HTTPException:
         pass
-
-    await send_modlog(
-        message.guild,
-        "AutoMod Action",
-        f"Member: {message.author.mention}\n"
-        f"Channel: {message.channel.mention}\n"
-        f"Reason: {reason}"
-    )
-
+    await send_modlog(message.guild, "AutoMod Action",
+        f"Member: {message.author.mention}\nChannel: {message.channel.mention}\nRule: {matched_word or reason}\nAction: Message deleted")
 
 async def handle_spam(message, config):
     # Serialize checks per member so simultaneous Discord events cannot
@@ -6472,8 +6486,9 @@ async def on_message(message):
                 and str(message.channel.id) not in allowed
                 and contains_blocked_link(message.content or "")
             )
-            blocked_phrase = contains_blocked_phrase(
+            blocked_rule = find_blocked_phrase(
                 message.content or "",
+                config.get("blocked_word_rules", []),
                 config.get("blocked_words", [])
             )
 
@@ -6496,10 +6511,12 @@ async def on_message(message):
                 )
                 blocked = True
 
-            elif blocked_phrase:
+            elif blocked_rule:
                 await warn_for_automod(
                     message,
-                    "A blocked word or phrase was detected"
+                    "Blocked word or phrase detected",
+                    custom_message=blocked_rule.get("message"),
+                    matched_word=blocked_rule.get("phrase")
                 )
                 blocked = True
 
