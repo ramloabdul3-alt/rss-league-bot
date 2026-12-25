@@ -1756,9 +1756,15 @@ async def outage_channel(interaction: discord.Interaction, channel: discord.Text
     name="security-check",
     description="Audit this server's security settings and risky role permissions."
 )
-@app_commands.checks.has_permissions(manage_guild=True)
 async def security_check(interaction: discord.Interaction):
-    """Read-only security audit. It never changes server settings or roles."""
+    """Owner-only read-only security audit. It never changes server settings or roles."""
+    if interaction.user.id != BOT_OWNER_ID:
+        await interaction.response.send_message(
+            "This command is restricted to the RSS League bot owner.",
+            ephemeral=True
+        )
+        return
+
     guild = interaction.guild
     if guild is None:
         await interaction.response.send_message(
