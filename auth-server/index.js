@@ -4,11 +4,150 @@ const { createClient } = require("redis");
 const { RedisStore } = require("connect-redis");
 const cors = require("cors");
 const crypto = require("crypto");
+const { Pool } = require("pg");
 const fs = require("fs");
 const path = require("path");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+// Shared PostgreSQL storage for website accounts and dashboard activity.
+// Never store Discord OAuth access or refresh tokens in this database.
+const databasePool = process.env.DATABASE_URL
+  ? new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: process.env.DATABASE_SSL === "false"
+        ? false
+        : { rejectUnauthorized: false },
+      max: 5,
+      connectionTimeoutMillis: 10000,
+      idleTimeoutMillis: 30000
+    })
+  : null;
+
+async function initializeDatabase() {
+  if (!databasePool) {
+    throw new Error("DATABASE_URL is required for account storage.");
+  }
+
+  await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS website_users (
+      discord_user_id VARCHAR(20) PRIMARY KEY,
+      username TEXT NOT NULL,
+      display_name TEXT,
+      avatar_hash TEXT,
+      first_login_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_login_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      login_count BIGINT NOT NULL DEFAULT 1
+    )
+  `);
+
+  await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS website_login_events (
+      id BIGSERIAL PRIMARY KEY,
+      discord_user_id VARCHAR(20) NOT NULL REFERENCES website_users(discord_user_id) ON DELETE CASCADE,
+      logged_in_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS website_user_guilds (
+      discord_user_id VARCHAR(20) NOT NULL REFERENCES website_users(discord_user_id) ON DELETE CASCADE,
+      guild_id VARCHAR(20) NOT NULL,
+      guild_name TEXT NOT NULL,
+      is_owner BOOLEAN NOT NULL DEFAULT FALSE,
+      permissions TEXT NOT NULL DEFAULT '0',
+      last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (discord_user_id, guild_id)
+    )
+  `);
+
+  await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS website_activity_logs (
+      id BIGSERIAL PRIMARY KEY,
+      discord_user_id VARCHAR(20) REFERENCES website_users(discord_user_id) ON DELETE SET NULL,
+      event_type VARCHAR(80) NOT NULL,
+      details JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await databasePool.query(
+    "CREATE INDEX IF NOT EXISTS idx_website_login_events_user_date ON website_login_events(discord_user_id, logged_in_at DESC)"
+  );
+  await databasePool.query(
+    "CREATE INDEX IF NOT EXISTS idx_website_activity_logs_user_date ON website_activity_logs(discord_user_id, created_at DESC)"
+  );
+
+  console.log("Private PostgreSQL account storage is ready.");
+}
+
+async function recordWebsiteLogin(user) {
+  if (!databasePool) throw new Error("PostgreSQL is not configured.");
+
+  const userId = String(user.id);
+  const username = cleanText(user.username, 100) || "Unknown";
+  const displayName = cleanText(user.global_name || user.username, 100);
+  const avatarHash = cleanText(user.avatar, 128) || null;
+
+  await databasePool.query(
+    `INSERT INTO website_users
+      (discord_user_id, username, display_name, avatar_hash, first_login_at, last_login_at, login_count)
+     VALUES ($1, $2, $3, $4, NOW(), NOW(), 1)
+     ON CONFLICT (discord_user_id) DO UPDATE SET
+       username = EXCLUDED.username,
+       display_name = EXCLUDED.display_name,
+       avatar_hash = EXCLUDED.avatar_hash,
+       last_login_at = NOW(),
+       login_count = website_users.login_count + 1`,
+    [userId, username, displayName, avatarHash]
+  );
+
+  await databasePool.query(
+    "INSERT INTO website_login_events (discord_user_id) VALUES ($1)",
+    [userId]
+  );
+
+  await databasePool.query(
+    "INSERT INTO website_activity_logs (discord_user_id, event_type) VALUES ($1, 'discord_login')",
+    [userId]
+  );
+}
+
+async function recordUserGuilds(userId, guilds) {
+  if (!databasePool) return;
+
+  const client = await databasePool.connect();
+  try {
+    await client.query("BEGIN");
+    for (const guild of guilds) {
+      await client.query(
+        `INSERT INTO website_user_guilds
+          (discord_user_id, guild_id, guild_name, is_owner, permissions, last_seen_at)
+         VALUES ($1, $2, $3, $4, $5, NOW())
+         ON CONFLICT (discord_user_id, guild_id) DO UPDATE SET
+           guild_name = EXCLUDED.guild_name,
+           is_owner = EXCLUDED.is_owner,
+           permissions = EXCLUDED.permissions,
+           last_seen_at = NOW()`,
+        [
+          String(userId),
+          String(guild.id),
+          cleanText(guild.name, 100),
+          Boolean(guild.owner),
+          String(guild.permissions || "0")
+        ]
+      );
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 
 const CLIENT_ID = process.env.DISCORD_CLIENT_ID;
 const CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET;
@@ -843,6 +982,9 @@ app.get("/auth/discord/callback", async (req, res) => {
       );
     }
 
+    // Save account metadata and login history; never persist OAuth tokens.
+    await recordWebsiteLogin(user);
+
     req.session.regenerate(sessionError => {
       if (sessionError) {
         console.error(sessionError);
@@ -902,6 +1044,7 @@ app.get("/api/servers", requireLogin, async (req, res) => {
   try {
     const guilds = await getUserGuilds(req);
     const manageableGuilds = guilds.filter(canManageGuild);
+    await recordUserGuilds(req.session.user.id, manageableGuilds);
     const bot = await getBotGuilds();
 
     const servers = manageableGuilds.map(guild => {
@@ -1624,6 +1767,8 @@ async function startServer() {
     await redisClient.connect();
     console.log("Redis-backed sessions are enabled.");
   }
+
+  await initializeDatabase();
 
   await loadTickets();
 
