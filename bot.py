@@ -2420,12 +2420,17 @@ async def api_save_message_templates(request):
 
     clean_templates = []
     seen_ids = set()
+    seen_events = set()
     try:
         for raw in raw_templates:
             item = validate_message_template(raw)
             template_id = item["id"] or os.urandom(8).hex()
             if template_id in seen_ids:
                 raise ValueError("Template IDs must be unique.")
+            if item["event"] != "general":
+                if item["event"] in seen_events:
+                    raise ValueError("Keep only one automatic template for each moderation action.")
+                seen_events.add(item["event"])
             item["id"] = template_id
             seen_ids.add(template_id)
             clean_templates.append(item)
