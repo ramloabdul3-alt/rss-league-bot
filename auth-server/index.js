@@ -101,7 +101,6 @@ async function initializeDatabase() {
 }
 
 // Store a keyed hash of the visitor IP, not the raw address.
-const IP_HASH_SECRET = process.env.IP_HASH_SECRET || SESSION_SECRET;
 
 function hashClientIp(ipAddress) {
   const ip = String(ipAddress || "").trim().toLowerCase();
@@ -190,6 +189,7 @@ const CLIENT_ID = process.env.DISCORD_CLIENT_ID;
 const CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET;
 const REDIRECT_URI = process.env.DISCORD_REDIRECT_URI;
 const SESSION_SECRET = process.env.SESSION_SECRET;
+const IP_HASH_SECRET = process.env.IP_HASH_SECRET || SESSION_SECRET;
 
 const WEBSITE_URL = "https://rss-league-bot-1.onrender.com";
 const BOT_API_URL = process.env.BOT_API_URL;
