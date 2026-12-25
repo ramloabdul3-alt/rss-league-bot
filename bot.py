@@ -676,6 +676,15 @@ db.execute(
     (discord.utils.utcnow().isoformat(),)
 )
 db.execute("""
+CREATE TABLE IF NOT EXISTS server_snapshots (
+    guild_id INTEGER PRIMARY KEY,
+    guild_name TEXT NOT NULL,
+    snapshot_json TEXT NOT NULL,
+    saved_at TEXT NOT NULL,
+    hold_until TEXT
+)
+""")
+db.execute("""
 CREATE TABLE IF NOT EXISTS dm_moderation_config (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     guild_id INTEGER NOT NULL,
@@ -797,6 +806,144 @@ if "ticket_id" not in ticket_columns:
 db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_tickets_ticket_id ON tickets(ticket_id)")
 db.execute("CREATE INDEX IF NOT EXISTS idx_tickets_guild_created ON tickets(guild_id, created_at)")
 db.commit()
+
+
+# Server snapshots are private recovery records. A deletion pauses refreshes so
+# a periodic save cannot replace the last intact layout with a nuked layout.
+SERVER_SNAPSHOT_INTERVAL = 15 * 60
+SERVER_SNAPSHOT_DELETE_HOLD = timedelta(hours=24)
+
+
+def _snapshot_overwrites(channel):
+    result = []
+    for target, overwrite in channel.overwrites.items():
+        allow, deny = overwrite.pair()
+        result.append({
+            "target_id": int(target.id),
+            "target_type": "role" if isinstance(target, discord.Role) else "member",
+            "allow": int(allow.value),
+            "deny": int(deny.value)
+        })
+    return result
+
+
+def build_server_snapshot(guild):
+    channels = []
+    for channel in sorted(guild.channels, key=lambda item: (item.position, item.id)):
+        item = {
+            "id": int(channel.id),
+            "name": str(channel.name),
+            "type": str(channel.type),
+            "position": int(getattr(channel, "position", 0)),
+            "category_id": int(channel.category_id) if getattr(channel, "category_id", None) else None,
+            "overwrites": _snapshot_overwrites(channel)
+        }
+        for attr in (
+            "topic", "nsfw", "slowmode_delay", "bitrate", "user_limit",
+            "rtc_region", "default_auto_archive_duration", "default_thread_slowmode_delay",
+            "available_tags"
+        ):
+            value = getattr(channel, attr, None)
+            if value is not None:
+                if attr == "available_tags":
+                    item[attr] = [
+                        {"name": tag.name, "moderated": tag.moderated}
+                        for tag in value
+                    ]
+                elif isinstance(value, (str, int, float, bool)):
+                    item[attr] = value
+                else:
+                    item[attr] = str(value)
+        channels.append(item)
+
+    roles = []
+    for role in sorted(guild.roles, key=lambda item: (item.position, item.id)):
+        if role.is_default():
+            continue
+        roles.append({
+            "id": int(role.id),
+            "name": str(role.name),
+            "colour": int(role.colour.value),
+            "hoist": bool(role.hoist),
+            "mentionable": bool(role.mentionable),
+            "permissions": int(role.permissions.value),
+            "position": int(role.position),
+            "managed": bool(role.managed)
+        })
+
+    def enum_value(value):
+        return getattr(value, "value", None) if value is not None else None
+
+    return {
+        "schema_version": 1,
+        "guild": {
+            "id": int(guild.id),
+            "name": str(guild.name),
+            "owner_id": int(guild.owner_id),
+            "description": getattr(guild, "description", None),
+            "verification_level": enum_value(getattr(guild, "verification_level", None)),
+            "explicit_content_filter": enum_value(getattr(guild, "explicit_content_filter", None)),
+            "default_notifications": enum_value(getattr(guild, "default_notifications", None)),
+            "preferred_locale": str(getattr(guild, "preferred_locale", "")),
+            "afk_timeout": int(getattr(guild, "afk_timeout", 0)),
+            "afk_channel_id": int(guild.afk_channel_id) if guild.afk_channel_id else None,
+            "system_channel_id": int(guild.system_channel_id) if guild.system_channel_id else None,
+            "rules_channel_id": int(guild.rules_channel_id) if guild.rules_channel_id else None,
+            "public_updates_channel_id": int(guild.public_updates_channel_id) if guild.public_updates_channel_id else None
+        },
+        "roles": roles,
+        "channels": channels,
+        "counts": {"roles": len(roles), "channels": len(channels)},
+        "note": "Metadata snapshot only. Discord does not allow restoring messages, ownership, or every server setting."
+    }
+
+
+def save_server_snapshot(guild):
+    now = discord.utils.utcnow()
+    row = db.execute(
+        "SELECT hold_until FROM server_snapshots WHERE guild_id = ?",
+        (guild.id,)
+    ).fetchone()
+    if row and row["hold_until"]:
+        try:
+            if datetime.fromisoformat(row["hold_until"]) > now:
+                return False
+        except (TypeError, ValueError):
+            pass
+
+    payload = json.dumps(build_server_snapshot(guild), ensure_ascii=False, separators=(",", ":"))
+    db.execute("""
+        INSERT INTO server_snapshots (guild_id, guild_name, snapshot_json, saved_at, hold_until)
+        VALUES (?, ?, ?, ?, NULL)
+        ON CONFLICT(guild_id) DO UPDATE SET
+            guild_name = excluded.guild_name,
+            snapshot_json = excluded.snapshot_json,
+            saved_at = excluded.saved_at,
+            hold_until = NULL
+    """, (guild.id, guild.name[:100], payload, now.isoformat()))
+    db.commit()
+    return True
+
+
+def hold_server_snapshot_after_deletion(guild):
+    until = (discord.utils.utcnow() + SERVER_SNAPSHOT_DELETE_HOLD).isoformat()
+    db.execute("""
+        UPDATE server_snapshots SET hold_until = ?
+        WHERE guild_id = ?
+    """, (until, guild.id))
+    db.commit()
+
+
+async def server_snapshot_loop():
+    await bot.wait_until_ready()
+    while not bot.is_closed():
+        for guild in list(bot.guilds):
+            try:
+                save_server_snapshot(guild)
+            except Exception:
+                log.exception("Could not save server snapshot for %s (%s)", guild.name, guild.id)
+        await asyncio.sleep(SERVER_SNAPSHOT_INTERVAL)
+
 
 
 def record_user(user):
@@ -1185,6 +1332,7 @@ class RSSBot(commands.Bot):
         log.info("Dashboard API started on port %s", PORT)
 
         self.outage_monitor_task = asyncio.create_task(outage_monitor_loop())
+        self.server_snapshot_task = asyncio.create_task(server_snapshot_loop())
 
         try:
             synced = await self.tree.sync()
@@ -1208,6 +1356,59 @@ bot = RSSBot(
     help_command=None,
     tree_cls=RSSCommandTree
 )
+
+
+@bot.tree.command(
+    name="server-backup",
+    description="Download the latest saved server structure backup"
+)
+async def server_backup_command(interaction: discord.Interaction):
+    guild = interaction.guild
+    if guild is None:
+        await interaction.response.send_message("Use this command inside your server.", ephemeral=True)
+        return
+    permissions = getattr(interaction.user, "guild_permissions", None)
+    if interaction.user.id != guild.owner_id and not (
+        permissions and (permissions.manage_guild or permissions.administrator)
+    ):
+        await interaction.response.send_message(
+            "Only the server owner or a server manager can download this backup.",
+            ephemeral=True
+        )
+        return
+
+    row = db.execute(
+        "SELECT snapshot_json, saved_at FROM server_snapshots WHERE guild_id = ?",
+        (guild.id,)
+    ).fetchone()
+    if not row:
+        save_server_snapshot(guild)
+        row = db.execute(
+            "SELECT snapshot_json, saved_at FROM server_snapshots WHERE guild_id = ?",
+            (guild.id,)
+        ).fetchone()
+    if not row:
+        await interaction.response.send_message(
+            "No backup is available yet. Try again shortly.",
+            ephemeral=True
+        )
+        return
+
+    data = row["snapshot_json"].encode("utf-8")
+    file = discord.File(
+        io.BytesIO(data),
+        filename=f"rss-server-backup-{guild.id}.json"
+    )
+    saved_at = datetime.fromisoformat(row["saved_at"])
+    await interaction.response.send_message(
+        content=(
+            f"**Latest saved server structure**\n"
+            f"Saved: {discord.utils.format_dt(saved_at, style='F')}\n"
+            "This file contains channel and role metadata. It does not contain message history."
+        ),
+        file=file,
+        ephemeral=True
+    )
 
 
 @bot.check
@@ -4398,6 +4599,7 @@ async def on_ready():
                 record_user(owner)
                 db.commit()
             await automatic_server_setup(guild)
+            save_server_snapshot(guild)
         except Exception:
             log.exception("Channel discovery failed for %s", guild.name)
 
@@ -4490,6 +4692,7 @@ async def on_guild_join(guild):
     get_settings(guild.id)
     save_settings()
     sync_server_record(guild, snapshot=True)
+    save_server_snapshot(guild)
     record_audit("bot_joined_server", guild.id, target_id=guild.owner_id,
                  details="RSS League Security joined this server")
     db.commit()
@@ -4551,6 +4754,7 @@ async def on_guild_remove(guild):
 
 @bot.event
 async def on_guild_channel_create(channel):
+    save_server_snapshot(channel.guild)
     if isinstance(channel, (discord.TextChannel, discord.CategoryChannel)):
         await automatic_server_setup(channel.guild)
 
@@ -4568,6 +4772,7 @@ async def on_guild_channel_create(channel):
 
 @bot.event
 async def on_guild_channel_update(before, after):
+    save_server_snapshot(after.guild)
     await automatic_server_setup(after.guild)
 
     changes = dangerous_overwrites_added(before, after)
@@ -4592,6 +4797,7 @@ async def on_guild_channel_update(before, after):
 @bot.event
 async def on_guild_channel_delete(channel):
     guild = channel.guild
+    hold_server_snapshot_after_deletion(guild)
     await automatic_server_setup(guild)
 
     asyncio.create_task(
@@ -4607,6 +4813,7 @@ async def on_guild_channel_delete(channel):
 
 @bot.event
 async def on_guild_role_create(role):
+    save_server_snapshot(role.guild)
     asyncio.create_task(
         process_antinuke_audit_event(
             role.guild,
@@ -4620,6 +4827,7 @@ async def on_guild_role_create(role):
 
 @bot.event
 async def on_guild_role_delete(role):
+    hold_server_snapshot_after_deletion(role.guild)
     asyncio.create_task(
         process_antinuke_audit_event(
             role.guild,
@@ -4633,6 +4841,7 @@ async def on_guild_role_delete(role):
 
 @bot.event
 async def on_guild_role_update(before, after):
+    save_server_snapshot(after.guild)
     changes = dangerous_permissions_added(
         before.permissions,
         after.permissions
