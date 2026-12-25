@@ -1379,7 +1379,15 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
         <button id="addBlockedWordRule" class="btn secondary small" type="button">Add rule</button>
        </div>
        <div id="blockedWordRules" class="blocked-word-rules" aria-live="polite"></div>
-       <p class="field-help">Up to 100 rules. When a phrase matches, the bot deletes the message and sends that rule's custom warning in the channel and by DM.</p>
+       <p class="field-help">Up to 100 rules. Each rule can be enabled or disabled. When a phrase matches, the bot deletes the message and sends that rule's custom warning in the channel and by DM.</p>
+       <div class="settings-row">
+        <div><strong>Exempt roles</strong><p>Members with these roles bypass RSS AutoMod filters.</p></div>
+        <select id="automodExemptRoles" class="field" multiple size="4" aria-label="AutoMod exempt roles"></select>
+       </div>
+       <div class="settings-row">
+        <div><strong>Exempt channels</strong><p>Messages in these channels bypass RSS AutoMod filters.</p></div>
+        <select id="automodExemptChannels" class="field" multiple size="4" aria-label="AutoMod exempt channels"></select>
+       </div>
       </div>
       <div class="info-note">
        Discord's built-in AutoMod rules are separate from RSS League's filters and are managed in your server's Discord settings.
@@ -2285,6 +2293,8 @@ function populateSettings(settings){
 
  fillRoles("ticketStaffRoles",settings.ticket_staff_roles||[]);
  fillRoles("staffRoles",settings.staff_role_ids||[]);
+ fillRoles("automodExemptRoles",settings.automod_exempt_role_ids||[]);
+ fillChannel("automodExemptChannels",settings.automod_exempt_channel_ids||[],"text",true);
 
  updateOverview();
 }
@@ -2302,15 +2312,20 @@ function renderBlockedWordRules(rules=[]){
   const phrase=document.createElement("input");phrase.className="field";phrase.type="text";phrase.maxLength=80;phrase.placeholder="Enter a word or phrase";phrase.value=typeof rule.phrase==="string"?rule.phrase:"";phrase.dataset.blockedPhrase="";phraseLabel.append(phrase);
   const messageLabel=document.createElement("label");messageLabel.className="field-label";messageLabel.textContent="Custom warning message";
   const message=document.createElement("textarea");message.className="field";message.rows=3;message.maxLength=500;message.placeholder="Write the warning members should see when this rule is triggered.";message.value=typeof rule.message==="string"&&rule.message?rule.message:"Your message was removed because it contains a word or phrase that is not allowed in this server.";message.dataset.blockedMessage="";messageLabel.append(message);
+  const enabledLabel=document.createElement("label");enabledLabel.className="settings-row";
+  const enabledText=document.createElement("span");enabledText.textContent="Rule enabled";
+  const enabled=document.createElement("input");enabled.type="checkbox";enabled.className="switch";enabled.checked=rule.enabled!==false;enabled.dataset.blockedEnabled="";
+  enabledLabel.append(enabledText,enabled);
   const help=document.createElement("p");help.className="field-help";help.textContent="Placeholders: {user}, {server}, {channel}, {word}.";
-  row.append(head,phraseLabel,messageLabel,help);root.append(row);
+  row.append(head,enabledLabel,phraseLabel,messageLabel,help);root.append(row);
  });
  if(!root.children.length){const empty=document.createElement("p");empty.className="info-note";empty.textContent="No blocked-word rules yet. Select Add rule to create one.";root.append(empty);}
 }
 function collectBlockedWordRules(){
  return Array.from(document.querySelectorAll(".blocked-word-rule")).map(row=>({
   phrase:row.querySelector("[data-blocked-phrase]")?.value.trim()||"",
-  message:row.querySelector("[data-blocked-message]")?.value.trim()||"Your message was removed because it contains a word or phrase that is not allowed in this server."
+  message:row.querySelector("[data-blocked-message]")?.value.trim()||"Your message was removed because it contains a word or phrase that is not allowed in this server.",
+  enabled:row.querySelector("[data-blocked-enabled]")?.checked!==false
  })).filter(rule=>rule.phrase).slice(0,100);
 }
 function updateOverview(){
@@ -2371,6 +2386,8 @@ async function saveSettings(){
   mention_limit:mentions,
   blocked_word_rules:collectBlockedWordRules(),
   blocked_words:collectBlockedWordRules().map(rule=>rule.phrase),
+  automod_exempt_role_ids:getSelected("automodExemptRoles"),
+  automod_exempt_channel_ids:getSelected("automodExemptChannels"),
   modlog_channel:$("modlogChannel").value||null,
   allowed_link_channels:getSelected("allowedLinkChannels"),
   staff_role_ids:getSelected("staffRoles"),
