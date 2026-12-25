@@ -218,7 +218,7 @@ if (!BOT_API_URL || !DASHBOARD_API_SECRET) {
 app.use(cors({
   origin: WEBSITE_URL,
   credentials: true,
-  methods: ["GET", "POST", "PATCH", "OPTIONS"],
+  methods: ["GET", "POST", "PUT", "PATCH", "OPTIONS"],
   allowedHeaders: ["Content-Type"]
 }));
 
