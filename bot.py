@@ -1167,6 +1167,9 @@ class RSSBot(commands.Bot):
             "/api/guilds/{guild_id}/settings",
             api_update_settings
         )
+        app.router.add_get("/api/guilds/{guild_id}/custom-commands", api_custom_commands)
+        app.router.add_post("/api/guilds/{guild_id}/custom-commands", api_create_custom_command)
+        app.router.add_delete("/api/guilds/{guild_id}/custom-commands/{name}", api_delete_custom_command)
         app.router.add_get("/api/guilds/{guild_id}/messages/templates", api_message_templates)
         app.router.add_put("/api/guilds/{guild_id}/messages/templates", api_save_message_templates)
         app.router.add_post("/api/guilds/{guild_id}/messages/send", api_send_custom_message)
@@ -2740,6 +2743,94 @@ async def api_send_custom_message(request):
         "channel_id": str(channel.id),
         "format": template["format"]
     })
+
+
+
+async def api_custom_commands(request):
+    try:
+        guild_id = int(request.match_info["guild_id"])
+    except (TypeError, ValueError):
+        return web.json_response({"error": "Invalid server ID"}, status=400)
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "Server not found"}, status=404)
+    rows = db.execute(
+        "SELECT command_name, response, creator_id, created_at FROM custom_commands WHERE guild_id = ? ORDER BY command_name LIMIT 50",
+        (guild_id,)
+    ).fetchall()
+    return web.json_response({
+        "commands": [
+            {"name": row["command_name"], "response": row["response"],
+             "creator_id": str(row["creator_id"]), "created_at": row["created_at"]}
+            for row in rows
+        ],
+        "limit_per_server": 50,
+        "limit_per_member": 5
+    })
+
+
+async def api_create_custom_command(request):
+    try:
+        guild_id = int(request.match_info["guild_id"])
+        payload = await request.json()
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return web.json_response({"error": "Invalid request"}, status=400)
+    if not isinstance(payload, dict):
+        return web.json_response({"error": "Expected JSON object"}, status=400)
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "Server not found"}, status=404)
+    name = payload.get("name")
+    response = payload.get("response")
+    creator_id = payload.get("creator_id")
+    if not isinstance(name, str) or not isinstance(response, str):
+        return web.json_response({"error": "Enter a command name and response."}, status=400)
+    name = name.strip().lower()
+    response = response.strip()
+    if not 2 <= len(name) <= 32 or not all(ch.isalnum() or ch in "-_" for ch in name):
+        return web.json_response({"error": "Names must be 2–32 characters using letters, numbers, hyphens or underscores."}, status=400)
+    if not response or len(response) > 1800:
+        return web.json_response({"error": "Responses must contain 1–1800 characters."}, status=400)
+    if not isinstance(creator_id, str) or not creator_id.isdigit() or not 17 <= len(creator_id) <= 20:
+        return web.json_response({"error": "Invalid creator account."}, status=400)
+    if bot.get_command(name) is not None or name in {"owner", "cc-create", "cc-delete", "cc-list"}:
+        return web.json_response({"error": "That name is already used by a built-in command."}, status=409)
+    total = db.execute("SELECT COUNT(*) FROM custom_commands WHERE guild_id = ?", (guild_id,)).fetchone()[0]
+    mine = db.execute("SELECT COUNT(*) FROM custom_commands WHERE guild_id = ? AND creator_id = ?", (guild_id, int(creator_id))).fetchone()[0]
+    if total >= 50:
+        return web.json_response({"error": "This server has reached the 50-command limit."}, status=409)
+    if mine >= 5:
+        return web.json_response({"error": "Each member can create up to 5 commands per server."}, status=409)
+    try:
+        db.execute(
+            "INSERT INTO custom_commands (guild_id, command_name, response, creator_id, created_at) VALUES (?, ?, ?, ?, ?)",
+            (guild_id, name, response, int(creator_id), discord.utils.utcnow().isoformat())
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        return web.json_response({"error": "That command name already exists."}, status=409)
+    return web.json_response({"success": True, "name": name})
+
+
+async def api_delete_custom_command(request):
+    try:
+        guild_id = int(request.match_info["guild_id"])
+        name = request.match_info["name"].strip().lower()
+    except (TypeError, ValueError):
+        return web.json_response({"error": "Invalid request"}, status=400)
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "Server not found"}, status=404)
+    cursor = db.execute(
+        "DELETE FROM custom_commands WHERE guild_id = ? AND command_name = ?",
+        (guild_id, name)
+    )
+    db.commit()
+    if cursor.rowcount == 0:
+        return web.json_response({"error": "That command no longer exists."}, status=404)
+    return web.json_response({"success": True, "name": name})
+
+
 
 
 async def api_get_profile(request):
