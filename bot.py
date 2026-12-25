@@ -4741,11 +4741,11 @@ async def handle_rss_help_dm(message):
         image_attachments
         and question
         and re.search(
-            r"\b(edit|make|create|turn|change|replace|remove|erase|add|put|place|
-            r"design|build|generate|transform|convert|enhance|improve|retouch|restore|
-            r"upscale|sharpen|blur|brighten|darken|resize|crop|expand|extend|
-            r"thumbnail|poster|banner|logo|profile picture|pfp|cover|wallpaper|
-            r"collage|combine|merge|background|text|title|caption|effect|lighting|
+            r"\b(edit|make|create|turn|change|replace|remove|erase|add|put|place|"
+            r"design|build|generate|transform|convert|enhance|improve|retouch|restore|"
+            r"upscale|sharpen|blur|brighten|darken|resize|crop|expand|extend|"
+            r"thumbnail|poster|banner|logo|profile picture|pfp|cover|wallpaper|"
+            r"collage|combine|merge|background|text|title|caption|effect|lighting|"
             r"color|colour|professional|gaming)\b",
             question,
             re.IGNORECASE
@@ -4758,7 +4758,7 @@ async def handle_rss_help_dm(message):
             )
             return
         await process_photoroom_edit(message, question, image_attachments)
-            return
+        return
 
     image_parts = []
     if image_attachments:
