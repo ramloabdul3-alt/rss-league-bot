@@ -874,7 +874,7 @@ class DMReportView(discord.ui.View):
 
 
 async def maybe_report_dm_abuse(message, content):
-    if not content or message.author.bot or message.author.id == BOT_OWNER_ID:
+    if not content or message.author.bot:
         return None
 
     category = next(
