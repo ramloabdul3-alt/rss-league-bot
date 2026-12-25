@@ -348,6 +348,8 @@ DEFAULT_SETTINGS = {
     "block_links": True,
     "blocked_words": [],
     "blocked_word_rules": [],
+    "automod_exempt_role_ids": [],
+    "automod_exempt_channel_ids": [],
     "allowed_link_channels": [],
     "modlog_channel": None,
     "spam_limit": 6,
@@ -434,7 +436,8 @@ def find_blocked_phrase(content, rules, legacy_phrases=None):
             if isinstance(rule, dict):
                 phrase = str(rule.get("phrase") or "").strip()
                 response = str(rule.get("message") or "").strip()
-                if phrase: normalized_rules.append({"phrase": phrase, "message": response})
+                if phrase and rule.get("enabled", True) is not False:
+                    normalized_rules.append({"phrase": phrase, "message": response})
             elif isinstance(rule, str) and rule.strip():
                 normalized_rules.append({"phrase": rule.strip(), "message": ""})
     if not normalized_rules:
@@ -2126,10 +2129,15 @@ async def api_update_settings(request):
                     response = str(item.get("message") or "").strip()
                     folded = normalize_blocked_text(phrase)
                     if 1 <= len(phrase) <= 80 and 1 <= len(response) <= 500 and folded not in seen_rules:
-                        clean_rules.append({"phrase": phrase, "message": response})
+                        clean_rules.append({"phrase": phrase, "message": response, "enabled": item.get("enabled", True) is not False})
                         seen_rules.add(folded)
                 config["blocked_word_rules"] = clean_rules
                 config["blocked_words"] = [rule["phrase"] for rule in clean_rules]
+
+        elif key in ("automod_exempt_role_ids", "automod_exempt_channel_ids"):
+            if isinstance(value, list) and len(value) <= 100:
+                clean_ids = list(dict.fromkeys(str(item) for item in value if str(item).isdigit()))
+                config[key] = clean_ids
 
         elif key == "blocked_words":
             if isinstance(value, str): value = value.splitlines()
@@ -6474,7 +6482,14 @@ async def on_message(message):
     config = get_settings(message.guild.id)
     blocked = False
 
-    if not is_management(message.author):
+    exempt_role_ids = {str(x) for x in config.get("automod_exempt_role_ids", [])}
+    exempt_channel_ids = {str(x) for x in config.get("automod_exempt_channel_ids", [])}
+    is_automod_exempt = (
+        str(message.channel.id) in exempt_channel_ids
+        or any(str(role.id) in exempt_role_ids for role in getattr(message.author, "roles", []))
+    )
+
+    if not is_management(message.author) and not is_automod_exempt:
         if config.get("automod", True):
             allowed = {
                 str(channel_id)
