@@ -1295,6 +1295,7 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
       <span class="server-nav-label">MODERATION &amp; TOOLS</span>
       <button type="button" class="setting-nav" data-page="moderation"><span class="nav-mark">MD</span>Moderation</button>
       <button type="button" class="setting-nav" data-page="messages"><span class="nav-mark">MS</span>Message Builder</button>
+      <button type="button" class="setting-nav" data-page="customcommands"><span class="nav-mark">CC</span>Custom Commands</button>
       <button type="button" class="setting-nav" data-page="tickets"><span class="nav-mark">TK</span>Tickets</button>
       <button type="button" class="setting-nav" data-page="staff"><span class="nav-mark">ST</span>Staff roles</button>
      </div>
@@ -1533,6 +1534,28 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
         <p class="field-help">Preview is an approximation. Discord may render some details differently on mobile and desktop.</p>
        </div>
       </div>
+     </div>
+    </section>
+
+
+    <section class="settings-page" data-section="customcommands">
+     <div class="panel">
+      <div class="section-heading"><div><h2>Custom Commands</h2><p class="muted">Create reusable text commands for this server. Members can also create their own with <code>!cc-create</code> in Discord.</p></div><span class="badge">50 per server</span></div>
+      <div class="message-builder-subsection">
+       <h3>Create a command</h3>
+       <label class="field-label" for="customCommandName">Command name</label>
+       <input id="customCommandName" class="field" maxlength="32" placeholder="e.g. socials">
+       <p class="field-help">Use 2–32 letters, numbers, hyphens or underscores. Members run it with the server prefix, for example !socials.</p>
+       <label class="field-label" for="customCommandResponse">Command response</label>
+       <textarea id="customCommandResponse" class="field" maxlength="1800" placeholder="Write the message the bot should send..."></textarea>
+       <div class="actions"><button id="createCustomCommandBtn" class="btn green" type="button">Create command</button><button id="refreshCustomCommandsBtn" class="btn secondary" type="button">Refresh list</button></div>
+       <p id="customCommandsStatus" class="message" role="status"></p>
+      </div>
+      <div class="message-builder-subsection">
+       <div class="section-heading"><h3>Commands in this server</h3><span id="customCommandsCount" class="badge">0 / 50</span></div>
+       <div id="customCommandsList" class="activity-list" aria-live="polite"><p class="muted">Choose Custom Commands to load the list.</p></div>
+      </div>
+      <p class="field-help">Each member can create up to 5 commands using Discord. Server managers can remove any command from this dashboard. Commands are saved in the bot's existing database.</p>
      </div>
     </section>
 
@@ -2706,6 +2729,56 @@ function loadMessageTemplate(template){
  renderMessagePreview();
 }
 
+
+async function loadCustomCommands(){
+ if(!currentGuildId)return;
+ const status=$("customCommandsStatus"),list=$("customCommandsList");
+ status.textContent="Loading commands...";
+ try{
+  const data=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/custom-commands");
+  const commands=Array.isArray(data.commands)?data.commands:[];
+  $("customCommandsCount").textContent=commands.length+" / "+(data.limit_per_server||50);
+  list.replaceChildren();
+  if(!commands.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No custom commands have been created yet.";list.append(empty);}
+  commands.forEach(command=>{
+   const row=document.createElement("div");row.className="settings-row";
+   const details=document.createElement("div");
+   const name=document.createElement("strong");name.textContent="!"+command.name;
+   const response=document.createElement("p");response.textContent=command.response;
+   const creator=document.createElement("p");creator.className="field-help";creator.textContent="Created by Discord user "+command.creator_id;
+   details.append(name,response,creator);
+   const remove=document.createElement("button");remove.type="button";remove.className="btn danger small";remove.textContent="Delete";
+   remove.addEventListener("click",()=>deleteCustomCommand(command.name));
+   row.append(details,remove);list.append(row);
+  });
+  status.textContent=commands.length+" custom command(s) loaded.";
+ }catch(error){status.textContent="Could not load custom commands: "+error.message;}
+}
+async function createCustomCommand(){
+ if(!currentGuildId)return;
+ const name=$("customCommandName").value.trim().toLowerCase(),response=$("customCommandResponse").value.trim();
+ const button=$("createCustomCommandBtn"),status=$("customCommandsStatus");
+ if(!name||!response){status.textContent="Enter both a command name and response.";return;}
+ button.disabled=true;status.textContent="Creating command...";
+ try{
+  await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/custom-commands",{method:"POST",body:JSON.stringify({name,response})});
+  $("customCommandName").value="";$("customCommandResponse").value="";
+  status.textContent="Command created. Members can use it immediately with the server prefix.";
+  toast("Custom command created.");await loadCustomCommands();
+ }catch(error){status.textContent=error.message;}
+ finally{button.disabled=false;}
+}
+async function deleteCustomCommand(name){
+ if(!currentGuildId||!confirm("Delete the custom command "+name+"?"))return;
+ const status=$("customCommandsStatus");
+ try{
+  await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/custom-commands/"+encodeURIComponent(name),{method:"DELETE"});
+  status.textContent="Command deleted.";await loadCustomCommands();
+ }catch(error){status.textContent=error.message;}
+}
+$("createCustomCommandBtn").addEventListener("click",createCustomCommand);
+$("refreshCustomCommandsBtn").addEventListener("click",loadCustomCommands);
+
 async function loadMessageBuilder(){
  if(!currentGuildId)return;
  const status=$("messageBuilderStatus");
@@ -2891,6 +2964,7 @@ function showSettingsPage(page){
  if(legacyToggle)legacyToggle.setAttribute("aria-expanded","false");
 
  if(page==="activity")loadActivityLogs(true);
+ if(page==="customcommands")loadCustomCommands();
  window.dispatchEvent(new CustomEvent("rss:settings-page-rendered",{detail:{page}}));
 }
 
