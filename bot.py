@@ -2389,7 +2389,7 @@ async def api_message_templates(request):
         templates = []
     return web.json_response({
         "default_format": config.get("message_format", "v1"),
-        "templates": templates[:20]
+        "templates": templates[:10]
     })
 
 
@@ -2409,8 +2409,8 @@ async def api_save_message_templates(request):
 
     raw_templates = payload.get("templates")
     default_format = payload.get("default_format", "v1")
-    if not isinstance(raw_templates, list) or len(raw_templates) > 20:
-        return web.json_response({"error": "You can save up to 20 templates."}, status=400)
+    if not isinstance(raw_templates, list) or len(raw_templates) > 10:
+        return web.json_response({"error": "You can save up to 10 templates."}, status=400)
     if default_format not in {"v1", "v2"}:
         return web.json_response({"error": "Choose V1 or V2 as the default format."}, status=400)
 
