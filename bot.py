@@ -438,8 +438,8 @@ def contains_blocked_phrase(content, phrases):
             continue
 
         # Match whole words/phrases, allowing flexible whitespace.
-        pattern = re.escape(term).replace(r"\\ ", r"\\s+")
-        if re.search(r"(?<!\\w)" + pattern + r"(?!\\w)", text):
+        pattern = r"\s+".join(re.escape(part) for part in term.split())
+        if re.search(r"(?<!\w)" + pattern + r"(?!\w)", text):
             return True
     return False
 
