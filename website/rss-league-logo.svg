@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" rx="72" fill="#080d19"/>
+<path d="M256 28 456 104v166c0 112-76 176-200 214C132 446 56 382 56 270V104Z" fill="#080d19" stroke="#0867ef" stroke-width="18"/>
+<path d="M256 58 426 123v147c0 94-63 149-170 184-107-35-170-90-170-184V123Z" fill="none" stroke="#f4f5f7" stroke-width="10"/>
+<path d="M103 222 220 158 170 219 409 133 286 220 337 220 122 300Z" fill="#0867ef"/>
+<text x="256" y="315" fill="#fff" font-family="Arial,Helvetica,sans-serif" font-size="128" font-weight="900" text-anchor="middle" letter-spacing="-8">RSS</text>
+<path d="M115 345H397" stroke="#0867ef" stroke-width="8"/>
+<text x="256" y="393" fill="#fff" font-family="Arial,Helvetica,sans-serif" font-size="39" font-weight="800" text-anchor="middle" letter-spacing="3">LEAGUE</text>
+<text x="256" y="438" fill="#0875ff" font-family="Arial,Helvetica,sans-serif" font-size="25" font-weight="700" text-anchor="middle" letter-spacing="10">SECURITY</text>
+<path d="M225 464v-12a31 31 0 0 1 62 0v12" fill="none" stroke="#fff" stroke-width="9"/>
+<rect x="214" y="462" width="84" height="39" rx="8" fill="#fff"/>
+<circle cx="256" cy="478" r="7" fill="#080d19"/>
+</svg>
