@@ -519,6 +519,31 @@ CREATE TABLE IF NOT EXISTS dm_user_bans (
 )
 """)
 db.execute("""
+CREATE TABLE IF NOT EXISTS global_user_blacklist (
+    user_id INTEGER PRIMARY KEY,
+    reason TEXT NOT NULL,
+    evidence TEXT NOT NULL DEFAULT '',
+    blacklisted_by INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+)
+""")
+db.execute("""
+CREATE TABLE IF NOT EXISTS global_blacklist_appeals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    appeal TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    reviewed_by INTEGER,
+    review_reason TEXT
+)
+""")
+db.execute("""
+CREATE INDEX IF NOT EXISTS idx_global_blacklist_appeals_status
+ON global_blacklist_appeals(status, created_at)
+""")
+db.execute("""
 CREATE TABLE IF NOT EXISTS dm_reports (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
@@ -926,6 +951,20 @@ intents.members = True
 intents.message_content = True
 
 
+class RSSCommandTree(app_commands.CommandTree):
+    async def interaction_check(self, interaction):
+        entry = get_global_blacklist_entry(interaction.user.id)
+        command_name = getattr(getattr(interaction, "command", None), "name", None)
+        if entry and command_name != "globalblacklist_appeal":
+            message = global_blacklist_denial(entry)
+            if interaction.response.is_done():
+                await interaction.followup.send(message, ephemeral=True)
+            else:
+                await interaction.response.send_message(message, ephemeral=True)
+            return False
+        return True
+
+
 class RSSBot(commands.Bot):
 
     async def setup_hook(self):
@@ -988,8 +1027,36 @@ bot = RSSBot(
     command_prefix=get_prefix,
     intents=intents,
     allowed_mentions=discord.AllowedMentions.none(),
-    help_command=None
+    help_command=None,
+    tree_cls=RSSCommandTree
 )
+
+
+@bot.check
+async def global_blacklist_prefix_check(ctx):
+    entry = get_global_blacklist_entry(ctx.author.id)
+    if entry:
+        try:
+            await ctx.reply(global_blacklist_denial(entry), mention_author=False)
+        except discord.HTTPException:
+            pass
+        return False
+    return True
+
+
+async def global_blacklist_view_check(self, interaction):
+    entry = get_global_blacklist_entry(interaction.user.id)
+    if entry:
+        message = global_blacklist_denial(entry)
+        if interaction.response.is_done():
+            await interaction.followup.send(message, ephemeral=True)
+        else:
+            await interaction.response.send_message(message, ephemeral=True)
+        return False
+    return True
+
+
+discord.ui.View.interaction_check = global_blacklist_view_check
 
 
 # =====================================================
@@ -1084,6 +1151,26 @@ def clear_dm_ban(user_id):
     cursor = db.execute("DELETE FROM dm_user_bans WHERE user_id = ?", (int(user_id),))
     db.commit()
     return cursor.rowcount > 0
+
+
+def get_global_blacklist_entry(user_id):
+    return db.execute(
+        "SELECT * FROM global_user_blacklist WHERE user_id = ?",
+        (int(user_id),)
+    ).fetchone()
+
+
+def is_globally_blacklisted(user_id):
+    return get_global_blacklist_entry(user_id) is not None
+
+
+def global_blacklist_denial(entry):
+    reason = str(entry["reason"] or "No public reason supplied")[:300]
+    return (
+        "You are restricted from using RSS League Security across all servers.\n"
+        f"Reason: {reason}\n"
+        "If you believe this is a mistake, use /globalblacklist_appeal to request a review."
+    )
 
 
 async def notify_dm_user(user_id, content):
@@ -3154,6 +3241,159 @@ async def send_ticket_transcript(guild, channel, ticket_row):
         await log_channel.send(embed=embed, file=file)
     except discord.HTTPException:
         log.exception("Could not send ticket transcript.")
+
+
+@bot.tree.command(
+    name="globalblacklist_add",
+    description="Restrict a Discord user from using RSS League Security globally."
+)
+@app_commands.describe(user="The Discord account to restrict", reason="Why this account is being restricted", evidence="Optional evidence reference or short notes")
+async def globalblacklist_add(interaction: discord.Interaction, user: discord.User, reason: str, evidence: str = ""):
+    if interaction.user.id != BOT_OWNER_ID:
+        await interaction.response.send_message("Only the bot owner can manage the global blacklist.", ephemeral=True)
+        return
+    clean_reason = reason.strip()[:1000]
+    clean_evidence = evidence.strip()[:1500]
+    if not clean_reason:
+        await interaction.response.send_message("A reason is required.", ephemeral=True)
+        return
+    if user.bot or user.id == BOT_OWNER_ID or (bot.user and user.id == bot.user.id):
+        await interaction.response.send_message("That account cannot be added to the global blacklist.", ephemeral=True)
+        return
+    now = discord.utils.utcnow().isoformat()
+    db.execute("""
+        INSERT INTO global_user_blacklist (user_id, reason, evidence, blacklisted_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+            reason = excluded.reason, evidence = excluded.evidence,
+            blacklisted_by = excluded.blacklisted_by, updated_at = excluded.updated_at
+    """, (user.id, clean_reason, clean_evidence, interaction.user.id, now, now))
+    db.commit()
+    record_audit("global_blacklist_added", actor_id=interaction.user.id, target_id=user.id,
+                 details=f"Reason: {clean_reason}; evidence: {clean_evidence[:250]}")
+    db.commit()
+    await record_shared_audit("global_blacklist_added", actor_id=interaction.user.id,
+                              target_id=user.id, details=f"Reason: {clean_reason}")
+    await interaction.response.send_message(
+        f"Added {user} ({user.id}) to the global blacklist. This blocks bot access, not access to Discord servers.",
+        ephemeral=True
+    )
+
+
+@bot.tree.command(name="globalblacklist_remove", description="Remove a user from the global blacklist.")
+@app_commands.describe(user="The Discord account to unrestrict", reason="Reason for removing the restriction")
+async def globalblacklist_remove(interaction: discord.Interaction, user: discord.User, reason: str = "Reviewed by the bot owner"):
+    if interaction.user.id != BOT_OWNER_ID:
+        await interaction.response.send_message("Only the bot owner can manage the global blacklist.", ephemeral=True)
+        return
+    cursor = db.execute("DELETE FROM global_user_blacklist WHERE user_id = ?", (user.id,))
+    db.commit()
+    if cursor.rowcount:
+        record_audit("global_blacklist_removed", actor_id=interaction.user.id, target_id=user.id, details=str(reason)[:500])
+        db.commit()
+        await record_shared_audit("global_blacklist_removed", actor_id=interaction.user.id,
+                                  target_id=user.id, details=str(reason)[:500])
+        result = f"Removed {user} ({user.id}) from the global blacklist."
+    else:
+        result = "That user is not on the global blacklist."
+    await interaction.response.send_message(result, ephemeral=True)
+
+
+@bot.tree.command(name="globalblacklist_check", description="Check whether a user is globally restricted.")
+async def globalblacklist_check(interaction: discord.Interaction, user: discord.User):
+    if interaction.user.id != BOT_OWNER_ID:
+        await interaction.response.send_message("Only the bot owner can view global blacklist records.", ephemeral=True)
+        return
+    entry = get_global_blacklist_entry(user.id)
+    if not entry:
+        await interaction.response.send_message(f"{user} is not on the global blacklist.", ephemeral=True)
+        return
+    await interaction.response.send_message(
+        f"User: {user} ({user.id})\nReason: {entry['reason']}\nEvidence: {entry['evidence'] or 'Not supplied'}\n"
+        f"Added by: {entry['blacklisted_by']}\nAdded: {entry['created_at']}",
+        ephemeral=True
+    )
+
+
+@bot.tree.command(name="globalblacklist_appeal", description="Appeal a global RSS League Security restriction.")
+@app_commands.describe(message="Explain why the restriction should be reviewed.")
+async def globalblacklist_appeal(interaction: discord.Interaction, message: str):
+    entry = get_global_blacklist_entry(interaction.user.id)
+    if not entry:
+        await interaction.response.send_message("You are not currently on the global blacklist.", ephemeral=True)
+        return
+    appeal_text = message.strip()
+    if len(appeal_text) < 20:
+        await interaction.response.send_message("Please provide at least 20 characters for the review.", ephemeral=True)
+        return
+    now = discord.utils.utcnow().isoformat()
+    db.execute("INSERT INTO global_blacklist_appeals (user_id, appeal, created_at) VALUES (?, ?, ?)",
+               (interaction.user.id, appeal_text[:2000], now))
+    appeal_id = db.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+    db.commit()
+    record_audit("global_blacklist_appeal_submitted", actor_id=interaction.user.id,
+                 target_id=interaction.user.id, details=f"Appeal case #{appeal_id}")
+    db.commit()
+    try:
+        owner = await bot.fetch_user(BOT_OWNER_ID)
+        await owner.send(f"Global blacklist appeal #{appeal_id} from {interaction.user} ({interaction.user.id}):\n\n{appeal_text[:1500]}")
+    except discord.HTTPException:
+        log.warning("Could not DM the bot owner about appeal #%s", appeal_id)
+    await interaction.response.send_message(
+        f"Your appeal was recorded as case #{appeal_id}. Your restriction remains active during review.",
+        ephemeral=True
+    )
+
+
+@bot.tree.command(name="globalblacklist_appeals", description="View pending global blacklist appeals.")
+async def globalblacklist_appeals(interaction: discord.Interaction):
+    if interaction.user.id != BOT_OWNER_ID:
+        await interaction.response.send_message("Only the bot owner can view global blacklist appeals.", ephemeral=True)
+        return
+    rows = db.execute("""
+        SELECT id, user_id, appeal, created_at FROM global_blacklist_appeals
+        WHERE status = 'pending' ORDER BY created_at ASC LIMIT 10
+    """).fetchall()
+    if not rows:
+        await interaction.response.send_message("There are no pending global blacklist appeals.", ephemeral=True)
+        return
+    lines = [
+        f"Case #{row['id']} — user {row['user_id']}\n{row['appeal'][:500]}\nSubmitted: {row['created_at']}"
+        for row in rows
+    ]
+    await interaction.response.send_message("\n\n".join(lines), ephemeral=True)
+
+
+@bot.tree.command(name="globalblacklist_appeal_review", description="Approve or reject a pending global blacklist appeal.")
+@app_commands.describe(case_id="The appeal case number", approve="Approve removes the global restriction", reason="Short explanation of the decision")
+async def globalblacklist_appeal_review(interaction: discord.Interaction, case_id: int, approve: bool, reason: str):
+    if interaction.user.id != BOT_OWNER_ID:
+        await interaction.response.send_message("Only the bot owner can review global blacklist appeals.", ephemeral=True)
+        return
+    appeal = db.execute(
+        "SELECT * FROM global_blacklist_appeals WHERE id = ? AND status = 'pending'", (case_id,)
+    ).fetchone()
+    if not appeal:
+        await interaction.response.send_message("Pending appeal case not found.", ephemeral=True)
+        return
+    status = "approved" if approve else "rejected"
+    db.execute("""
+        UPDATE global_blacklist_appeals SET status = ?, reviewed_by = ?, review_reason = ? WHERE id = ?
+    """, (status, interaction.user.id, reason[:1000], case_id))
+    if approve:
+        db.execute("DELETE FROM global_user_blacklist WHERE user_id = ?", (appeal["user_id"],))
+    db.commit()
+    record_audit(f"global_blacklist_appeal_{status}", actor_id=interaction.user.id,
+                 target_id=appeal["user_id"], details=f"Case #{case_id}: {reason[:400]}")
+    db.commit()
+    await record_shared_audit(f"global_blacklist_appeal_{status}", actor_id=interaction.user.id,
+                              target_id=appeal["user_id"], details=f"Case #{case_id}: {reason[:400]}")
+    try:
+        appealed_user = await bot.fetch_user(int(appeal["user_id"]))
+        await appealed_user.send(f"Your global blacklist appeal #{case_id} was {status}. Reason: {reason[:1000]}")
+    except discord.HTTPException:
+        pass
+    await interaction.response.send_message(f"Appeal #{case_id} {status}.", ephemeral=True)
 
 
 @bot.tree.command(
@@ -5388,6 +5628,14 @@ async def handle_rss_help_dm(message):
 @bot.event
 async def on_message(message):
     if message.author.bot:
+        return
+
+    if is_globally_blacklisted(message.author.id):
+        if isinstance(message.channel, discord.DMChannel):
+            try:
+                await message.channel.send(global_blacklist_denial(get_global_blacklist_entry(message.author.id)))
+            except discord.HTTPException:
+                pass
         return
 
     # The help assistant responds only in one-to-one DMs. It never replies
