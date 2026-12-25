@@ -1711,7 +1711,7 @@ function renderMemberTotals(){
   $("memberNote").textContent=cachedNetworkMemberCountUnavailableServers>0
    ?`Partial: ${cachedNetworkMemberCountUnavailableServers} server(s) unavailable`
    :cachedNetworkMemberCountStale?"Some counts may be outdated"
-   :"All bot servers • Updated "+(cachedNetworkMemberCountUpdatedAt?new Date(cachedNetworkMemberCountUpdatedAt).toLocaleTimeString():"just now");
+   :"All bot servers • Per-server total • Updated "+(cachedNetworkMemberCountUpdatedAt?new Date(cachedNetworkMemberCountUpdatedAt).toLocaleTimeString():"just now");
  }
  renderOverviewMembers();
 }
