@@ -1272,9 +1272,16 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
        <div><strong>Block links</strong><p>Enable link filtering across the server.</p></div>
        <input id="blockLinks" class="switch" type="checkbox">
       </div>
-      <label class="field-label" for="mentionLimit">Mention limit</label>
-      <input id="mentionLimit" class="field" type="number" min="1" max="50">
-      <p class="field-help">Maximum mentions allowed in one message, according to the bot's moderation logic.</p>
+      <div class="message-builder-subsection">
+       <h3>Core message filters</h3>
+       <p class="field-help">These filters run on new messages. Staff and configured management roles are exempt.</p>
+       <label class="field-label" for="mentionLimit">Mention limit</label>
+       <input id="mentionLimit" class="field" type="number" min="1" max="50">
+       <p class="field-help">Maximum user, role and everyone mentions allowed in one message.</p>
+       <label class="field-label" for="blockedWords">Blocked words and phrases</label>
+       <textarea id="blockedWords" class="field" rows="6" maxlength="9000" placeholder="One word or phrase per line"></textarea>
+       <p class="field-help">Up to 100 entries. Matching messages are removed and the member is notified. Use exact words or phrases, one per line.</p>
+      </div>
       <button class="btn primary save-settings" style="margin-top:18px">Save changes</button>
       <p id="automodMessage" class="message"></p>
      </div>
@@ -2139,6 +2146,7 @@ function populateSettings(settings){
  $("prefix").value=settings.prefix||"!";
  $("spamLimit").value=settings.spam_limit??6;
  $("mentionLimit").value=settings.mention_limit??5;
+ $("blockedWords").value=(settings.blocked_words||[]).join("\n");
 
  fillChannel(
   "allowedLinkChannels",
@@ -2213,6 +2221,7 @@ async function saveSettings(){
   slowmode_enabled:$("slowmodeEnabled").checked,
   spam_limit:spam,
   mention_limit:mentions,
+  blocked_words:$("blockedWords").value.split(/\r?\n/).map(word=>word.trim()).filter(Boolean).slice(0,100),
   modlog_channel:$("modlogChannel").value||null,
   allowed_link_channels:getSelected("allowedLinkChannels"),
   staff_role_ids:getSelected("staffRoles"),
