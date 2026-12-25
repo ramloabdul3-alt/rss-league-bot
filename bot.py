@@ -2173,7 +2173,7 @@ def valid_https_url(value):
         return False
 
 
-def validate_message_template(payload):
+def validate_message_template(payload, require_name=True):
     if not isinstance(payload, dict):
         raise ValueError("Template must be an object.")
 
@@ -2191,8 +2191,12 @@ def validate_message_template(payload):
     fields = payload.get("fields") or []
     buttons = payload.get("buttons") or []
 
-    if not name or len(name) > 60:
+    if require_name and not name:
         raise ValueError("Template name must be 1–60 characters.")
+    if len(name) > 60:
+        raise ValueError("Template name must be 1–60 characters.")
+    if not name:
+        name = "Message"
     if fmt not in {"v1", "v2"}:
         raise ValueError("Choose V1 or V2 message format.")
     if event not in {"general", "warn", "kick", "ban", "timeout", "untimeout"}:
@@ -2454,13 +2458,13 @@ async def api_send_custom_message(request):
         return web.json_response({"error": "Server not found"}, status=404)
 
     try:
-        template = validate_message_template(payload)
+        template = validate_message_template(payload, require_name=False)
         channel_id = int(payload.get("channel_id"))
     except (TypeError, ValueError) as exc:
         return web.json_response({"error": str(exc) or "Invalid channel."}, status=400)
 
     channel = guild.get_channel(channel_id)
-    if not isinstance(channel, (discord.TextChannel, discord.Thread)):
+    if not isinstance(channel, discord.TextChannel):
         return web.json_response({"error": "Choose a text channel in this server."}, status=400)
 
     try:
