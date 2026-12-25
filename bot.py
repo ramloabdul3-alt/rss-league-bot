@@ -2770,6 +2770,10 @@ async def record_antinuke_event(
         return
 
     antinuke_cooldowns[cooldown_key] = now
+    await record_shared_audit(
+        "security_alert", guild.id, actor_id=actor_id or None,
+        details=f"{action_name}: {details}"
+    )
 
     await send_antinuke_alert(
         guild,
@@ -3588,9 +3592,16 @@ async def on_member_join(member):
     if len(events) < threshold or now - raid_alert_cooldowns[guild.id] < 60:
         return
     raid_alert_cooldowns[guild.id] = now
+    raid_details = (
+        f"{len(events)} accounts joined within {window} seconds. "
+        "No members were automatically punished."
+    )
+    await record_shared_audit(
+        "anti_raid_alert", guild.id, target_id=member.id,
+        details=raid_details
+    )
     await alert_security_activity(
-        guild, "Possible join raid", member, len(events),
-        f"{len(events)} accounts joined within {window} seconds. No members were automatically punished."
+        guild, "Possible join raid", member, len(events), raid_details
     )
 
 
@@ -4194,6 +4205,10 @@ async def warn(
         return
 
     add_warning(guild.id, member.id, interaction.user.id, reason)
+    await record_shared_audit(
+        "member_warned", guild.id, actor_id=interaction.user.id,
+        target_id=member.id, details=reason
+    )
 
     count = len(get_warnings(guild.id, member.id))
     action = ""
@@ -4204,6 +4219,10 @@ async def warn(
                 timedelta(hours=24),
                 reason="Reached two warnings"
             )
+            await record_shared_audit(
+                "member_timed_out", guild.id, actor_id=interaction.user.id,
+                target_id=member.id, details="Automatic 24-hour timeout after two warnings"
+            )
             action = "\nAutomatic action: 24-hour timeout."
 
         elif count == 3:
@@ -4211,6 +4230,10 @@ async def warn(
                 member,
                 reason="Reached three warnings",
                 delete_message_seconds=0
+            )
+            await record_shared_audit(
+                "member_banned", guild.id, actor_id=interaction.user.id,
+                target_id=member.id, details="Automatic ban after three warnings"
             )
             action = "\nAutomatic action: Ban."
 
@@ -4321,6 +4344,10 @@ async def kick(
         )
         return
 
+    await record_shared_audit(
+        "member_kicked", interaction.guild.id, actor_id=interaction.user.id,
+        target_id=member.id, details=reason
+    )
     await interaction.response.send_message(
         f"Kicked **{member}**. Reason: {reason}"
     )
@@ -4365,6 +4392,10 @@ async def ban(
         )
         return
 
+    await record_shared_audit(
+        "member_banned", interaction.guild.id, actor_id=interaction.user.id,
+        target_id=member.id, details=reason
+    )
     await interaction.response.send_message(
         f"Banned **{member}**. Reason: {reason}"
     )
@@ -4409,6 +4440,10 @@ async def timeout(
         )
         return
 
+    await record_shared_audit(
+        "member_timed_out", interaction.guild.id, actor_id=interaction.user.id,
+        target_id=member.id, details=f"{minutes} minutes: {reason}"
+    )
     await interaction.response.send_message(
         f"Timed out **{member}** for {minutes} minutes."
     )
@@ -4449,6 +4484,10 @@ async def untimeout(interaction, member: discord.Member):
         )
         return
 
+    await record_shared_audit(
+        "member_untimeout", interaction.guild.id, actor_id=interaction.user.id,
+        target_id=member.id, details="Timeout removed"
+    )
     await interaction.response.send_message(
         f"Timeout removed for **{member}**."
     )
@@ -4501,6 +4540,10 @@ spam_locks = defaultdict(asyncio.Lock)
 
 
 async def warn_for_automod(message, reason):
+    await record_shared_audit(
+        "automod_action", message.guild.id, target_id=message.author.id,
+        details=f"{reason} in channel #{message.channel.name}"
+    )
     try:
         await message.delete()
     except discord.HTTPException:
@@ -4615,6 +4658,11 @@ async def _handle_spam_locked(message, config):
         )
     except discord.HTTPException:
         pass
+
+    await record_shared_audit(
+        "anti_spam_action", guild.id, target_id=member.id,
+        details=f"{reason}; strikes: {strike_count}"
+    )
 
     if config.get("slowmode_enabled", True):
         await temporary_slowmode(message.channel)
