@@ -38,9 +38,14 @@ async function initializeDatabase() {
       avatar_hash TEXT,
       first_login_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       last_login_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       login_count BIGINT NOT NULL DEFAULT 1
     )
   `);
+
+  await databasePool.query(
+    "ALTER TABLE website_users ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()"
+  );
 
   await databasePool.query(`
     CREATE TABLE IF NOT EXISTS website_login_events (
@@ -99,6 +104,7 @@ async function recordWebsiteLogin(user) {
        display_name = EXCLUDED.display_name,
        avatar_hash = EXCLUDED.avatar_hash,
        last_login_at = NOW(),
+       last_seen_at = NOW(),
        login_count = website_users.login_count + 1`,
     [userId, username, displayName, avatarHash]
   );
