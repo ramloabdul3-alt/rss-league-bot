@@ -101,13 +101,18 @@ async def initialize_shared_database():
     if shared_db_pool is not None:
         return
 
-    shared_db_pool = await asyncpg.create_pool(
-        dsn=database_url,
-        min_size=1,
-        max_size=3,
-        command_timeout=15,
-        ssl=True
-    )
+    try:
+        shared_db_pool = await asyncpg.create_pool(
+            dsn=database_url,
+            min_size=1,
+            max_size=3,
+            command_timeout=15,
+            ssl=True
+        )
+    except Exception:
+        shared_db_pool = None
+        log.exception("Could not connect to shared PostgreSQL; bot will continue with its private SQLite database.")
+        return
 
     async with shared_db_pool.acquire() as conn:
         await conn.execute("""
