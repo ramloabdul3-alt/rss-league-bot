@@ -51,9 +51,14 @@ async function initializeDatabase() {
     CREATE TABLE IF NOT EXISTS website_login_events (
       id BIGSERIAL PRIMARY KEY,
       discord_user_id VARCHAR(20) NOT NULL REFERENCES website_users(discord_user_id) ON DELETE CASCADE,
+      ip_hash CHAR(64),
       logged_in_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+
+  await databasePool.query(
+    "ALTER TABLE website_login_events ADD COLUMN IF NOT EXISTS ip_hash CHAR(64)"
+  );
 
   await databasePool.query(`
     CREATE TABLE IF NOT EXISTS website_user_guilds (
@@ -87,10 +92,20 @@ async function initializeDatabase() {
   console.log("Private PostgreSQL account storage is ready.");
 }
 
-async function recordWebsiteLogin(user) {
+// Store a keyed hash of the visitor IP, not the raw address.
+const IP_HASH_SECRET = process.env.IP_HASH_SECRET || SESSION_SECRET;
+
+function hashClientIp(ipAddress) {
+  const ip = String(ipAddress || "").trim().toLowerCase();
+  if (!ip || !IP_HASH_SECRET) return null;
+  return crypto.createHmac("sha256", IP_HASH_SECRET).update(ip).digest("hex");
+}
+
+async function recordWebsiteLogin(user, ipAddress) {
   if (!databasePool) throw new Error("PostgreSQL is not configured.");
 
   const userId = String(user.id);
+  const ipHash = hashClientIp(ipAddress);
   const username = cleanText(user.username, 100) || "Unknown";
   const displayName = cleanText(user.global_name || user.username, 100);
   const avatarHash = cleanText(user.avatar, 128) || null;
@@ -110,8 +125,8 @@ async function recordWebsiteLogin(user) {
   );
 
   await databasePool.query(
-    "INSERT INTO website_login_events (discord_user_id) VALUES ($1)",
-    [userId]
+    "INSERT INTO website_login_events (discord_user_id, ip_hash) VALUES ($1, $2)",
+    [userId, ipHash]
   );
 
   await databasePool.query(
@@ -989,7 +1004,7 @@ app.get("/auth/discord/callback", async (req, res) => {
     }
 
     // Save account metadata and login history; never persist OAuth tokens.
-    await recordWebsiteLogin(user);
+    await recordWebsiteLogin(user, req.ip);
 
     req.session.regenerate(sessionError => {
       if (sessionError) {
