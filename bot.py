@@ -2764,8 +2764,7 @@ async def api_custom_commands(request):
              "creator_id": str(row["creator_id"]), "created_at": row["created_at"]}
             for row in rows
         ],
-        "limit_per_server": 50,
-        "limit_per_member": 5
+        "limit_per_server": 50
     })
 
 
