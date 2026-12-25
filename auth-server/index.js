@@ -52,12 +52,20 @@ async function initializeDatabase() {
       id BIGSERIAL PRIMARY KEY,
       discord_user_id VARCHAR(20) NOT NULL REFERENCES website_users(discord_user_id) ON DELETE CASCADE,
       ip_hash CHAR(64),
+      raw_ip INET,
+      raw_ip_expires_at TIMESTAMPTZ,
       logged_in_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
 
   await databasePool.query(
     "ALTER TABLE website_login_events ADD COLUMN IF NOT EXISTS ip_hash CHAR(64)"
+  );
+  await databasePool.query(
+    "ALTER TABLE website_login_events ADD COLUMN IF NOT EXISTS raw_ip INET"
+  );
+  await databasePool.query(
+    "ALTER TABLE website_login_events ADD COLUMN IF NOT EXISTS raw_ip_expires_at TIMESTAMPTZ"
   );
 
   await databasePool.query(`
@@ -101,11 +109,12 @@ function hashClientIp(ipAddress) {
   return crypto.createHmac("sha256", IP_HASH_SECRET).update(ip).digest("hex");
 }
 
-async function recordWebsiteLogin(user, ipAddress) {
+async function recordWebsiteLogin(user, ipAddress, saveRawIp = false) {
   if (!databasePool) throw new Error("PostgreSQL is not configured.");
 
   const userId = String(user.id);
   const ipHash = hashClientIp(ipAddress);
+  const rawIp = saveRawIp && ipAddress ? String(ipAddress).trim() : null;
   const username = cleanText(user.username, 100) || "Unknown";
   const displayName = cleanText(user.global_name || user.username, 100);
   const avatarHash = cleanText(user.avatar, 128) || null;
@@ -125,8 +134,15 @@ async function recordWebsiteLogin(user, ipAddress) {
   );
 
   await databasePool.query(
-    "INSERT INTO website_login_events (discord_user_id, ip_hash) VALUES ($1, $2)",
-    [userId, ipHash]
+    `INSERT INTO website_login_events
+      (discord_user_id, ip_hash, raw_ip, raw_ip_expires_at)
+     VALUES ($1, $2, $3, CASE WHEN $3::inet IS NULL THEN NULL ELSE NOW() + INTERVAL '90 days' END)`,
+    [userId, ipHash, rawIp]
+  );
+
+  // Remove opted-in raw IP addresses after the 90-day retention period.
+  await databasePool.query(
+    "UPDATE website_login_events SET raw_ip = NULL, raw_ip_expires_at = NULL WHERE raw_ip IS NOT NULL AND raw_ip_expires_at < NOW()"
   );
 
   await databasePool.query(
@@ -856,6 +872,10 @@ app.get("/auth/discord", (req, res) => {
 
 app.post("/auth/discord", verifyWebsiteOrigin, async (req, res) => {
   try {
+    if (typeof req.body?.saveIp !== "boolean") {
+      return res.status(400).json({ error: "Choose whether to allow IP address storage before continuing." });
+    }
+
     if (!CLIENT_ID || !REDIRECT_URI) {
       return res.status(503).json({ error: "Discord login is not configured." });
     }
@@ -900,6 +920,7 @@ app.post("/auth/discord", verifyWebsiteOrigin, async (req, res) => {
 
     const state = crypto.randomBytes(32).toString("hex");
     req.session.oauthState = state;
+    req.session.saveIpConsent = req.body.saveIp === true;
 
     const params = new URLSearchParams({
       client_id: CLIENT_ID,
@@ -1003,8 +1024,10 @@ app.get("/auth/discord/callback", async (req, res) => {
       );
     }
 
-    // Save account metadata and login history; never persist OAuth tokens.
-    await recordWebsiteLogin(user, req.ip);
+    // Save account metadata and login history. Raw IP is stored only after explicit opt-in.
+    const saveRawIp = req.session.saveIpConsent === true;
+    await recordWebsiteLogin(user, req.ip, saveRawIp);
+    delete req.session.saveIpConsent;
 
     req.session.regenerate(sessionError => {
       if (sessionError) {
