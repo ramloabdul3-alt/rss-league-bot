@@ -1045,6 +1045,67 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
 .activity-footnote{font-size:11px;margin-top:16px}
 #loadMoreActivityBtn{margin-top:8px}
 @media(max-width:520px){.activity-item{grid-template-columns:1fr}.activity-item time{text-align:left}}
+
+/* Full-width server workspace — RSS League dashboard */
+#dashboard.container{width:min(96%,1800px);max-width:1800px;margin:30px auto}
+#settingsSection.server-workspace{width:100%;max-width:none;margin:18px 0 34px;padding:0;border:0;background:transparent;box-shadow:none}
+.server-workspace-header{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:26px 30px;margin-bottom:20px;min-height:142px;background:linear-gradient(110deg,#171b1a 0%,#1b1d22 62%,#20251f 100%);border:1px solid var(--border);border-radius:14px}
+body.light .server-workspace-header{background:linear-gradient(110deg,#fff 0%,#f4f6f5 62%,#edf4ee 100%)}
+.server-workspace-identity{display:flex;align-items:center;gap:20px;min-width:0}
+.server-workspace-icon{width:76px;height:76px;flex:0 0 76px;object-fit:cover;border-radius:16px;border:1px solid var(--border);background:var(--panel2)}
+.server-workspace-title{min-width:0}
+.server-breadcrumb{font-size:9px;font-weight:800;letter-spacing:1.5px;color:var(--muted);margin-bottom:9px}
+.server-breadcrumb span{padding:0 7px;color:var(--green)}
+.server-workspace-title h1{font-size:clamp(24px,3vw,34px);margin:0 0 5px;overflow-wrap:anywhere}
+.server-workspace-title p{font-size:13px;color:var(--muted)}
+.server-workspace-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.server-live-indicator{display:flex;align-items:center;gap:8px;font-size:9px;font-weight:800;letter-spacing:1px;color:var(--muted);white-space:nowrap}
+.server-live-indicator i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px #68c99a18}
+#settingsSection .settings-access-strip{margin:0 0 20px;padding:12px 16px;min-height:48px}
+#settingsSection .settings-layout{grid-template-columns:270px minmax(0,1fr);gap:24px;margin-top:0;align-items:start}
+#settingsSection .settings-sidebar{position:sticky;top:88px;padding:15px;border-radius:12px;max-height:calc(100vh - 110px);overflow-y:auto}
+#settingsSection .settings-page{min-width:0}
+#settingsSection .settings-page>.panel{min-height:580px;padding:30px 34px;border-radius:13px}
+#settingsSection .settings-page>.panel>h2{font-size:23px;margin-bottom:7px}
+#settingsSection .settings-page>.panel>.muted{font-size:13px;margin-bottom:18px}
+#settingsSection .settings-row{padding:18px 0}
+#settingsSection .settings-row strong{font-size:14px}
+#settingsSection .settings-row p{font-size:12px}
+#settingsSection .message-builder-grid{gap:28px}
+#serverDashboardReactRoot{width:100%}
+.react-settings-nav{display:flex;flex-direction:column;gap:3px}
+.react-nav-group{padding:4px 0 13px;margin-bottom:8px;border-bottom:1px solid var(--border)}
+.react-nav-group:last-child{padding-bottom:0;margin-bottom:0;border:0}
+.react-nav-label{display:block;padding:8px 11px 9px;font-size:9px;letter-spacing:1.35px;font-weight:850;color:var(--muted)}
+.react-nav-button{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:10px 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--muted);text-align:left;font-size:13px;font-weight:650;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.react-nav-button:hover{background:var(--panel2);color:var(--text)}
+.react-nav-button.active{background:#294332;border-color:#3b6848;color:#e1eee4}
+body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;color:#285d3d}
+.react-nav-icon{width:23px;flex:0 0 23px;display:grid;place-items:center;font-size:10px;font-weight:900;color:var(--muted)}
+.react-nav-button.active .react-nav-icon{color:var(--green)}
+.react-nav-mobile-toggle{display:none}
+@media(max-width:900px){
+ #dashboard.container{width:94%}
+ #settingsSection .settings-layout{grid-template-columns:1fr;gap:14px}
+ #settingsSection .settings-sidebar{position:relative;top:auto;max-height:none;overflow:visible}
+ .react-nav-mobile-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px 14px;border:1px solid var(--border);border-radius:9px;background:var(--panel2);color:var(--text);font-weight:750}
+ .react-settings-nav{display:none;margin-top:10px}
+ #settingsSection .settings-sidebar.mobile-open .react-settings-nav{display:flex}
+ #settingsSection .settings-page>.panel{min-height:420px;padding:24px}
+ .server-workspace-header{align-items:flex-start;flex-direction:column;padding:22px}
+ .server-workspace-actions{width:100%;justify-content:space-between}
+}
+@media(max-width:560px){
+ #dashboard.container{width:94%;margin:20px auto}
+ .server-workspace-header{padding:17px;gap:16px}
+ .server-workspace-identity{gap:13px;align-items:flex-start}
+ .server-workspace-icon{width:54px;height:54px;flex-basis:54px;border-radius:12px}
+ .server-workspace-title h1{font-size:22px}
+ .server-workspace-title p{font-size:11px}
+ .server-live-indicator{font-size:8px}
+ #settingsSection .settings-page>.panel{padding:18px;min-height:360px}
+ #settingsSection .settings-layout{gap:12px}
+}
 </style>
 </head>
 
@@ -1167,14 +1228,21 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
   <p id="serverMessage" class="message"></p>
  </section>
 
- <section id="settingsSection" class="panel hidden">
-  <div class="section-heading">
-   <div>
-    <h2 id="settingsTitle">Server settings</h2>
-    <p class="muted">Configure RSS League Security for this server.</p>
+ <section id="settingsSection" class="server-workspace hidden">
+  <header class="server-workspace-header">
+   <div class="server-workspace-identity">
+    <img id="serverWorkspaceIcon" class="server-workspace-icon" src="https://cdn.discordapp.com/embed/avatars/0.png" alt="">
+    <div class="server-workspace-title">
+     <div class="server-breadcrumb">YOUR SERVERS <span>/</span> SERVER WORKSPACE</div>
+     <h1 id="settingsTitle">Server settings</h1>
+     <p>Manage protection, moderation and tools for this Discord server.</p>
+    </div>
    </div>
-   <button id="backBtn" class="btn secondary small">← Servers</button>
-  </div>
+   <div class="server-workspace-actions">
+    <span class="server-live-indicator"><i></i> SERVER CONFIGURATION</span>
+    <button id="backBtn" class="btn secondary">← All servers</button>
+   </div>
+  </header>
 
   <div id="resourceMessage" class="info-note hidden"></div>
   <div class="settings-access-strip">
@@ -1185,35 +1253,8 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
 
   <div class="settings-layout">
    <aside class="settings-sidebar" id="settingsSidebar">
-    <button type="button" class="settings-menu-toggle" id="settingsMenuToggle" aria-expanded="false" aria-controls="settingsNav">
-     <span class="hamburger-lines" aria-hidden="true"><i></i><i></i><i></i></span>
-     <span id="settingsMenuCurrent">Overview</span>
-     <span class="menu-chevron" aria-hidden="true">⌄</span>
-    </button>
-    <nav id="settingsNav">
-     <div class="settings-nav-group">
-      <span class="settings-nav-label">GENERAL</span>
-      <button class="setting-nav active" data-page="overview"><span class="nav-mark">01</span>Overview</button>
-     </div>
-     <div class="settings-nav-group">
-      <span class="settings-nav-label">SECURITY</span>
-      <button class="setting-nav" data-page="automod"><span class="nav-mark">02</span>AutoMod</button>
-      <button class="setting-nav" data-page="spam"><span class="nav-mark">03</span>Spam protection</button>
-      <button class="setting-nav" data-page="links"><span class="nav-mark">04</span>Link protection</button>
-      <button class="setting-nav" data-page="other"><span class="nav-mark">05</span>Security settings</button>
-     </div>
-     <div class="settings-nav-group">
-      <span class="settings-nav-label">MODERATION & TOOLS</span>
-      <button class="setting-nav" data-page="moderation"><span class="nav-mark">06</span>Moderation</button>
-      <button class="setting-nav" data-page="messages"><span class="nav-mark">07</span>Message Builder</button>
-      <button class="setting-nav" data-page="tickets"><span class="nav-mark">08</span>Tickets</button>
-      <button class="setting-nav" data-page="staff"><span class="nav-mark">09</span>Staff roles</button>
-     </div>
-     <div class="settings-nav-group">
-      <span class="settings-nav-label">MONITORING</span>
-      <button class="setting-nav" data-page="activity"><span class="nav-mark">10</span>Activity logs</button>
-     </div>
-    </nav>
+    <div id="serverDashboardReactRoot" aria-label="Server dashboard navigation"></div>
+av>
    </aside>
 
    <div>
@@ -1941,6 +1982,10 @@ function inviteBot(guildId){
 /* SERVER SETTINGS */
 async function openSettings(server){
  currentGuildId=String(server.id);
+ $("serverWorkspaceIcon").src=server.icon
+  ?"https://cdn.discordapp.com/icons/"+server.id+"/"+server.icon+".png"
+  :"https://cdn.discordapp.com/embed/avatars/0.png";
+ $("serverWorkspaceIcon").alt=(server.name||"Discord server")+" icon";
 
  $("settingsTitle").textContent=
   (server.name||"Server")+" — Settings";
@@ -2697,15 +2742,8 @@ document.querySelectorAll(".save-settings").forEach(button=>{
  button.addEventListener("click",saveSettings);
 });
 
-document.querySelectorAll(".setting-nav").forEach(button=>{
- button.addEventListener("click",()=>{
-  showSettingsPage(button.dataset.page);
- });
-});
-
-$("settingsMenuToggle").addEventListener("click",()=>{
- const open=$("settingsSidebar").classList.toggle("mobile-open");
- $("settingsMenuToggle").setAttribute("aria-expanded",String(open));
+document.addEventListener("rss:settings-page-change",event=>{
+ if(event.detail&&event.detail.page)showSettingsPage(event.detail.page);
 });
 
 function showSettingsPage(page){
@@ -2722,6 +2760,7 @@ function showSettingsPage(page){
  $("settingsSidebar").classList.remove("mobile-open");
  $("settingsMenuToggle").setAttribute("aria-expanded","false");
  if(page==="activity")loadActivityLogs(true);
+ window.dispatchEvent(new CustomEvent("rss:settings-page-rendered",{detail:{page}}));
 }
 
 $("refreshActivityBtn").addEventListener("click",()=>loadActivityLogs(true));
@@ -3239,5 +3278,6 @@ if(loginForm){
 /* START */
 startDashboard();
 </script>
+<script type="module" src="/dashboard-shell.js"></script>
 </body>
 </html>
