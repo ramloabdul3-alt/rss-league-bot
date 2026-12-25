@@ -4061,6 +4061,150 @@ async def prefix_automod(ctx):
     )
 
 
+
+@bot.command(name="warn")
+@commands.guild_only()
+@commands.has_guild_permissions(manage_messages=True)
+async def prefix_warn(ctx, member: discord.Member, *, reason: str = "No reason provided"):
+    if member.bot or member.id == ctx.author.id:
+        await ctx.reply("You cannot warn that member.", mention_author=False)
+        return
+    if not can_moderate(ctx.author, member):
+        await ctx.reply("You cannot moderate a member with an equal or higher role.", mention_author=False)
+        return
+    if not bot_can_moderate(ctx.guild, member):
+        await ctx.reply("The bot's role must be higher than that member's role.", mention_author=False)
+        return
+
+    add_warning(ctx.guild.id, member.id, ctx.author.id, reason)
+    await record_shared_audit(
+        "member_warned", ctx.guild.id, actor_id=ctx.author.id,
+        target_id=member.id, details=reason
+    )
+    count = len(get_warnings(ctx.guild.id, member.id))
+    action = ""
+    try:
+        if count == 2:
+            await member.timeout(
+                timedelta(hours=24),
+                reason="Reached two warnings"
+            )
+            await record_shared_audit(
+                "member_timed_out", ctx.guild.id, actor_id=ctx.author.id,
+                target_id=member.id,
+                details="Automatic 24-hour timeout after two warnings"
+            )
+            action = "\nAutomatic action: 24-hour timeout."
+        elif count >= 3:
+            if not ctx.guild.me.guild_permissions.ban_members:
+                action = "\nAutomatic ban could not run: the bot lacks Ban Members permission."
+            else:
+                await ctx.guild.ban(
+                    member, reason="Reached three warnings",
+                    delete_message_seconds=0
+                )
+                await record_shared_audit(
+                    "member_banned", ctx.guild.id, actor_id=ctx.author.id,
+                    target_id=member.id,
+                    details="Automatic ban after three warnings"
+                )
+                action = "\nAutomatic action: Ban."
+    except discord.HTTPException:
+        action = "\nAutomatic punishment could not be completed; check the bot's permissions and role."
+
+    embed = discord.Embed(
+        title="Member Warned",
+        description=(
+            f"Member: {member.mention}\nModerator: {ctx.author.mention}\n"
+            f"Reason: {reason[:1000]}\nWarnings: {count}{action}"
+        ),
+        color=discord.Color.orange()
+    )
+    await ctx.reply(embed=embed, mention_author=False)
+    try:
+        await member.send(
+            f"You received a warning in **{ctx.guild.name}**.\n"
+            f"Reason: {reason[:1000]}\nTotal warnings: {count}{action}"
+        )
+    except discord.HTTPException:
+        pass
+    await send_modlog(ctx.guild, "Warning Issued", embed.description)
+
+
+@bot.command(name="warnings")
+@commands.guild_only()
+@commands.has_guild_permissions(manage_messages=True)
+async def prefix_warnings(ctx, member: discord.Member):
+    rows = get_warnings(ctx.guild.id, member.id)
+    if not rows:
+        await ctx.reply(f"{member.mention} has no warnings.", mention_author=False)
+        return
+    lines = [
+        f"**{i}.** {row['reason'][:300]} — <@{row['moderator_id']}>"
+        for i, row in enumerate(rows, start=1)
+    ]
+    embed = discord.Embed(
+        title=f"Warnings for {member}",
+        description="\n".join(lines)[:4000],
+        color=discord.Color.orange()
+    )
+    await ctx.reply(embed=embed, mention_author=False)
+
+
+@bot.command(name="clearwarnings")
+@commands.guild_only()
+@commands.has_guild_permissions(manage_messages=True)
+async def prefix_clearwarnings(ctx, member: discord.Member):
+    clear_warnings(ctx.guild.id, member.id)
+    await ctx.reply(f"Cleared warnings for {member.mention}.", mention_author=False)
+
+
+@bot.command(name="kick")
+@commands.guild_only()
+@commands.has_guild_permissions(kick_members=True)
+async def prefix_kick(ctx, member: discord.Member, *, reason: str = "No reason provided"):
+    if not can_moderate(ctx.author, member) or not bot_can_moderate(ctx.guild, member):
+        await ctx.reply("You cannot moderate that member. Check role hierarchy.", mention_author=False)
+        return
+    try:
+        await member.kick(reason=reason[:500])
+    except discord.HTTPException:
+        await ctx.reply("Could not kick that member. Check the bot's permissions and role.", mention_author=False)
+        return
+    await record_shared_audit(
+        "member_kicked", ctx.guild.id, actor_id=ctx.author.id,
+        target_id=member.id, details=reason
+    )
+    await ctx.reply(f"Kicked **{member}**. Reason: {reason[:1000]}", mention_author=False)
+    await send_modlog(
+        ctx.guild, "Member Kicked",
+        f"Member: {member}\nModerator: {ctx.author}\nReason: {reason[:1000]}"
+    )
+
+
+@bot.command(name="ban")
+@commands.guild_only()
+@commands.has_guild_permissions(ban_members=True)
+async def prefix_ban(ctx, member: discord.Member, *, reason: str = "No reason provided"):
+    if not can_moderate(ctx.author, member) or not bot_can_moderate(ctx.guild, member):
+        await ctx.reply("You cannot moderate that member. Check role hierarchy.", mention_author=False)
+        return
+    try:
+        await ctx.guild.ban(member, reason=reason[:500], delete_message_seconds=0)
+    except discord.HTTPException:
+        await ctx.reply("Could not ban that member. Check the bot's permissions and role.", mention_author=False)
+        return
+    await record_shared_audit(
+        "member_banned", ctx.guild.id, actor_id=ctx.author.id,
+        target_id=member.id, details=reason
+    )
+    await ctx.reply(f"Banned **{member}**. Reason: {reason[:1000]}", mention_author=False)
+    await send_modlog(
+        ctx.guild, "Member Banned",
+        f"Member: {member}\nModerator: {ctx.author}\nReason: {reason[:1000]}"
+    )
+
+
 # =====================================================
 # COMPANION MODE — OPT-IN, FRIENDLY CHAT ONLY
 # =====================================================
@@ -4540,7 +4684,7 @@ async def warn(
             )
             action = "\nAutomatic action: 24-hour timeout."
 
-        elif count == 3:
+        elif count >= 3:
             await guild.ban(
                 member,
                 reason="Reached three warnings",
