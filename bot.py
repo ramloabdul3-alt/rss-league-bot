@@ -2463,15 +2463,23 @@ async def api_send_custom_message(request):
     if not isinstance(channel, (discord.TextChannel, discord.Thread)):
         return web.json_response({"error": "Choose a text channel in this server."}, status=400)
 
-    permissions = channel.permissions_for(guild.me)
-    if not permissions.send_messages or not permissions.embed_links:
-        return web.json_response({
-            "error": "The bot needs Send Messages and Embed Links permissions in that channel."
-        }, status=403)
-
     try:
         embed = build_custom_message_embed(template)
         view = build_custom_message_view(template)
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+
+    permissions = channel.permissions_for(guild.me)
+    if not permissions.send_messages:
+        return web.json_response({
+            "error": "The bot needs Send Messages permission in that channel."
+        }, status=403)
+    if embed is not None and not permissions.embed_links:
+        return web.json_response({
+            "error": "The bot needs Embed Links permission for this message."
+        }, status=403)
+
+    try:
         allowed_mentions = discord.AllowedMentions.none()
         if template["format"] == "v2":
             layout = make_rss_component_layout(
