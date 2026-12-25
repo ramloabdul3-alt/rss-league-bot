@@ -1752,6 +1752,154 @@ async def outage_channel(interaction: discord.Interaction, channel: discord.Text
 
 
 
+@bot.tree.command(
+    name="security-check",
+    description="Audit this server's security settings and risky role permissions."
+)
+@app_commands.checks.has_permissions(manage_guild=True)
+async def security_check(interaction: discord.Interaction):
+    """Read-only security audit. It never changes server settings or roles."""
+    guild = interaction.guild
+    if guild is None:
+        await interaction.response.send_message(
+            "Run this command inside a server.", ephemeral=True
+        )
+        return
+
+    await interaction.response.defer(ephemeral=True, thinking=True)
+
+    everyone = guild.default_role
+    everyone_permissions = everyone.permissions
+    dangerous_permissions = (
+        ("Administrator", "administrator"),
+        ("Manage Server", "manage_guild"),
+        ("Manage Roles", "manage_roles"),
+        ("Manage Channels", "manage_channels"),
+        ("Manage Webhooks", "manage_webhooks"),
+        ("Ban Members", "ban_members"),
+        ("Kick Members", "kick_members"),
+        ("Mention Everyone", "mention_everyone"),
+    )
+    everyone_risks = [
+        label for label, attribute in dangerous_permissions
+        if getattr(everyone_permissions, attribute, False)
+    ]
+
+    risky_roles = []
+    administrator_roles = []
+    for role in sorted(guild.roles, key=lambda item: item.position, reverse=True):
+        if role.is_default() or role.managed:
+            continue
+        active = [
+            label for label, attribute in dangerous_permissions
+            if getattr(role.permissions, attribute, False)
+        ]
+        if role.permissions.administrator:
+            administrator_roles.append(role)
+        if active:
+            risky_roles.append((role, active))
+
+    verification_names = {
+        "none": "None",
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "highest": "Highest",
+    }
+    verification_value = getattr(guild.verification_level, "name", str(guild.verification_level))
+    verification_label = verification_names.get(verification_value.lower(), verification_value.title())
+    mfa_value = getattr(guild.mfa_level, "value", int(guild.mfa_level))
+    mfa_enabled = mfa_value > 0
+
+    findings = []
+    if everyone_risks:
+        findings.append(
+            "Everyone role has powerful permissions: " + ", ".join(everyone_risks)
+        )
+    if administrator_roles:
+        role_names = ", ".join(
+            discord.utils.escape_markdown(role.name) for role in administrator_roles[:8]
+        )
+        findings.append(
+            f"{len(administrator_roles)} role(s) have Administrator: {role_names}"
+        )
+    if verification_value.lower() in {"none", "low"}:
+        findings.append(
+            f"Verification level is {verification_label}; consider Medium or higher."
+        )
+    if not mfa_enabled:
+        findings.append(
+            "Server does not require 2FA for moderation actions; enable it in Server Settings."
+        )
+
+    embed = discord.Embed(
+        title=f"RSS League Security Check • {guild.name}",
+        description=(
+            "Read-only server security review. No roles or settings were changed."
+        ),
+        color=(
+            discord.Color.red() if everyone_risks or administrator_roles
+            else discord.Color.orange() if findings
+            else discord.Color.green()
+        ),
+        timestamp=discord.utils.utcnow()
+    )
+    embed.add_field(
+        name="Server protection",
+        value=(
+            f"Verification level: **{verification_label}**\n"
+            f"2FA moderation requirement: **{'Enabled' if mfa_enabled else 'Not enabled'}**"
+        ),
+        inline=False
+    )
+    embed.add_field(
+        name="Everyone role",
+        value=(
+            "No high-impact permissions detected."
+            if not everyone_risks else ", ".join(everyone_risks)
+        ),
+        inline=False
+    )
+
+    if risky_roles:
+        role_lines = []
+        for role, active in risky_roles[:8]:
+            role_lines.append(
+                f"• **{discord.utils.escape_markdown(role.name)[:80]}** — "
+                f"{', '.join(active[:5])}"
+            )
+        if len(risky_roles) > 8:
+            role_lines.append(f"• And {len(risky_roles) - 8} more role(s).")
+        embed.add_field(
+            name=f"Roles with powerful permissions ({len(risky_roles)})",
+            value="\n".join(role_lines)[:1024],
+            inline=False
+        )
+    else:
+        embed.add_field(
+            name="Role permissions",
+            value="No high-impact permissions detected on non-managed roles.",
+            inline=False
+        )
+
+    embed.add_field(
+        name="Recommendations",
+        value=(
+            "\n".join(f"• {finding}" for finding in findings)[:1024]
+            if findings else "No obvious high-priority issues were detected. Review role access regularly."
+        ),
+        inline=False
+    )
+    embed.set_footer(
+        text="A configuration check, not a guarantee • Review permissions before changing them"
+    )
+    await interaction.followup.send(
+        view=make_rss_component_layout(embed=embed),
+        ephemeral=True,
+        allowed_mentions=discord.AllowedMentions.none()
+    )
+
+
 # =====================================================
 # DASHBOARD API AUTHENTICATION
 # =====================================================
