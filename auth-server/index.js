@@ -222,7 +222,7 @@ app.use(cors({
   allowedHeaders: ["Content-Type"]
 }));
 
-app.use(express.json({ limit: "100kb" }));
+app.use(express.json({ limit: "512kb" }));
 
 const redisClient = process.env.REDIS_URL
   ? createClient({ url: process.env.REDIS_URL })
@@ -1329,6 +1329,7 @@ app.put(
 
 app.post(
   "/api/dashboard/guilds/:guildId/messages/send",
+  rateLimit({ windowMs: 60000, max: 10 }),
   requireLogin,
   verifyWebsiteOrigin,
   async (req, res) => {
