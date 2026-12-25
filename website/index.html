@@ -1127,7 +1127,7 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
    <strong id="protectedCount">—</strong>
   </div>
   <div class="stat-card">
-   <span>Members across protected servers</span>
+   <span>Members across all protected servers</span>
    <strong id="memberCount">—</strong>
    <span id="memberNote" style="display:block;margin-top:6px"></span>
   </div>
@@ -1673,6 +1673,13 @@ async function startDashboard(){
 
 /* SERVER LIST AND MEMBER COUNTS */
 const lastGood=new Map();
+let cachedNetworkMemberCount=null;
+let cachedNetworkMemberCountPartial=false;
+let cachedNetworkMemberCountStale=false;
+let cachedNetworkMemberCountKnownServers=0;
+let cachedNetworkMemberCountUnavailableServers=0;
+let cachedNetworkMemberCountServerTotal=0;
+let cachedNetworkMemberCountUpdatedAt=null;
 let loadingServers=null,lastServerFetch=0;
 
 function cleanCount(v){
@@ -1695,17 +1702,16 @@ function countText(i){
 }
 
 function renderMemberTotals(){
- const infos=cachedServers.filter(s=>s.botInstalled).map(countInfo);
- const known=infos.filter(i=>i.count!==null);
- if(!known.length){
-  $("memberCount").textContent=infos.length?"Unavailable":"—";
-  $("memberNote").textContent="";
+ const total=cachedNetworkMemberCount;
+ if(total===null){
+  $("memberCount").textContent=cachedNetworkMemberCountServerTotal?"Unavailable":"—";
+  $("memberNote").textContent=cachedNetworkMemberCountServerTotal?"Member counts are unavailable":"";
  }else{
-  $("memberCount").textContent=known.reduce((t,i)=>t+i.count,0).toLocaleString();
-  const missing=infos.length-known.length;
-  $("memberNote").textContent=missing?`Partial: ${missing} server(s) unavailable`
-   :known.some(i=>i.outdated)?"Some counts may be outdated"
-   :"Updated "+new Date().toLocaleTimeString();
+  $("memberCount").textContent=total.toLocaleString();
+  $("memberNote").textContent=cachedNetworkMemberCountUnavailableServers>0
+   ?`Partial: ${cachedNetworkMemberCountUnavailableServers} server(s) unavailable`
+   :cachedNetworkMemberCountStale?"Some counts may be outdated"
+   :"All bot servers • Updated "+(cachedNetworkMemberCountUpdatedAt?new Date(cachedNetworkMemberCountUpdatedAt).toLocaleTimeString():"just now");
  }
  renderOverviewMembers();
 }
@@ -1726,6 +1732,13 @@ async function fetchServers(){
  try{
   const data=await api("/api/servers");
   cachedServers=Array.isArray(data.servers)?data.servers:[];
+  cachedNetworkMemberCount=cleanCount(data.networkMemberCount);
+  cachedNetworkMemberCountPartial=data.networkMemberCountPartial===true;
+  cachedNetworkMemberCountStale=data.networkMemberCountStale===true;
+  cachedNetworkMemberCountKnownServers=Number(data.networkMemberCountKnownServers)||0;
+  cachedNetworkMemberCountUnavailableServers=Number(data.networkMemberCountUnavailableServers)||0;
+  cachedNetworkMemberCountServerTotal=Number(data.networkMemberCountServerTotal)||0;
+  cachedNetworkMemberCountUpdatedAt=data.networkMemberCountUpdatedAt||null;
   lastServerFetch=Date.now();
   $("serverCount").textContent=cachedServers.length;
   $("protectedCount").textContent=cachedServers.filter(s=>s.botInstalled).length;
