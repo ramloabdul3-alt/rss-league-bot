@@ -2205,8 +2205,8 @@ def validate_message_template(payload):
         raise ValueError("Colour must be a six-digit hex value.")
     if not valid_https_url(image) or not valid_https_url(thumbnail):
         raise ValueError("Images must use secure HTTPS URLs.")
-    if not isinstance(fields, list) or len(fields) > 5:
-        raise ValueError("Use no more than five fields.")
+    if not isinstance(fields, list) or len(fields) > 25:
+        raise ValueError("Use no more than 25 fields.")
     if not isinstance(buttons, list) or len(buttons) > 5:
         raise ValueError("Use no more than five link buttons.")
 
