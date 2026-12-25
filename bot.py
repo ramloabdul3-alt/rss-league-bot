@@ -4715,7 +4715,7 @@ async def handle_rss_help_dm(message):
     # An explicit image-edit request uses Photoroom Sandbox. Ordinary image
     # questions continue through the existing Groq vision-review path.
     if image_attachments and re.search(
-        r"\\b(edit|remove|erase|background|shadow|thumbnail|transparent|make|change|replace)\\b",
+        r"\b(edit|remove|erase|background|shadow|thumbnail|transparent|make|change|replace)\b",
         question or "",
         re.IGNORECASE
     ):
