@@ -414,15 +414,32 @@ def contains_blocked_link(content):
     return False
 
 
+def normalize_blocked_text(value):
+    """Normalize Unicode, invisible formatting marks and whitespace for AutoMod matching."""
+    import unicodedata
+    text = unicodedata.normalize("NFKC", str(value or "")).casefold()
+    text = re.sub(r"[\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]", "", text)
+    return re.sub(r"\\s+", " ", text).strip()
+
+
 def contains_blocked_phrase(content, phrases):
-    text = str(content or "")
-    for phrase in phrases if isinstance(phrases, list) else []:
-        term = str(phrase or "").strip()
-        if term and re.search(
-            r"(?<!\w)" + re.escape(term) + r"(?!\w)",
-            text,
-            re.IGNORECASE
-        ):
+    text = normalize_blocked_text(content)
+    if not text:
+        return False
+
+    if isinstance(phrases, str):
+        phrases = phrases.splitlines()
+    if not isinstance(phrases, (list, tuple, set)):
+        return False
+
+    for phrase in phrases:
+        term = normalize_blocked_text(phrase)
+        if not term:
+            continue
+
+        # Match whole words/phrases, allowing flexible whitespace.
+        pattern = re.escape(term).replace(r"\\ ", r"\\s+")
+        if re.search(r"(?<!\\w)" + pattern + r"(?!\\w)", text):
             return True
     return False
 
@@ -2095,14 +2112,17 @@ async def api_update_settings(request):
                 config[key] = value
 
         elif key == "blocked_words":
+            # Accept arrays and newline-separated text from dashboard clients.
+            if isinstance(value, str):
+                value = value.splitlines()
             if isinstance(value, list) and len(value) <= 100:
                 clean_words = []
                 seen_words = set()
                 for item in value:
                     if not isinstance(item, str):
                         continue
-                    phrase = item.strip()
-                    folded = phrase.casefold()
+                    phrase = re.sub(r"\\s+", " ", item).strip()
+                    folded = normalize_blocked_text(phrase)
                     if 1 <= len(phrase) <= 80 and folded not in seen_words:
                         clean_words.append(phrase)
                         seen_words.add(folded)
