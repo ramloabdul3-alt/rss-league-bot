@@ -1042,6 +1042,36 @@ app.get("/api/me", (req, res) => {
   });
 });
 
+// Summarize member counts across every server the bot is currently in.
+// This is intentionally separate from the logged-in user's manageable server list.
+function summarizeBotMemberCounts(bot) {
+  let total = 0;
+  let known = 0;
+  let unavailable = 0;
+  let stale = Boolean(bot.stale);
+
+  for (const info of bot.map.values()) {
+    if (!info || info.count === null) {
+      unavailable++;
+      continue;
+    }
+
+    total += info.count;
+    known++;
+    if (info.carried) stale = true;
+  }
+
+  return {
+    member_count: known > 0 ? total : null,
+    member_count_partial: unavailable > 0,
+    member_count_stale: stale,
+    member_count_known_servers: known,
+    member_count_unavailable_servers: unavailable,
+    member_count_server_total: bot.map.size,
+    updated_at: new Date(bot.fetchedAt).toISOString()
+  };
+}
+
 // ==========================================
 // MANAGEABLE SERVERS
 // ==========================================
@@ -1089,7 +1119,16 @@ app.get("/api/servers", requireLogin, async (req, res) => {
       };
     });
 
-    res.json({ servers });
+    res.json({
+      servers,
+      networkMemberCount: summarizeBotMemberCounts(bot).member_count,
+      networkMemberCountPartial: summarizeBotMemberCounts(bot).member_count_partial,
+      networkMemberCountStale: summarizeBotMemberCounts(bot).member_count_stale,
+      networkMemberCountKnownServers: summarizeBotMemberCounts(bot).member_count_known_servers,
+      networkMemberCountUnavailableServers: summarizeBotMemberCounts(bot).member_count_unavailable_servers,
+      networkMemberCountServerTotal: summarizeBotMemberCounts(bot).member_count_server_total,
+      networkMemberCountUpdatedAt: summarizeBotMemberCounts(bot).updated_at
+    });
 
   } catch (error) {
     sendError(res, error);
@@ -1108,42 +1147,20 @@ app.get(
       const userGuilds = await getUserGuilds(req);
       const manageable = userGuilds.filter(canManageGuild);
       const bot = await getBotGuilds();
-
-      let total = 0;
-      let known = 0;
-      let unavailable = 0;
-      let installed = 0;
-      let stale = false;
-
-      for (const guild of manageable) {
-        const info = bot.map.get(String(guild.id));
-
-        if (!info) continue;
-
-        installed++;
-
-        if (info.count === null) {
-          unavailable++;
-          continue;
-        }
-
-        total += info.count;
-        known++;
-
-        if (bot.stale || info.carried) {
-          stale = true;
-        }
-      }
+      const network = summarizeBotMemberCounts(bot);
 
       res.json({
         server_count: manageable.length,
-        protected_count: installed,
-        member_count: known ? total : null,
-        member_count_partial: unavailable > 0,
-        member_count_stale: stale,
-        updated_at: new Date(bot.fetchedAt).toISOString()
+        protected_count: manageable.filter(guild => bot.map.has(String(guild.id))).length,
+        member_count: network.member_count,
+        member_count_partial: network.member_count_partial,
+        member_count_stale: network.member_count_stale,
+        member_count_known_servers: network.member_count_known_servers,
+        member_count_unavailable_servers: network.member_count_unavailable_servers,
+        member_count_server_total: network.member_count_server_total,
+        member_count_scope: "all_bot_servers",
+        updated_at: network.updated_at
       });
-
     } catch (error) {
       sendError(res, error);
     }
