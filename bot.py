@@ -4548,9 +4548,17 @@ class CompanionStartView(discord.ui.View):
             )
             if saved_memory:
                 start_text += " I found your saved memory and will use it to continue naturally. Use /companion-memory anytime to review or delete it."
+            start_embed = discord.Embed(
+                title="RSS League Security • Companion Mode",
+                description=start_text,
+                colour=discord.Colour.from_rgb(104, 201, 154)
+            )
+            start_embed.set_footer(text="You control when this chat stops.")
             await interaction.user.send(
-                start_text,
-                view=CompanionStopView(self.user_id)
+                view=make_rss_component_layout(
+                    embed=start_embed,
+                    legacy_view=CompanionStopView(self.user_id)
+                )
             )
         except discord.Forbidden:
             companion_active.discard(self.user_id)
@@ -5370,12 +5378,28 @@ def rss_help_retry_message(seconds):
 
 
 async def send_rss_help_reply(message, content):
+    """Send DM assistant answers in a responsive, branded Components V2 card.
+
+    Discord handles the layout on both mobile and desktop clients. The card
+    deliberately uses natural-width text and no device-specific positioning.
+    """
     content = (content or "").strip()
     if not content:
         content = "I couldn't prepare a reply. Please try again."
-    # Discord messages are limited to 2,000 characters.
-    for start in range(0, len(content), 1900):
-        await message.channel.send(content[start:start + 1900])
+
+    # Keep each TextDisplay safely below Discord's component text limit.
+    # Preserve the existing answer text and Markdown formatting.
+    for start in range(0, len(content), 3500):
+        page = content[start:start + 3500]
+        embed = discord.Embed(
+            title="RSS League Security",
+            description=page,
+            colour=discord.Colour.from_rgb(104, 201, 154)
+        )
+        embed.set_footer(text="RSS Help Assistant")
+        await message.channel.send(
+            view=make_rss_component_layout(embed=embed)
+        )
 
 
 async def process_photoroom_edit(message, question, image_attachments):
@@ -5911,11 +5935,21 @@ async def handle_rss_help_dm(message):
         await send_rss_help_reply(message, answer)
         if is_companion and user_id not in companion_memory_prompted and len(history) >= 2:
             companion_memory_prompted.add(user_id)
+            memory_embed = discord.Embed(
+                title="Companion Mode • Memory",
+                description=(
+                    "Would you like to save a short memory of this chat so we can continue "
+                    "next time? **Nothing is saved unless you choose an option below.**\n\n"
+                    "Choose 24 hours, 30 days, or until you delete it."
+                ),
+                colour=discord.Colour.from_rgb(104, 201, 154)
+            )
+            memory_embed.set_footer(text="RSS League Security • Your choice")
             await message.channel.send(
-                "Would you like me to save a short memory of this chat so we can continue "
-                "next time? Nothing is saved unless you choose an option below. "
-                "You can keep it for 24 hours, 30 days, or until you delete it.",
-                view=CompanionMemoryConsentView(user_id)
+                view=make_rss_component_layout(
+                    embed=memory_embed,
+                    legacy_view=CompanionMemoryConsentView(user_id)
+                )
             )
 
     except asyncio.TimeoutError:
