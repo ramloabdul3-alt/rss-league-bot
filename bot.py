@@ -4461,8 +4461,7 @@ async def handle_rss_help_dm(message):
     if report_id:
         try:
             await message.channel.send(
-                "This message was flagged and reported for review. "
-                "The AI assistant will not respond to it."
+                "This message has been blocked."
             )
         except discord.HTTPException:
             pass
@@ -4632,8 +4631,7 @@ async def handle_rss_help_dm(message):
     if transcript_report_id:
         try:
             await message.channel.send(
-                "This voice message was flagged and reported for review. "
-                "The AI assistant will not respond to it."
+                "This message has been blocked."
             )
         except discord.HTTPException:
             pass
