@@ -1529,13 +1529,16 @@ app.patch(
           !body.blocked_word_rules.every((rule) =>
             rule && typeof rule === "object" && !Array.isArray(rule) &&
             typeof rule.phrase === "string" && rule.phrase.trim().length >= 1 && rule.phrase.trim().length <= 80 &&
-            typeof rule.message === "string" && rule.message.trim().length >= 1 && rule.message.trim().length <= 500
+            typeof rule.message === "string" && rule.message.trim().length >= 1 && rule.message.trim().length <= 500 &&
+            (rule.enabled === undefined || typeof rule.enabled === "boolean")
           )) {
           return res.status(400).json({error:"Each AutoMod rule needs a phrase (1–80 characters) and warning message (1–500 characters)."});
         }
         const seenRules = new Set();
         settings.blocked_word_rules = body.blocked_word_rules.map((rule) => ({
-          phrase: rule.phrase.trim().replace(/\s+/g, " "), message: rule.message.trim()
+          phrase: rule.phrase.trim().replace(/\s+/g, " "),
+          message: rule.message.trim(),
+          enabled: rule.enabled !== false
         })).filter((rule) => {
           const normalized = rule.phrase.normalize("NFKC").toLocaleLowerCase();
           if (seenRules.has(normalized)) return false;
@@ -1547,7 +1550,9 @@ app.patch(
       const arrayKeys = [
         "allowed_link_channels",
         "staff_role_ids",
-        "ticket_staff_roles"
+        "ticket_staff_roles",
+        "automod_exempt_role_ids",
+        "automod_exempt_channel_ids"
       ];
 
       for (const key of arrayKeys) {
