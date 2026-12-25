@@ -1196,14 +1196,14 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
       <button class="setting-nav active" data-page="overview"><span class="nav-mark">01</span>Overview</button>
      </div>
      <div class="settings-nav-group">
-      <span class="settings-nav-label">PROTECTION</span>
+      <span class="settings-nav-label">SECURITY</span>
       <button class="setting-nav" data-page="automod"><span class="nav-mark">02</span>AutoMod</button>
       <button class="setting-nav" data-page="spam"><span class="nav-mark">03</span>Spam protection</button>
       <button class="setting-nav" data-page="links"><span class="nav-mark">04</span>Link protection</button>
       <button class="setting-nav" data-page="other"><span class="nav-mark">05</span>Security settings</button>
      </div>
      <div class="settings-nav-group">
-      <span class="settings-nav-label">MANAGEMENT</span>
+      <span class="settings-nav-label">MODERATION & TOOLS</span>
       <button class="setting-nav" data-page="moderation"><span class="nav-mark">06</span>Moderation</button>
       <button class="setting-nav" data-page="messages"><span class="nav-mark">07</span>Message Builder</button>
       <button class="setting-nav" data-page="tickets"><span class="nav-mark">08</span>Tickets</button>
@@ -1489,7 +1489,10 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
 
     <section class="settings-page" data-section="other">
      <div class="panel">
-      <h2>Security settings</h2>
+      <h2>Server security</h2>
+      <p class="muted">Independent protection modules for server integrity and unusual activity.</p>
+      <div class="message-builder-subsection">
+       <h3>Raid and join protection</h3>
       <div class="settings-row">
        <div>
         <strong>Anti-nuke alerts</strong>
@@ -1505,6 +1508,9 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
       <input id="raidJoinLimit" class="field" type="number" min="2" max="100">
       <label class="field-label" for="raidWindow">Join detection window (seconds)</label>
       <input id="raidWindow" class="field" type="number" min="5" max="600">
+      </div>
+      <div class="message-builder-subsection">
+       <h3>Server change monitoring</h3>
       <div class="settings-row">
        <div><strong>Webhook protection</strong><p>Alert when a webhook is created, changed or deleted.</p></div>
        <input id="antiWebhook" class="switch" type="checkbox">
@@ -1525,6 +1531,9 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
       <input id="threadLimit" class="field" type="number" min="2" max="100">
       <label class="field-label" for="threadWindow">Thread detection window (seconds)</label>
       <input id="threadWindow" class="field" type="number" min="5" max="600">
+      </div>
+      <div class="message-builder-subsection">
+       <h3>Community activity protection</h3>
       <div class="settings-row">
        <div><strong>Excessive-pinning protection</strong><p>Monitor unusual message-pinning activity by staff members.</p></div>
        <input id="antiPinSpam" class="switch" type="checkbox">
@@ -1533,6 +1542,7 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
       <input id="pinLimit" class="field" type="number" min="2" max="100">
       <label class="field-label" for="pinWindow">Pin detection window (seconds)</label>
       <input id="pinWindow" class="field" type="number" min="5" max="600">
+      </div>
       <div class="info-note">
        Security monitoring requires the bot to have <strong>View Audit Log</strong> permission. These protections send alerts for staff review; they do not automatically ban members or lock down the server.
       </div>
