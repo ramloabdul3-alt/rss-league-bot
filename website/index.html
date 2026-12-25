@@ -1540,12 +1540,12 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 
     <section class="settings-page" data-section="customcommands">
      <div class="panel">
-      <div class="section-heading"><div><h2>Custom Commands</h2><p class="muted">Create reusable text commands for this server, just like Sapphire. Members can create and manage their own commands from this page.</p></div><span class="badge">50 per server</span></div>
+      <div class="section-heading"><div><h2>Custom Commands</h2><p class="muted">Create reusable text commands for this server. Only the server owner and members with Administrator or Manage Server permission can manage them. Everyone can use the commands.</p></div><span class="badge">50 per server</span></div>
       <div class="message-builder-subsection">
        <h3>Create a command</h3>
        <label class="field-label" for="customCommandName">Command name</label>
        <input id="customCommandName" class="field" maxlength="32" placeholder="e.g. socials">
-       <p class="field-help">Use 2–32 letters, numbers, hyphens or underscores. Members run it with the server’s configured prefix, followed by the command name.</p>
+       <p class="field-help">Use 2–32 letters, numbers, hyphens or underscores. Members run commands with the server’s configured prefix.</p>
        <label class="field-label" for="customCommandResponse">Command response</label>
        <textarea id="customCommandResponse" class="field" maxlength="1800" placeholder="Write the message the bot should send..."></textarea>
        <div class="actions"><button id="createCustomCommandBtn" class="btn green" type="button">Create command</button><button id="refreshCustomCommandsBtn" class="btn secondary" type="button">Refresh list</button></div>
@@ -1555,7 +1555,7 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
        <div class="section-heading"><h3>Commands in this server</h3><span id="customCommandsCount" class="badge">0 / 50</span></div>
        <div id="customCommandsList" class="activity-list" aria-live="polite"><p class="muted">Choose Custom Commands to load the list.</p></div>
       </div>
-      <p class="field-help">Every server member can create up to 5 commands. You can delete your own commands; server managers can remove any command. Commands use this server's custom prefix.</p>
+      <p class="field-help">Only the server owner and server managers can create or delete commands. All server members can use them with the configured prefix.</p>
      </div>
     </section>
 
@@ -2760,6 +2760,8 @@ async function loadCustomCommands(){
   const data=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/custom-commands");
   const commands=Array.isArray(data.commands)?data.commands:[];
   $("customCommandsCount").textContent=commands.length+" / "+(data.limit_per_server||50);
+  const createSection=$("customCommandName").closest(".message-builder-subsection");
+  createSection.hidden=data.can_manage!==true;
   list.replaceChildren();
   if(!commands.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No custom commands have been created yet.";list.append(empty);}
   commands.forEach(command=>{
@@ -2767,15 +2769,10 @@ async function loadCustomCommands(){
    const details=document.createElement("div");
    const name=document.createElement("strong");name.textContent=command.name;
    const response=document.createElement("p");response.textContent=command.response;
-   const creator=document.createElement("p");creator.className="field-help";creator.textContent=String(command.creator_id)===String(data.viewer_id)?"Created by you":"Created by Discord member "+command.creator_id;
-   details.append(name,response,creator);
+   details.append(name,response);
    const remove=document.createElement("button");remove.type="button";remove.className="btn danger small";remove.textContent="Delete";
-   if(data.can_manage===true||String(command.creator_id)===String(data.viewer_id)){
-    remove.addEventListener("click",()=>deleteCustomCommand(command.name));
-    row.append(details,remove);
-   }else{
-    row.append(details);
-   }
+   remove.addEventListener("click",()=>deleteCustomCommand(command.name));
+   row.append(details,remove);
    list.append(row);
   });
   status.textContent=commands.length+" custom command(s) loaded.";
