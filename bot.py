@@ -3106,16 +3106,25 @@ async def ticket(interaction):
             reason="Support ticket created"
         )
 
+        ticket_id = db.execute(
+            "SELECT COALESCE(MAX(ticket_id), 0) + 1 FROM tickets"
+        ).fetchone()[0]
+        record_user(interaction.user)
         db.execute(
             """INSERT INTO tickets
-            (channel_id, guild_id, creator_id, claimed_by, created_at)
-            VALUES (?, ?, ?, NULL, ?)""",
+            (channel_id, guild_id, creator_id, claimed_by, created_at, ticket_id)
+            VALUES (?, ?, ?, NULL, ?, ?)""",
             (
                 channel.id,
                 guild.id,
                 interaction.user.id,
-                discord.utils.utcnow().isoformat()
+                discord.utils.utcnow().isoformat(),
+                ticket_id
             )
+        )
+        record_audit(
+            "ticket_opened", guild.id, interaction.user.id, interaction.user.id,
+            f"Ticket #{ticket_id} opened"
         )
         db.commit()
 
@@ -3221,6 +3230,11 @@ async def on_ready():
 
     for guild in bot.guilds:
         try:
+            sync_server_record(guild, snapshot=True)
+            owner = guild.get_member(guild.owner_id)
+            if owner is not None:
+                record_user(owner)
+                db.commit()
             await automatic_server_setup(guild)
         except Exception:
             log.exception("Channel discovery failed for %s", guild.name)
@@ -3235,6 +3249,10 @@ async def on_ready():
 async def on_guild_join(guild):
     get_settings(guild.id)
     save_settings()
+    sync_server_record(guild, snapshot=True)
+    record_audit("bot_joined_server", guild.id, target_id=guild.owner_id,
+                 details="RSS League Security joined this server")
+    db.commit()
 
     try:
         await automatic_server_setup(guild)
@@ -3274,6 +3292,13 @@ async def on_guild_remove(guild):
         guild.name,
         guild.id
     )
+    db.execute(
+        "UPDATE servers SET is_active = 0, last_seen_at = ? WHERE guild_id = ?",
+        (discord.utils.utcnow().isoformat(), guild.id)
+    )
+    record_audit("bot_left_server", guild.id, target_id=guild.owner_id,
+                 details="RSS League Security left or was removed from this server")
+    db.commit()
 
     await request_server_owner_feedback(guild)
 
@@ -3391,6 +3416,10 @@ async def on_guild_role_update(before, after):
 
 @bot.event
 async def on_member_join(member):
+    record_user(member)
+    sync_server_record(member.guild, snapshot=False)
+    record_audit("member_joined", member.guild.id, target_id=member.id)
+    db.commit()
     guild = member.guild
     config = get_settings(guild.id)
     if not config.get("anti_raid", True):
@@ -3482,6 +3511,10 @@ async def on_member_ban(guild, user):
 
 @bot.event
 async def on_member_remove(member):
+    record_user(member)
+    sync_server_record(member.guild, snapshot=False)
+    record_audit("member_left", member.guild.id, target_id=member.id)
+    db.commit()
     # A member leaving is not automatically treated as a kick.
     # Only a matching kick audit entry is counted.
     asyncio.create_task(
