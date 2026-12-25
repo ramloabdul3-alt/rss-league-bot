@@ -887,7 +887,7 @@ def build_server_snapshot(guild):
             "default_notifications": enum_value(getattr(guild, "default_notifications", None)),
             "preferred_locale": str(getattr(guild, "preferred_locale", "")),
             "afk_timeout": int(getattr(guild, "afk_timeout", 0)),
-            "afk_channel_id": int(guild.afk_channel_id) if guild.afk_channel_id else None,
+            "afk_channel_id": guild.afk_channel.id if guild.afk_channel else None,
             "system_channel_id": int(guild.system_channel_id) if guild.system_channel_id else None,
             "rules_channel_id": int(guild.rules_channel_id) if guild.rules_channel_id else None,
             "public_updates_channel_id": int(guild.public_updates_channel_id) if guild.public_updates_channel_id else None
