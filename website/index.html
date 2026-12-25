@@ -2619,12 +2619,16 @@ async function sendCustomMessage(){
  button.disabled=true;
  status.textContent="Sending message...";
  try{
-  await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/messages/send",{
+  const result=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/messages/send",{
    method:"POST",
    body:JSON.stringify({...payload,channel_id:channelId})
   });
-  status.textContent="Message sent successfully.";
-  toast("Message sent to Discord.");
+  if(result.format!==payload.format){
+   status.textContent="Format mismatch: selected "+payload.format.toUpperCase()+" but the bot reported "+String(result.format||"unknown").toUpperCase()+". Please redeploy the latest bot version.";
+   return;
+  }
+  status.textContent="Message sent as "+result.format.toUpperCase()+".";
+  toast("Message sent to Discord as "+result.format.toUpperCase()+".");
  }catch(error){status.textContent=error.message;}
  finally{button.disabled=false;}
 }
