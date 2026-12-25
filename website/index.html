@@ -1012,6 +1012,17 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
  .overview-access-card .badge{font-size:9px}
 }
 
+
+.activity-controls{display:grid;grid-template-columns:minmax(0,260px);gap:7px;margin:18px 0}
+.activity-list{display:grid;gap:9px;margin:14px 0}
+.activity-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;padding:13px;border:1px solid var(--border);border-radius:8px;background:var(--panel2);min-width:0}
+.activity-item strong{font-size:13px;overflow-wrap:anywhere}
+.activity-item time{font-size:11px;color:var(--muted);text-align:right;white-space:nowrap}
+.activity-item p{grid-column:1/-1;margin:0;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.activity-meta{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.activity-footnote{font-size:11px;margin-top:16px}
+#loadMoreActivityBtn{margin-top:8px}
+@media(max-width:520px){.activity-item{grid-template-columns:1fr}.activity-item time{text-align:left}}
 </style>
 </head>
 
@@ -1175,6 +1186,10 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
       <button class="setting-nav" data-page="tickets"><span class="nav-mark">07</span>Tickets</button>
       <button class="setting-nav" data-page="staff"><span class="nav-mark">08</span>Staff roles</button>
      </div>
+     <div class="settings-nav-group">
+      <span class="settings-nav-label">MONITORING</span>
+      <button class="setting-nav" data-page="activity"><span class="nav-mark">09</span>Activity logs</button>
+     </div>
     </nav>
    </aside>
 
@@ -1320,6 +1335,32 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
       <select id="staffRoles" class="field" multiple size="8"></select>
       <button class="btn primary save-settings" style="margin-top:18px">Save staff roles</button>
       <p id="staffMessage" class="message"></p>
+     </div>
+    </section>
+
+    <section class="settings-page" data-section="activity">
+     <div class="panel">
+      <div class="section-heading">
+       <div>
+        <h2>Activity logs</h2>
+        <p class="muted">Recent bot-recorded events for this Discord server.</p>
+       </div>
+       <button class="btn secondary small" id="refreshActivityBtn" type="button">Refresh</button>
+      </div>
+      <div class="activity-controls">
+       <label class="field-label" for="activityTypeFilter">Event type</label>
+       <select class="field" id="activityTypeFilter">
+        <option value="">All recorded events</option>
+        <option value="member_joined">Member joined</option>
+        <option value="member_left">Member left</option>
+        <option value="bot_joined_server">Bot joined server</option>
+        <option value="bot_left_server">Bot left server</option>
+       </select>
+      </div>
+      <p class="info-note" id="activityMessage" role="status">Choose Activity logs to load events.</p>
+      <div class="activity-list" id="activityList" aria-live="polite"></div>
+      <button class="btn secondary" id="loadMoreActivityBtn" type="button" hidden>Load more</button>
+      <p class="muted activity-footnote">Only events currently written to the shared audit database appear here. This is not a complete Discord audit-log replacement.</p>
      </div>
     </section>
 
@@ -1789,6 +1830,84 @@ async function openSettings(server){
  }
 }
 
+let activityOffset=0;
+let activityLoading=false;
+
+function activityLabel(type){
+ const labels={
+  member_joined:"Member joined",
+  member_left:"Member left",
+  bot_joined_server:"Bot joined server",
+  bot_left_server:"Bot left server"
+ };
+ return labels[type]||String(type||"Activity").replaceAll("_"," ");
+}
+
+function activityNode(event){
+ const item=document.createElement("article");
+ item.className="activity-item";
+
+ const heading=document.createElement("strong");
+ heading.textContent=activityLabel(event.event_type);
+
+ const time=document.createElement("time");
+ const date=new Date(event.created_at);
+ time.dateTime=Number.isNaN(date.getTime())?"":date.toISOString();
+ time.textContent=Number.isNaN(date.getTime())?"Unknown time":date.toLocaleString();
+
+ const meta=document.createElement("div");
+ meta.className="activity-meta";
+ const ids=[];
+ if(event.actor_id)ids.push("Actor: "+event.actor_id);
+ if(event.target_id)ids.push("Target: "+event.target_id);
+ meta.textContent=ids.join(" · ")||"No user IDs recorded";
+
+ const details=document.createElement("p");
+ details.textContent=event.details||"No additional details.";
+
+ item.append(heading,time,meta,details);
+ return item;
+}
+
+async function loadActivityLogs(reset=false){
+ if(!currentGuildId||activityLoading)return;
+ if(reset){
+  activityOffset=0;
+  $("activityList").replaceChildren();
+  $("loadMoreActivityBtn").hidden=true;
+ }
+ activityLoading=true;
+ $("refreshActivityBtn").disabled=true;
+ $("loadMoreActivityBtn").disabled=true;
+ $("activityMessage").textContent="Loading activity logs...";
+
+ try{
+  const params=new URLSearchParams({
+   limit:"50",
+   offset:String(activityOffset)
+  });
+  const type=$("activityTypeFilter").value;
+  if(type)params.set("type",type);
+
+  const result=await api(
+   "/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/activity?"+params.toString()
+  );
+  const events=Array.isArray(result.events)?result.events:[];
+  events.forEach(event=>$("activityList").append(activityNode(event)));
+  activityOffset=Number(result.next_offset??(activityOffset+events.length));
+  $("loadMoreActivityBtn").hidden=!result.has_more;
+  $("activityMessage").textContent=events.length
+   ?(activityOffset+" event(s) loaded.")
+   :"No recorded activity found for this filter.";
+ }catch(error){
+  $("activityMessage").textContent=error.message||"Could not load activity logs.";
+ }finally{
+  activityLoading=false;
+  $("refreshActivityBtn").disabled=false;
+  $("loadMoreActivityBtn").disabled=false;
+ }
+}
+
 function isText(channel){
  return [
   "text","announcement",0,5,15,16
@@ -2033,7 +2152,12 @@ function showSettingsPage(page){
  if(activeButton)$("settingsMenuCurrent").textContent=activeButton.textContent.trim().replace(/^[0-9]+\\s*/,"");
  $("settingsSidebar").classList.remove("mobile-open");
  $("settingsMenuToggle").setAttribute("aria-expanded","false");
+ if(page==="activity")loadActivityLogs(true);
 }
+
+$("refreshActivityBtn").addEventListener("click",()=>loadActivityLogs(true));
+$("loadMoreActivityBtn").addEventListener("click",()=>loadActivityLogs(false));
+$("activityTypeFilter").addEventListener("change",()=>loadActivityLogs(true));
 
 $("backBtn").onclick=()=>{
  $("settingsSection").classList.add("hidden");
