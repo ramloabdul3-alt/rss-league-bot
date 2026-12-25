@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "https://esm.sh/react@18.3.1";
-import { createRoot } from "https://esm.sh/react-dom@18.3.1/client?external=react";
+import { createRoot } from "https://esm.sh/react-dom@18.3.1/client?deps=react@18.3.1";
 
 const h = React.createElement;
 const groups = [
