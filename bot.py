@@ -2179,6 +2179,7 @@ def validate_message_template(payload):
 
     name = str(payload.get("name") or "").strip()
     fmt = payload.get("format", "v1")
+    event = payload.get("event", "general")
     content = str(payload.get("content") or "")
     title = str(payload.get("title") or "")
     description = str(payload.get("description") or "")
@@ -2194,6 +2195,8 @@ def validate_message_template(payload):
         raise ValueError("Template name must be 1–60 characters.")
     if fmt not in {"v1", "v2"}:
         raise ValueError("Choose V1 or V2 message format.")
+    if event not in {"general", "warn", "kick", "ban", "timeout", "untimeout"}:
+        raise ValueError("Choose a supported message template event.")
     if len(content) > 2000 or len(title) > 256 or len(description) > 4000:
         raise ValueError("Message content, title or description is too long.")
     if len(author) > 256 or len(footer) > 2048:
@@ -2238,6 +2241,7 @@ def validate_message_template(payload):
         "id": str(payload.get("id") or ""),
         "name": name,
         "format": fmt,
+        "event": event,
         "content": content,
         "title": title,
         "description": description,
@@ -2298,6 +2302,75 @@ def build_custom_message_embed(template):
     if len(embed) > 6000:
         raise ValueError("Discord embeds have a combined 6,000-character limit.")
     return embed
+
+
+async def send_moderation_template(guild, member, event, moderator, reason, warnings=None, duration=None):
+    """Send a saved per-server moderation DM template when one is configured."""
+    config = get_settings(guild.id)
+    template = next(
+        (
+            item for item in config.get("message_templates", [])
+            if isinstance(item, dict) and item.get("event") == event
+        ),
+        None
+    )
+    if not template:
+        return False
+
+    values = {
+        "member": str(member),
+        "member_id": str(member.id),
+        "server": guild.name,
+        "moderator": str(moderator),
+        "reason": str(reason or "No reason provided"),
+        "warnings": str(warnings if warnings is not None else ""),
+        "duration": str(duration if duration is not None else ""),
+        "event": event
+    }
+
+    def render(value):
+        text_value = str(value or "")
+        for key, replacement in values.items():
+            text_value = text_value.replace("{" + key + "}", replacement)
+        return text_value
+
+    rendered = dict(template)
+    for key in ("name", "content", "title", "description", "author", "footer"):
+        rendered[key] = render(rendered.get(key))
+    rendered["fields"] = [
+        {
+            **field,
+            "name": render(field.get("name")),
+            "value": render(field.get("value"))
+        }
+        for field in template.get("fields", [])
+    ]
+
+    try:
+        embed = build_custom_message_embed(rendered)
+        view = build_custom_message_view(rendered)
+        if rendered.get("format") == "v2":
+            await member.send(
+                view=make_rss_component_layout(
+                    embed=embed,
+                    content=rendered.get("content"),
+                    legacy_view=view
+                ),
+                allowed_mentions=discord.AllowedMentions.none()
+            )
+        else:
+            await member.send(
+                content=rendered.get("content") or None,
+                embed=embed,
+                view=view,
+                allowed_mentions=discord.AllowedMentions.none()
+            )
+        return True
+    except discord.Forbidden:
+        log.info("Could not DM %s for moderation event %s in guild %s.", member.id, event, guild.id)
+    except (discord.HTTPException, ValueError):
+        log.exception("Moderation template delivery failed for guild %s.", guild.id)
+    return False
 
 
 async def api_message_templates(request):
@@ -4505,13 +4578,28 @@ async def prefix_warn(ctx, member: discord.Member, *, reason: str = "No reason p
         color=discord.Color.orange()
     )
     await ctx.reply(view=make_rss_component_layout(embed=embed), mention_author=False)
-    try:
-        await member.send(
-            f"You received a warning in **{ctx.guild.name}**.\n"
-            f"Reason: {reason[:1000]}\nTotal warnings: {count}{action}"
+    sent_template = await send_moderation_template(
+        ctx.guild, member, "warn", ctx.author, reason,
+        warnings=count, duration="24 hours" if count == 2 else ""
+    )
+    if not sent_template:
+        try:
+            await member.send(
+                f"You received a warning in **{ctx.guild.name}**.\n"
+                f"Reason: {reason[:1000]}\nTotal warnings: {count}{action}"
+            )
+        except discord.HTTPException:
+            pass
+    if count == 2:
+        await send_moderation_template(
+            ctx.guild, member, "timeout", ctx.author,
+            "Reached two warnings", warnings=count, duration="24 hours"
         )
-    except discord.HTTPException:
-        pass
+    elif count >= 3:
+        await send_moderation_template(
+            ctx.guild, member, "ban", ctx.author,
+            "Reached three warnings", warnings=count
+        )
     await send_modlog(ctx.guild, "Warning Issued", embed.description)
 
 
@@ -4560,6 +4648,7 @@ async def prefix_kick(ctx, member: discord.Member, *, reason: str = "No reason p
         target_id=member.id, details=reason
     )
     await ctx.reply(f"Kicked **{member}**. Reason: {reason[:1000]}", mention_author=False)
+    await send_moderation_template(ctx.guild, member, "kick", ctx.author, reason)
     await send_modlog(
         ctx.guild, "Member Kicked",
         f"Member: {member}\nModerator: {ctx.author}\nReason: {reason[:1000]}"
@@ -4583,6 +4672,7 @@ async def prefix_ban(ctx, member: discord.Member, *, reason: str = "No reason pr
         target_id=member.id, details=reason
     )
     await ctx.reply(f"Banned **{member}**. Reason: {reason[:1000]}", mention_author=False)
+    await send_moderation_template(ctx.guild, member, "ban", ctx.author, reason)
     await send_modlog(
         ctx.guild, "Member Banned",
         f"Member: {member}\nModerator: {ctx.author}\nReason: {reason[:1000]}"
@@ -5103,14 +5193,29 @@ async def warn(
 
     await interaction.response.send_message(view=make_rss_component_layout(embed=embed))
 
-    try:
-        await member.send(
-            f"You received a warning in **{guild.name}**.\n"
-            f"Reason: {reason}\n"
-            f"Total warnings: {count}{action}"
+    sent_template = await send_moderation_template(
+        guild, member, "warn", interaction.user, reason,
+        warnings=count, duration="24 hours" if count == 2 else ""
+    )
+    if not sent_template:
+        try:
+            await member.send(
+                f"You received a warning in **{guild.name}**.\n"
+                f"Reason: {reason}\n"
+                f"Total warnings: {count}{action}"
+            )
+        except discord.HTTPException:
+            pass
+    if count == 2:
+        await send_moderation_template(
+            guild, member, "timeout", interaction.user,
+            "Reached two warnings", warnings=count, duration="24 hours"
         )
-    except discord.HTTPException:
-        pass
+    elif count >= 3:
+        await send_moderation_template(
+            guild, member, "ban", interaction.user,
+            "Reached three warnings", warnings=count
+        )
 
     await send_modlog(guild, "Warning Issued", embed.description)
 
@@ -5202,6 +5307,7 @@ async def kick(
         f"Kicked **{member}**. Reason: {reason}"
     )
 
+    await send_moderation_template(interaction.guild, member, "kick", interaction.user, reason)
     await send_modlog(
         interaction.guild,
         "Member Kicked",
@@ -5250,6 +5356,7 @@ async def ban(
         f"Banned **{member}**. Reason: {reason}"
     )
 
+    await send_moderation_template(interaction.guild, member, "ban", interaction.user, reason)
     await send_modlog(
         interaction.guild,
         "Member Banned",
@@ -5298,6 +5405,10 @@ async def timeout(
         f"Timed out **{member}** for {minutes} minutes."
     )
 
+    await send_moderation_template(
+        interaction.guild, member, "timeout", interaction.user,
+        reason, duration=f"{minutes} minutes"
+    )
     await send_modlog(
         interaction.guild,
         "Member Timed Out",
@@ -5340,6 +5451,10 @@ async def untimeout(interaction, member: discord.Member):
     )
     await interaction.response.send_message(
         f"Timeout removed for **{member}**."
+    )
+    await send_moderation_template(
+        interaction.guild, member, "untimeout", interaction.user,
+        "Timeout removed"
     )
 
 
