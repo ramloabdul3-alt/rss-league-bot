@@ -4129,7 +4129,7 @@ class OwnerCommandInteraction:
 async def owner_command_group(ctx):
     if ctx.author.id != BOT_OWNER_ID:
         return
-    prefix = get_prefix(ctx.guild, bot) if ctx.guild else '!'
+    prefix = get_settings(ctx.guild.id).get("prefix", "!") if ctx.guild else "!"
     help_text = (
         '**RSS League Security — Private Owner Commands**\n'
         f'`{prefix}owner dm-report-channel #private-channel`\n'
