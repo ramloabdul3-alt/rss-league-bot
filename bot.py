@@ -419,7 +419,7 @@ def contains_blocked_phrase(content, phrases):
     for phrase in phrases if isinstance(phrases, list) else []:
         term = str(phrase or "").strip()
         if term and re.search(
-            r"(?<!\\w)" + re.escape(term) + r"(?!\\w)",
+            r"(?<!\w)" + re.escape(term) + r"(?!\w)",
             text,
             re.IGNORECASE
         ):
