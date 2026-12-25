@@ -1121,13 +1121,19 @@ app.get("/api/servers", requireLogin, async (req, res) => {
     await recordUserGuilds(req.session.user.id, manageableGuilds);
     const bot = await getBotGuilds();
 
-    const servers = manageableGuilds.map(guild => {
+    // Members can open the Custom Commands workspace on servers where
+    // the bot is installed. Other server settings remain manager-only.
+    const visibleGuilds = guilds.filter(guild =>
+      canManageGuild(guild) || bot.map.has(String(guild.id))
+    );
+    const servers = visibleGuilds.map(guild => {
       const info = bot.map.get(String(guild.id));
+      const manager = canManageGuild(guild);
 
-      let accessLevel = "Server manager";
+      let accessLevel = manager ? "Server manager" : "Member";
       if (guild.owner) {
         accessLevel = "Server owner";
-      } else {
+      } else if (manager) {
         try {
           const permissions = BigInt(guild.permissions || "0");
           const ADMINISTRATOR = 1n << 3n;
@@ -1146,6 +1152,7 @@ app.get("/api/servers", requireLogin, async (req, res) => {
         icon: guild.icon,
         owner: guild.owner,
         accessLevel,
+        canManage: manager,
         botInstalled: Boolean(info),
         memberCount: info ? info.count : null,
         memberCountUpdatedAt: info?.countAt
@@ -1321,18 +1328,26 @@ app.get(
 
 
 // SERVER CUSTOM COMMANDS
+async function getGuildMembership(req, guildId) {
+  if (!validDiscordId(String(guildId))) return null;
+  const guilds = await getUserGuilds(req);
+  return guilds.find(item => String(item.id) === String(guildId)) || null;
+}
+
 app.get("/api/dashboard/guilds/:guildId/custom-commands", requireLogin, async (req, res) => {
   try {
     const guildId = String(req.params.guildId || "");
-    if (!await checkGuildAccess(req, guildId)) return res.status(403).json({ error: "You cannot manage this server." });
-    res.json(await botApi(`/api/guilds/${encodeURIComponent(guildId)}/custom-commands`));
+    if (!await getGuildMembership(req, guildId)) return res.status(403).json({ error: "You must be a member of this server." });
+    const data = await botApi(`/api/guilds/${encodeURIComponent(guildId)}/custom-commands`);
+    const manager = await checkGuildAccess(req, guildId);
+    res.json({ ...data, viewer_id: String(req.session.user.id), can_manage: manager });
   } catch (error) { sendError(res, error); }
 });
 
-app.post("/api/dashboard/guilds/:guildId/custom-commands", requireLogin, verifyWebsiteOrigin, async (req, res) => {
+app.post("/api/dashboard/guilds/:guildId/custom-commands", rateLimit({ windowMs: 60000, max: 8 }), requireLogin, verifyWebsiteOrigin, async (req, res) => {
   try {
     const guildId = String(req.params.guildId || "");
-    if (!await checkGuildAccess(req, guildId)) return res.status(403).json({ error: "You cannot manage this server." });
+    if (!await getGuildMembership(req, guildId)) return res.status(403).json({ error: "You must be a member of this server." });
     const data = await botApi(`/api/guilds/${encodeURIComponent(guildId)}/custom-commands`, {
       method: "POST",
       body: JSON.stringify({ name: req.body?.name, response: req.body?.response, creator_id: String(req.session.user.id) })
@@ -1341,11 +1356,18 @@ app.post("/api/dashboard/guilds/:guildId/custom-commands", requireLogin, verifyW
   } catch (error) { sendError(res, error); }
 });
 
-app.delete("/api/dashboard/guilds/:guildId/custom-commands/:name", requireLogin, verifyWebsiteOrigin, async (req, res) => {
+app.delete("/api/dashboard/guilds/:guildId/custom-commands/:name", rateLimit({ windowMs: 60000, max: 12 }), requireLogin, verifyWebsiteOrigin, async (req, res) => {
   try {
     const guildId = String(req.params.guildId || "");
-    if (!await checkGuildAccess(req, guildId)) return res.status(403).json({ error: "You cannot manage this server." });
+    if (!await getGuildMembership(req, guildId)) return res.status(403).json({ error: "You must be a member of this server." });
     const name = cleanText(req.params.name, 32).toLowerCase();
+    const data = await botApi(`/api/guilds/${encodeURIComponent(guildId)}/custom-commands`);
+    const command = (data.commands || []).find(item => item.name === name);
+    if (!command) return res.status(404).json({ error: "That command no longer exists." });
+    const manager = await checkGuildAccess(req, guildId);
+    if (!manager && String(command.creator_id) !== String(req.session.user.id)) {
+      return res.status(403).json({ error: "You can only delete commands you created." });
+    }
     res.json(await botApi(`/api/guilds/${encodeURIComponent(guildId)}/custom-commands/${encodeURIComponent(name)}`, { method: "DELETE" }));
   } catch (error) { sendError(res, error); }
 });
