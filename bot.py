@@ -87,6 +87,95 @@ logging.basicConfig(
 )
 log = logging.getLogger("RSS-League-Security")
 
+# =====================================================
+# RSS LEAGUE COMPONENTS V2 MESSAGE LAYOUT
+# =====================================================
+
+class RSSComponentLayout(discord.ui.LayoutView):
+    """Render branded bot messages with Discord Components V2."""
+
+    def __init__(self, embed=None, content=None, legacy_view=None):
+        timeout = getattr(legacy_view, "timeout", 180) if legacy_view else 180
+        super().__init__(timeout=timeout)
+        self.legacy_view = legacy_view
+        accent = (getattr(embed, "colour", None) if embed is not None else None)
+        accent = accent or discord.Colour.from_rgb(104, 201, 154)
+        container = discord.ui.Container(accent_colour=accent)
+        sections = []
+
+        if content:
+            sections.append(str(content).strip())
+
+        if embed is not None:
+            author_name = getattr(getattr(embed, "author", None), "name", None)
+            if author_name:
+                sections.append(f"**{author_name}**")
+            if embed.title:
+                sections.append(f"## {embed.title}")
+            if embed.description:
+                sections.append(embed.description)
+            for field in embed.fields:
+                name = (field.name or "").strip()
+                value = (field.value or "").strip()
+                if name or value:
+                    sections.append(f"**{name}**\n{value}".strip())
+            thumbnail_url = getattr(getattr(embed, "thumbnail", None), "url", None)
+            if thumbnail_url:
+                sections.append(f"[Open image]({thumbnail_url})")
+            footer = getattr(getattr(embed, "footer", None), "text", None)
+            if footer:
+                sections.append(f"-# {footer}")
+            if getattr(embed, "timestamp", None):
+                sections.append(f"-# {discord.utils.format_dt(embed.timestamp, style='f')}")
+
+        body = "\n\n".join(part for part in sections if part).strip()
+        if not body:
+            body = "**RSS League Security**"
+        if len(body) > 3900:
+            body = body[:3897].rstrip() + "..."
+        container.add_item(discord.ui.TextDisplay(body))
+
+        # Carry existing buttons and selects into V2 ActionRows.
+        if legacy_view is not None:
+            row = []
+            for child in list(legacy_view.children):
+                if isinstance(child, discord.ui.Select):
+                    if row:
+                        container.add_item(discord.ui.ActionRow(*row))
+                        row = []
+                    container.add_item(discord.ui.ActionRow(child))
+                else:
+                    row.append(child)
+                    if len(row) == 5:
+                        container.add_item(discord.ui.ActionRow(*row))
+                        row = []
+            if row:
+                container.add_item(discord.ui.ActionRow(*row))
+
+        self.add_item(container)
+
+    async def interaction_check(self, interaction):
+        if not await global_blacklist_view_check(self, interaction):
+            return False
+        if self.legacy_view is not None:
+            return await self.legacy_view.interaction_check(interaction)
+        return True
+
+    async def on_timeout(self):
+        if self.legacy_view is not None:
+            await self.legacy_view.on_timeout()
+
+    async def on_error(self, interaction, error, item):
+        if self.legacy_view is not None:
+            await self.legacy_view.on_error(interaction, error, item)
+        else:
+            log.error("RSS Components V2 interaction failed.", exc_info=(type(error), error, error.__traceback__))
+
+
+def make_rss_component_layout(embed=None, content=None, legacy_view=None):
+    return RSSComponentLayout(embed=embed, content=content, legacy_view=legacy_view)
+
+
 # Shared PostgreSQL records used by both the website and bot.
 # The existing private SQLite database remains the bot's operational store.
 shared_db_pool = None
@@ -1273,7 +1362,7 @@ class DMReportView(discord.ui.View):
         embed.set_footer(text=f"RSS League Security • Case #{self.report_id} • Reviewed")
         for child in self.children:
             child.disabled = True
-        await interaction.response.edit_message(embed=embed, view=self)
+        await interaction.response.edit_message(view=make_rss_component_layout(embed=embed, legacy_view=self))
 
 
 async def maybe_report_dm_abuse(message, content):
@@ -1366,8 +1455,7 @@ async def maybe_report_dm_abuse(message, content):
         if isinstance(channel, discord.TextChannel):
             try:
                 report_message = await channel.send(
-                    embed=embed,
-                    view=DMReportView(report_id),
+                    view=make_rss_component_layout(embed=embed, legacy_view=DMReportView(report_id)),
                     allowed_mentions=discord.AllowedMentions.none()
                 )
                 db.execute(
@@ -1385,8 +1473,7 @@ async def maybe_report_dm_abuse(message, content):
         try:
             owner = await bot.fetch_user(int(BOT_OWNER_ID))
             report_message = await owner.send(
-                embed=embed,
-                view=DMReportView(report_id)
+                view=make_rss_component_layout(embed=embed, legacy_view=DMReportView(report_id))
             )
             db.execute(
                 "UPDATE dm_reports SET report_message_id = ? WHERE id = ?",
@@ -1529,7 +1616,7 @@ async def dm_check_command(interaction: discord.Interaction, user_id: str):
         )[:1024] if reports else "No reports found.",
         inline=False
     )
-    await interaction.response.send_message(embed=embed, ephemeral=True)
+    await interaction.response.send_message(view=make_rss_component_layout(embed=embed), ephemeral=True)
 
 
 @bot.tree.command(name="dm-reports", description="List the latest pending DM assistant abuse reports.")
@@ -1552,7 +1639,7 @@ async def dm_reports_command(interaction: discord.Interaction):
         )[:4000],
         color=discord.Color.orange()
     )
-    await interaction.response.send_message(embed=embed, ephemeral=True)
+    await interaction.response.send_message(view=make_rss_component_layout(embed=embed), ephemeral=True)
 
 
 @bot.tree.command(
@@ -1762,7 +1849,7 @@ async def update_outage_component(component, healthy, detail=None):
 
     try:
         message = await channel.send(
-            embed=embed,
+            view=make_rss_component_layout(embed=embed),
             allowed_mentions=discord.AllowedMentions.none()
         )
         if not healthy:
@@ -2250,8 +2337,7 @@ async def post_feedback_to_support(feedback_id):
         embed.set_footer(text=f"Feedback ID: {feedback_id}")
 
         message = await channel.send(
-            embed=embed,
-            view=FeedbackInboxView()
+            view=make_rss_component_layout(embed=embed, legacy_view=FeedbackInboxView())
         )
 
         db.execute(
@@ -2342,7 +2428,7 @@ class FeedbackReplyModal(discord.ui.Modal):
             )
             embed.set_footer(text=f"Feedback ID: {self.feedback_id}")
 
-            await recipient.send(embed=embed)
+            await recipient.send(view=make_rss_component_layout(embed=embed))
 
         except discord.Forbidden:
             await interaction.followup.send(
@@ -2391,7 +2477,7 @@ class FeedbackReplyModal(discord.ui.Modal):
                             )
                             break
 
-                    await message.edit(embed=updated)
+                    await message.edit(view=make_rss_component_layout(embed=updated, legacy_view=FeedbackInboxView()))
 
         except discord.HTTPException:
             log.warning("Feedback message status could not be updated.")
@@ -2590,12 +2676,7 @@ async def request_server_owner_feedback(guild):
         embed.set_footer(text="RSS League Security • Feedback")
 
         await owner.send(
-            embed=embed,
-            view=RemovalFeedbackView(
-                guild.id,
-                guild.name,
-                guild.owner_id
-            )
+            view=make_rss_component_layout(embed=embed, legacy_view=RemovalFeedbackView(guild.id, guild.name, guild.owner_id))
         )
 
     except discord.Forbidden:
@@ -2644,7 +2725,7 @@ async def send_modlog(guild, title, description):
     embed.set_footer(text="RSS League Security")
 
     try:
-        await channel.send(embed=embed)
+        await channel.send(view=make_rss_component_layout(embed=embed))
     except discord.HTTPException:
         log.exception("Could not send moderation log.")
 
@@ -2669,7 +2750,7 @@ async def notify_owner(guild, title, description):
     )
 
     try:
-        await owner.send(embed=embed)
+        await owner.send(view=make_rss_component_layout(embed=embed))
     except discord.HTTPException:
         log.info("Could not DM the owner of %s", guild.name)
 
@@ -3238,7 +3319,7 @@ async def send_ticket_transcript(guild, channel, ticket_row):
     )
 
     try:
-        await log_channel.send(embed=embed, file=file)
+        await log_channel.send(view=make_rss_component_layout(embed=embed), file=file)
     except discord.HTTPException:
         log.exception("Could not send ticket transcript.")
 
@@ -3525,9 +3606,7 @@ async def ticket(interaction):
         embed.set_footer(text="RSS League Security")
 
         await channel.send(
-            content=interaction.user.mention,
-            embed=embed,
-            view=TicketView()
+            view=make_rss_component_layout(embed=embed, content=interaction.user.mention, legacy_view=TicketView())
         )
 
         await interaction.followup.send(
@@ -3599,7 +3678,7 @@ async def feedback_history(interaction):
     )
 
     await interaction.response.send_message(
-        embed=embed,
+        view=make_rss_component_layout(embed=embed),
         ephemeral=True
     )
 
@@ -3746,7 +3825,7 @@ async def on_guild_join(guild):
         if owner is None:
             owner = await bot.fetch_user(guild.owner_id)
 
-        await owner.send(embed=embed)
+        await owner.send(view=make_rss_component_layout(embed=embed))
 
     except discord.HTTPException:
         log.info("Could not DM the owner of %s", guild.name)
@@ -4040,7 +4119,7 @@ async def prefix_help(ctx):
         color=discord.Color.blurple()
     )
 
-    await ctx.reply(embed=embed, mention_author=False)
+    await ctx.reply(view=make_rss_component_layout(embed=embed), mention_author=False)
 
 
 @bot.command(name="ping")
@@ -4122,7 +4201,7 @@ async def prefix_warn(ctx, member: discord.Member, *, reason: str = "No reason p
         ),
         color=discord.Color.orange()
     )
-    await ctx.reply(embed=embed, mention_author=False)
+    await ctx.reply(view=make_rss_component_layout(embed=embed), mention_author=False)
     try:
         await member.send(
             f"You received a warning in **{ctx.guild.name}**.\n"
@@ -4150,7 +4229,7 @@ async def prefix_warnings(ctx, member: discord.Member):
         description="\n".join(lines)[:4000],
         color=discord.Color.orange()
     )
-    await ctx.reply(embed=embed, mention_author=False)
+    await ctx.reply(view=make_rss_component_layout(embed=embed), mention_author=False)
 
 
 @bot.command(name="clearwarnings")
@@ -4546,8 +4625,7 @@ async def companion_command(interaction):
         color=discord.Color.green()
     )
     await interaction.response.send_message(
-        embed=embed,
-        view=CompanionStartView(interaction.user.id),
+        view=make_rss_component_layout(embed=embed, legacy_view=CompanionStartView(interaction.user.id)),
         ephemeral=True
     )
 
@@ -4577,7 +4655,7 @@ async def slash_help(interaction):
     )
 
     await interaction.response.send_message(
-        embed=embed,
+        view=make_rss_component_layout(embed=embed),
         ephemeral=True
     )
 
@@ -4712,7 +4790,7 @@ async def warn(
         color=discord.Color.orange()
     )
 
-    await interaction.response.send_message(embed=embed)
+    await interaction.response.send_message(view=make_rss_component_layout(embed=embed))
 
     try:
         await member.send(
@@ -4753,7 +4831,7 @@ async def warnings(interaction, member: discord.Member):
     )
 
     await interaction.response.send_message(
-        embed=embed,
+        view=make_rss_component_layout(embed=embed),
         ephemeral=True
     )
 
