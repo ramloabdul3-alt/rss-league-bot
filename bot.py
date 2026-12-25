@@ -2178,7 +2178,7 @@ def validate_message_template(payload, require_name=True):
         raise ValueError("Template must be an object.")
 
     name = str(payload.get("name") or "").strip()
-    fmt = payload.get("format", "v1")
+    fmt = str(payload.get("format") or "v1").strip().lower()
     event = payload.get("event", "general")
     content = str(payload.get("content") or "")
     title = str(payload.get("title") or "")
@@ -2271,6 +2271,29 @@ def build_custom_message_view(template):
     return view
 
 
+async def send_custom_message_payload(destination, template, embed, view):
+    """Send exactly the selected Discord message format; never convert V1 to Components V2."""
+    allowed_mentions = discord.AllowedMentions.none()
+    if template["format"] == "v1":
+        return await destination.send(
+            content=template["content"] or None,
+            embed=embed,
+            view=view,
+            allowed_mentions=allowed_mentions
+        )
+    if template["format"] == "v2":
+        layout = make_rss_component_layout(
+            embed=embed,
+            content=template["content"],
+            legacy_view=view
+        )
+        return await destination.send(
+            view=layout,
+            allowed_mentions=allowed_mentions
+        )
+    raise ValueError("Unsupported message format.")
+
+
 def build_custom_message_embed(template):
     has_embed_content = any((
         template["title"],
@@ -2353,22 +2376,7 @@ async def send_moderation_template(guild, member, event, moderator, reason, warn
     try:
         embed = build_custom_message_embed(rendered)
         view = build_custom_message_view(rendered)
-        if rendered.get("format") == "v2":
-            await member.send(
-                view=make_rss_component_layout(
-                    embed=embed,
-                    content=rendered.get("content"),
-                    legacy_view=view
-                ),
-                allowed_mentions=discord.AllowedMentions.none()
-            )
-        else:
-            await member.send(
-                content=rendered.get("content") or None,
-                embed=embed,
-                view=view,
-                allowed_mentions=discord.AllowedMentions.none()
-            )
+        await send_custom_message_payload(member, rendered, embed, view)
         return True
     except discord.Forbidden:
         log.info("Could not DM %s for moderation event %s in guild %s.", member.id, event, guild.id)
@@ -2489,24 +2497,9 @@ async def api_send_custom_message(request):
         }, status=403)
 
     try:
-        allowed_mentions = discord.AllowedMentions.none()
-        if template["format"] == "v2":
-            layout = make_rss_component_layout(
-                embed=embed,
-                content=template["content"],
-                legacy_view=view
-            )
-            message = await channel.send(
-                view=layout,
-                allowed_mentions=allowed_mentions
-            )
-        else:
-            message = await channel.send(
-                content=template["content"] or None,
-                embed=embed,
-                view=view,
-                allowed_mentions=allowed_mentions
-            )
+        message = await send_custom_message_payload(
+            channel, template, embed, view
+        )
     except (ValueError, discord.HTTPException) as exc:
         log.warning("Custom dashboard message failed in guild %s: %s", guild.id, str(exc)[:300])
         return web.json_response({"error": "Discord could not send that message. Check its content and the bot's channel permissions."}, status=400)
