@@ -3634,8 +3634,83 @@ async def on_ready():
         log.exception("Could not apply bot presence.")
 
 
+async def find_bot_inviter(guild):
+    """Find the account that added this bot from a recent bot_add audit entry."""
+    if bot.user is None:
+        return None
+
+    for attempt in range(3):
+        try:
+            async for entry in guild.audit_logs(
+                limit=15,
+                action=discord.AuditLogAction.bot_add
+            ):
+                target = entry.target
+                inviter = entry.user
+                if target is None or inviter is None:
+                    continue
+                if getattr(target, "id", None) != bot.user.id:
+                    continue
+
+                age = (discord.utils.utcnow() - entry.created_at).total_seconds()
+                if -5 <= age <= 180:
+                    return inviter
+            return None
+        except discord.Forbidden:
+            log.warning(
+                "Cannot verify who invited RSS League Security to %s: "
+                "the bot needs View Audit Log permission to enforce inviter blacklists.",
+                guild.name
+            )
+            return None
+        except discord.HTTPException:
+            if attempt == 2:
+                log.exception("Could not read the bot-add audit log for %s", guild.name)
+                return None
+            await asyncio.sleep(2)
+
+    return None
+
+
 @bot.event
 async def on_guild_join(guild):
+    inviter = await find_bot_inviter(guild)
+    if inviter is not None:
+        blacklist_entry = get_global_blacklist_entry(inviter.id)
+        if blacklist_entry is not None:
+            reason = str(blacklist_entry["reason"] or "No public reason supplied")[:300]
+            details = (
+                f"Automatically left server because globally blacklisted user "
+                f"{inviter} ({inviter.id}) invited the bot. Reason: {reason}"
+            )
+            record_audit(
+                "global_blacklist_invite_blocked",
+                guild_id=guild.id,
+                actor_id=inviter.id,
+                target_id=bot.user.id if bot.user else None,
+                details=details
+            )
+            db.commit()
+            await record_shared_audit(
+                "global_blacklist_invite_blocked",
+                guild.id,
+                actor_id=inviter.id,
+                target_id=bot.user.id if bot.user else None,
+                details=details
+            )
+            log.warning(
+                "Leaving %s (%s): globally blacklisted inviter %s (%s)",
+                guild.name, guild.id, inviter, inviter.id
+            )
+            try:
+                await guild.leave()
+            except discord.HTTPException:
+                log.exception(
+                    "Could not leave %s after detecting globally blacklisted inviter %s",
+                    guild.name, inviter.id
+                )
+            return
+
     await record_shared_server(guild, active=True)
     await record_shared_audit("bot_joined_server", guild.id, target_id=guild.owner_id,
                               details="RSS League Security joined this server")
