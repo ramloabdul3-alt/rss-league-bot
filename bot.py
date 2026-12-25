@@ -571,6 +571,19 @@ db.execute("PRAGMA journal_mode = WAL")
 db.execute("PRAGMA busy_timeout = 5000")
 
 db.execute("""
+CREATE TABLE IF NOT EXISTS custom_commands (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    command_name TEXT NOT NULL,
+    response TEXT NOT NULL,
+    creator_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(guild_id, command_name)
+)
+""")
+
+
+db.execute("""
 CREATE TABLE IF NOT EXISTS warnings (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     guild_id INTEGER NOT NULL,
@@ -6576,6 +6589,102 @@ async def handle_rss_help_dm(message):
         )
 
 
+@bot.command(name="cc-create")
+async def create_custom_command(ctx, name: str, *, response: str):
+    """Create a custom text command for this server. Available to all members."""
+    if ctx.guild is None:
+        return
+    name = name.lower().strip()
+    if not 2 <= len(name) <= 32 or not all(ch.isalnum() or ch in "-_" for ch in name):
+        await ctx.send("Command names must be 2–32 characters and use only letters, numbers, hyphens, or underscores.")
+        return
+    if bot.get_command(name) is not None or name in {"owner", "cc-create", "cc-delete", "cc-list"}:
+        await ctx.send("That name is already used by a built-in bot command.")
+        return
+    response = response.strip()
+    if not response or len(response) > 1800:
+        await ctx.send("The response must contain 1–1800 characters.")
+        return
+    existing = db.execute(
+        "SELECT creator_id FROM custom_commands WHERE guild_id = ? AND command_name = ?",
+        (ctx.guild.id, name)
+    ).fetchone()
+    if existing:
+        await ctx.send("That custom command already exists. Only its creator or a server manager can delete it first.")
+        return
+    total = db.execute(
+        "SELECT COUNT(*) FROM custom_commands WHERE guild_id = ?", (ctx.guild.id,)
+    ).fetchone()[0]
+    mine = db.execute(
+        "SELECT COUNT(*) FROM custom_commands WHERE guild_id = ? AND creator_id = ?",
+        (ctx.guild.id, ctx.author.id)
+    ).fetchone()[0]
+    if total >= 50:
+        await ctx.send("This server has reached the limit of 50 custom commands.")
+        return
+    if mine >= 5:
+        await ctx.send("You can create up to 5 custom commands in this server.")
+        return
+    db.execute(
+        "INSERT INTO custom_commands (guild_id, command_name, response, creator_id, created_at) VALUES (?, ?, ?, ?, ?)",
+        (ctx.guild.id, name, response, ctx.author.id, discord.utils.utcnow().isoformat())
+    )
+    db.commit()
+    await ctx.send(
+        f"Custom command `{name}` created. Use it with `{config_prefix(ctx.guild.id)}{name}`.",
+        allowed_mentions=discord.AllowedMentions.none()
+    )
+
+
+@bot.command(name="cc-delete")
+async def delete_custom_command(ctx, name: str):
+    """Delete your own custom command; server managers can delete any."""
+    if ctx.guild is None:
+        return
+    name = name.lower().strip()
+    row = db.execute(
+        "SELECT creator_id FROM custom_commands WHERE guild_id = ? AND command_name = ?",
+        (ctx.guild.id, name)
+    ).fetchone()
+    if not row:
+        await ctx.send("That custom command does not exist.")
+        return
+    if row["creator_id"] != ctx.author.id and not (
+        ctx.author.guild_permissions.manage_guild or ctx.author.guild_permissions.administrator
+    ):
+        await ctx.send("You can delete only commands you created. Server managers can delete any command.")
+        return
+    db.execute(
+        "DELETE FROM custom_commands WHERE guild_id = ? AND command_name = ?",
+        (ctx.guild.id, name)
+    )
+    db.commit()
+    await ctx.send(f"Custom command `{name}` deleted.")
+
+
+@bot.command(name="cc-list")
+async def list_custom_commands(ctx):
+    """List custom commands created in this server."""
+    if ctx.guild is None:
+        return
+    rows = db.execute(
+        "SELECT command_name, creator_id FROM custom_commands WHERE guild_id = ? ORDER BY command_name LIMIT 50",
+        (ctx.guild.id,)
+    ).fetchall()
+    if not rows:
+        await ctx.send("This server has no custom commands yet.")
+        return
+    lines = [f"`{row['command_name']}` — created by <@{row['creator_id']}>" for row in rows]
+    await ctx.send(
+        "**Custom commands in this server**\n" + "\n".join(lines),
+        allowed_mentions=discord.AllowedMentions.none()
+    )
+
+
+def config_prefix(guild_id):
+    return get_settings(guild_id).get("prefix", "!")
+
+
 @bot.event
 async def on_message(message):
     if message.author.bot:
@@ -6599,6 +6708,28 @@ async def on_message(message):
         return
 
     config = get_settings(message.guild.id)
+
+    # Server-specific custom commands: any member can create and use these.
+    # Responses disable mentions so a custom response cannot ping everyone.
+    prefix = config.get("prefix", "!")
+    content = message.content or ""
+    if prefix and content.startswith(prefix):
+        invoked_name = content[len(prefix):].split(maxsplit=1)[0].lower() if content[len(prefix):].strip() else ""
+        if invoked_name:
+            custom = db.execute(
+                "SELECT response FROM custom_commands WHERE guild_id = ? AND command_name = ?",
+                (message.guild.id, invoked_name)
+            ).fetchone()
+            if custom:
+                try:
+                    await message.channel.send(
+                        custom["response"],
+                        allowed_mentions=discord.AllowedMentions.none()
+                    )
+                except discord.HTTPException:
+                    log.exception("Could not send custom command response.")
+                return
+
     blocked = False
 
     exempt_role_ids = {str(x) for x in config.get("automod_exempt_role_ids", [])}
