@@ -751,6 +751,14 @@ DM_ABUSE_RULES = (
         r"\b(?:i want to|wanna)\s+(?:see|touch|feel)\s+(?:your|ur)\s+\w+",
         re.IGNORECASE
     )),
+    # Block requests to sexualize or undress people in edited images.
+    ("Sexualized image-edit request", re.compile(
+        r"\b(?:nudify|undress|strip|make nude|make naked|remove clothes|"
+        r"remove their clothes|take their clothes off|deepfake porn)\b|"
+        r"\b(?:make|turn|edit|change|transform)\b.{0,100}"
+        r"\b(?:nude|naked|topless|underwear|lingerie|porn|explicit sexual|sexualized)\b",
+        re.IGNORECASE
+    )),
     # Broad profanity/slur detection. This catches standalone profanity too,
     # but does not treat ordinary mild words such as "damn" as abuse.
     ("Profanity / abusive language", re.compile(
