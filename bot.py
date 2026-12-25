@@ -3985,6 +3985,36 @@ async def globalblacklist_check(interaction: discord.Interaction, user: discord.
     )
 
 
+@bot.tree.command(name="globalblacklist_appeal", description="Appeal a global RSS League Security restriction.")
+@app_commands.describe(message="Explain why the restriction should be reviewed.")
+async def globalblacklist_appeal(interaction: discord.Interaction, message: str):
+    entry = get_global_blacklist_entry(interaction.user.id)
+    if not entry:
+        await interaction.response.send_message("You are not currently on the global blacklist.", ephemeral=True)
+        return
+    appeal_text = message.strip()
+    if len(appeal_text) < 20:
+        await interaction.response.send_message("Please provide at least 20 characters for the review.", ephemeral=True)
+        return
+    now = discord.utils.utcnow().isoformat()
+    db.execute("INSERT INTO global_blacklist_appeals (user_id, appeal, created_at) VALUES (?, ?, ?)",
+               (interaction.user.id, appeal_text[:2000], now))
+    appeal_id = db.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+    db.commit()
+    record_audit("global_blacklist_appeal_submitted", actor_id=interaction.user.id,
+                 target_id=interaction.user.id, details=f"Appeal case #{appeal_id}")
+    db.commit()
+    try:
+        owner = await bot.fetch_user(BOT_OWNER_ID)
+        await owner.send(f"Global blacklist appeal #{appeal_id} from {interaction.user} ({interaction.user.id}):\\n\\n{appeal_text[:1500]}")
+    except discord.HTTPException:
+        log.warning("Could not DM the bot owner about appeal #%s", appeal_id)
+    await interaction.response.send_message(
+        f"Your appeal was recorded as case #{appeal_id}. Your restriction remains active during review.",
+        ephemeral=True
+    )
+
+
 async def globalblacklist_appeals(interaction: discord.Interaction):
     if interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message("Only the bot owner can view global blacklist appeals.", ephemeral=True)
