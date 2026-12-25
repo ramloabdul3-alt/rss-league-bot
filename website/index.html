@@ -488,6 +488,11 @@ textarea.field{min-height:120px;resize:vertical}
  color:var(--green);
 }
 
+.message-builder-subsection{margin-top:20px;padding-top:15px;border-top:1px solid var(--border)}
+.message-field-row,.message-button-row{padding:12px;margin:10px 0;background:var(--panel2);border:1px solid var(--border);border-radius:9px}
+.message-field-row .message-builder-two{margin-top:0}
+.message-row-actions{display:flex;justify-content:flex-end;margin-top:8px}
+.message-field-inline{display:flex;align-items:center;gap:8px;margin-top:9px;font-size:12px;color:var(--muted)}
 .message-builder-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(260px,.85fr);gap:22px;align-items:start}
 .message-builder-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .message-preview-column{position:sticky;top:88px;min-width:0}
@@ -1381,21 +1386,16 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
         <input id="messageImage" class="field" type="url" placeholder="https://...">
         <label class="field-label" for="messageThumbnail">Thumbnail URL</label>
         <input id="messageThumbnail" class="field" type="url" placeholder="https://...">
-        <div class="message-builder-two">
-         <div><label class="field-label" for="messageField1Name">Field 1 name</label><input id="messageField1Name" class="field" maxlength="256" placeholder="Optional"></div>
-         <div><label class="field-label" for="messageField1Value">Field 1 value</label><input id="messageField1Value" class="field" maxlength="1024" placeholder="Optional"></div>
+        <div class="message-builder-subsection">
+         <div class="section-heading"><h3>Embed fields</h3><button id="addMessageFieldBtn" class="btn secondary small" type="button">Add field</button></div>
+         <div id="messageFieldsList"></div>
+         <p class="field-help">Up to 25 fields. Each field needs both a name and a value.</p>
         </div>
-        <label class="settings-row"><span><strong>Field 1 inline</strong><p>Display this field beside other inline fields.</p></span><input id="messageField1Inline" type="checkbox" class="switch"></label>
-        <div class="message-builder-two">
-         <div><label class="field-label" for="messageField2Name">Field 2 name</label><input id="messageField2Name" class="field" maxlength="256" placeholder="Optional"></div>
-         <div><label class="field-label" for="messageField2Value">Field 2 value</label><input id="messageField2Value" class="field" maxlength="1024" placeholder="Optional"></div>
+        <div class="message-builder-subsection">
+         <div class="section-heading"><h3>Link buttons</h3><button id="addMessageButtonBtn" class="btn secondary small" type="button">Add button</button></div>
+         <div id="messageButtonsList"></div>
+         <p class="field-help">Up to five URL buttons. Buttons open HTTPS links and do not run commands.</p>
         </div>
-        <label class="settings-row"><span><strong>Field 2 inline</strong><p>Display this field beside other inline fields.</p></span><input id="messageField2Inline" type="checkbox" class="switch"></label>
-        <h3 style="margin-top:20px">Link button</h3>
-        <label class="field-label" for="messageButtonLabel">Button label</label>
-        <input id="messageButtonLabel" class="field" maxlength="80" placeholder="e.g. Read the rules">
-        <label class="field-label" for="messageButtonUrl">Button URL</label>
-        <input id="messageButtonUrl" class="field" type="url" placeholder="https://...">
         <p class="field-help">Link buttons open a secure HTTPS URL. They do not run commands or grant permissions.</p>
         <label class="field-label" for="messageChannel">Send to channel</label>
         <select id="messageChannel" class="field"></select>
@@ -2260,17 +2260,134 @@ async function saveSettings(){
 let messageTemplates=[];
 let activeMessageTemplateId="";
 
+
+function renderMessageFields(fields=[]){
+ const root=$("messageFieldsList");
+ root.replaceChildren();
+ fields.slice(0,25).forEach((field,index)=>{
+  const row=document.createElement("div");
+  row.className="message-field-row";
+  const grid=document.createElement("div");
+  grid.className="message-builder-two";
+  const nameWrap=document.createElement("div");
+  const nameLabel=document.createElement("label");
+  nameLabel.className="field-label";
+  nameLabel.textContent="Field "+(index+1)+" name";
+  const name=document.createElement("input");
+  name.className="field";
+  name.maxLength=256;
+  name.placeholder="Field name";
+  name.value=field.name||"";
+  name.dataset.fieldName="";
+  nameWrap.append(nameLabel,name);
+  const valueWrap=document.createElement("div");
+  const valueLabel=document.createElement("label");
+  valueLabel.className="field-label";
+  valueLabel.textContent="Field "+(index+1)+" value";
+  const value=document.createElement("input");
+  value.className="field";
+  value.maxLength=1024;
+  value.placeholder="Field value";
+  value.value=field.value||"";
+  value.dataset.fieldValue="";
+  valueWrap.append(valueLabel,value);
+  grid.append(nameWrap,valueWrap);
+  const inlineLabel=document.createElement("label");
+  inlineLabel.className="message-field-inline";
+  const inline=document.createElement("input");
+  inline.type="checkbox";
+  inline.checked=field.inline===true;
+  inline.dataset.fieldInline="";
+  inlineLabel.append(inline,document.createTextNode("Display inline"));
+  const actions=document.createElement("div");
+  actions.className="message-row-actions";
+  const remove=document.createElement("button");
+  remove.type="button";
+  remove.className="btn secondary small";
+  remove.textContent="Remove";
+  remove.addEventListener("click",()=>{
+   row.remove();
+   renderMessagePreview();
+  });
+  actions.append(remove);
+  row.append(grid,inlineLabel,actions);
+  root.append(row);
+ });
+ $("addMessageFieldBtn").disabled=fields.length>=25;
+}
+
+function renderMessageButtons(buttons=[]){
+ const root=$("messageButtonsList");
+ root.replaceChildren();
+ buttons.slice(0,5).forEach((button,index)=>{
+  const row=document.createElement("div");
+  row.className="message-button-row";
+  const grid=document.createElement("div");
+  grid.className="message-builder-two";
+  const labelWrap=document.createElement("div");
+  const labelTitle=document.createElement("label");
+  labelTitle.className="field-label";
+  labelTitle.textContent="Button "+(index+1)+" label";
+  const label=document.createElement("input");
+  label.className="field";
+  label.maxLength=80;
+  label.placeholder="e.g. Read the rules";
+  label.value=button.label||"";
+  label.dataset.buttonLabel="";
+  labelWrap.append(labelTitle,label);
+  const urlWrap=document.createElement("div");
+  const urlTitle=document.createElement("label");
+  urlTitle.className="field-label";
+  urlTitle.textContent="Button URL";
+  const url=document.createElement("input");
+  url.className="field";
+  url.type="url";
+  url.placeholder="https://...";
+  url.value=button.url||"";
+  url.dataset.buttonUrl="";
+  urlWrap.append(urlTitle,url);
+  grid.append(labelWrap,urlWrap);
+  const actions=document.createElement("div");
+  actions.className="message-row-actions";
+  const remove=document.createElement("button");
+  remove.type="button";
+  remove.className="btn secondary small";
+  remove.textContent="Remove";
+  remove.addEventListener("click",()=>{
+   row.remove();
+   renderMessagePreview();
+  });
+  actions.append(remove);
+  row.append(grid,actions);
+  root.append(row);
+ });
+ $("addMessageButtonBtn").disabled=buttons.length>=5;
+}
+
+function collectMessageFields(){
+ return [...document.querySelectorAll(".message-field-row")].map(row=>({
+  name:row.querySelector("[data-field-name]").value.trim(),
+  value:row.querySelector("[data-field-value]").value.trim(),
+  inline:row.querySelector("[data-field-inline]").checked
+ }));
+}
+function collectMessageButtons(){
+ return [...document.querySelectorAll(".message-button-row")].map(row=>({
+  label:row.querySelector("[data-button-label]").value.trim(),
+  url:row.querySelector("[data-button-url]").value.trim()
+ }));
+}
+
 function messageBuilderPayload(){
- const fields=[];
- for(let i=1;i<=2;i++){
-  const name=$("messageField"+i+"Name").value.trim();
-  const value=$("messageField"+i+"Value").value.trim();
-  if(name&&value)fields.push({name,value,inline:$("messageField"+i+"Inline").checked});
- }
- const buttons=[];
- const label=$("messageButtonLabel").value.trim();
- const url=$("messageButtonUrl").value.trim();
- if(label||url)buttons.push({label,url});
+ const fields=[...document.querySelectorAll(".message-field-row")].map(row=>({
+  name:row.querySelector("[data-field-name]").value.trim(),
+  value:row.querySelector("[data-field-value]").value.trim(),
+  inline:row.querySelector("[data-field-inline]").checked
+ })).filter(field=>field.name&&field.value);
+ const buttons=[...document.querySelectorAll(".message-button-row")].map(row=>({
+  label:row.querySelector("[data-button-label]").value.trim(),
+  url:row.querySelector("[data-button-url]").value.trim()
+ })).filter(button=>button.label||button.url);
  return {
   id:activeMessageTemplateId,
   name:$("messageTemplateName").value.trim(),
@@ -2407,15 +2524,8 @@ function loadMessageTemplate(template){
  $("messageFooter").value=template.footer||"";
  $("messageImage").value=template.image||"";
  $("messageThumbnail").value=template.thumbnail||"";
- for(let i=1;i<=2;i++){
-  const field=template.fields?.[i-1]||{};
-  $("messageField"+i+"Name").value=field.name||"";
-  $("messageField"+i+"Value").value=field.value||"";
-  $("messageField"+i+"Inline").checked=field.inline===true;
- }
- const button=template.buttons?.[0]||{};
- $("messageButtonLabel").value=button.label||"";
- $("messageButtonUrl").value=button.url||"";
+ renderMessageFields(template.fields||[]);
+ renderMessageButtons(template.buttons||[]);
  renderMessagePreview();
 }
 
@@ -2497,6 +2607,22 @@ async function sendCustomMessage(){
  }catch(error){status.textContent=error.message;}
  finally{button.disabled=false;}
 }
+
+
+$("addMessageFieldBtn").addEventListener("click",()=>{
+ const fields=collectMessageFields();
+ if(fields.length>=25)return;
+ fields.push({});
+ renderMessageFields(fields);
+});
+$("addMessageButtonBtn").addEventListener("click",()=>{
+ const buttons=collectMessageButtons();
+ if(buttons.length>=5)return;
+ buttons.push({});
+ renderMessageButtons(buttons);
+});
+$("messageFieldsList").addEventListener("input",renderMessagePreview);
+$("messageButtonsList").addEventListener("input",renderMessagePreview);
 
 $("messageTemplateSelect").addEventListener("change",()=>{
  const template=messageTemplates.find(item=>item.id===$("messageTemplateSelect").value);
