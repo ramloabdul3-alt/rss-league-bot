@@ -6046,6 +6046,9 @@ rss_help_last_request = defaultdict(float)
 rss_help_provider_reset_at = 0.0
 rss_help_provider_was_limited = False
 rss_help_provider_cooldown_lock = asyncio.Lock()
+# Avoid repeating the same provider-limit notice on every DM message.
+rss_help_provider_last_notice = defaultdict(float)
+RSS_HELP_PROVIDER_NOTICE_INTERVAL = 30
 RSS_HELP_COOLDOWN = 4
 RSS_HELP_MAX_MESSAGE = 1500
 RSS_HELP_FALLBACK_RETRY = 60
@@ -6078,16 +6081,24 @@ def groq_retry_after_seconds(headers, error_message):
         if seconds > 0:
             return min(max(int(seconds + 0.999), 15), RSS_HELP_MAX_RETRY)
 
-    # Some rate-limit responses expose a reset duration in this header.
-    reset_hint = (headers.get("x-ratelimit-reset-requests") or "").strip().lower()
-    parts = re.findall(r"(\d+(?:\.\d+)?)(h|m|s)", reset_hint)
-    if parts:
-        seconds = sum(
-            float(value) * {"h": 3600, "m": 60, "s": 1}[unit]
-            for value, unit in parts
-        )
-        if seconds > 0:
-            return min(max(int(seconds + 0.999), 15), RSS_HELP_MAX_RETRY)
+    # Groq can expose separate reset hints for request and token quotas.
+    # Prefer the longer reset because either limit can block the shared assistant.
+    reset_hints = [
+        (headers.get("x-ratelimit-reset-requests") or "").strip().lower(),
+        (headers.get("x-ratelimit-reset-tokens") or "").strip().lower()
+    ]
+    reset_seconds = []
+    for reset_hint in reset_hints:
+        parts = re.findall(r"(\d+(?:\.\d+)?)(h|m|s)", reset_hint)
+        if parts:
+            seconds = sum(
+                float(value) * {"h": 3600, "m": 60, "s": 1}[unit]
+                for value, unit in parts
+            )
+            if seconds > 0:
+                reset_seconds.append(seconds)
+    if reset_seconds:
+        return min(max(int(max(reset_seconds) + 0.999), 15), RSS_HELP_MAX_RETRY)
 
     return RSS_HELP_FALLBACK_RETRY
 
@@ -6097,9 +6108,10 @@ def rss_help_retry_message(seconds):
     return_at = discord.utils.utcnow() + timedelta(seconds=seconds)
     unix_time = int(return_at.timestamp())
     return (
-        "I've reached a temporary chat capacity limit. "
-        f"Please come back <t:{unix_time}:F> ( <t:{unix_time}:R> ). "
-        "I'll be ready to continue our conversation then."
+        "The AI service is temporarily limiting requests. "
+        f"Please try again <t:{unix_time}:F> (<t:{unix_time}:R>). "
+        "This is an estimated retry time. If the provider's daily quota is exhausted, "
+        "the service may take longer to become available."
     )
 
 
@@ -6302,23 +6314,29 @@ async def handle_rss_help_dm(message):
     user_id = message.author.id
     now = time.monotonic()
 
-    # Groq's quota is shared by the whole bot. While its provider cooldown is
-    # active, silently ignore further DMs: do not call Groq and do not keep
-    # replying with repeated wait notices.
-    provider_cooldown_finished = False
+    # Groq's quota is shared by the whole bot. Do not call the provider while
+    # its cooldown is active, but tell each user when to retry instead of
+    # silently ignoring their DMs. The notice is rate-limited per user.
+    provider_wait_seconds = 0
     async with rss_help_provider_cooldown_lock:
         if rss_help_provider_reset_at > now:
-            return
-        if rss_help_provider_was_limited and rss_help_provider_reset_at:
+            provider_wait_seconds = max(
+                1, int(rss_help_provider_reset_at - now + 0.999)
+            )
+        elif rss_help_provider_was_limited and rss_help_provider_reset_at:
+            # The estimated wait has passed. Do not claim the service is back;
+            # let the next request verify availability with the provider.
             rss_help_provider_reset_at = 0.0
             rss_help_provider_was_limited = False
-            provider_cooldown_finished = True
 
-    if provider_cooldown_finished:
-        await message.channel.send(
-            "Your chat access has been restored. Thank you for waiting! "
-            "You can use the AI assistant again."
-        )
+    if provider_wait_seconds:
+        last_notice = rss_help_provider_last_notice[user_id]
+        if now - last_notice >= RSS_HELP_PROVIDER_NOTICE_INTERVAL:
+            rss_help_provider_last_notice[user_id] = now
+            await message.channel.send(
+                rss_help_retry_message(provider_wait_seconds)
+            )
+        return
 
     if now - rss_help_last_request[user_id] < RSS_HELP_COOLDOWN:
         await message.channel.send("Please wait a few seconds before sending another question.")
