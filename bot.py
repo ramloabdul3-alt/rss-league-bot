@@ -2245,6 +2245,18 @@ def build_custom_message_view(template):
 
 
 def build_custom_message_embed(template):
+    has_embed_content = any((
+        template["title"],
+        template["description"],
+        template["author"],
+        template["footer"],
+        template["image"],
+        template["thumbnail"],
+        template["fields"]
+    ))
+    if not has_embed_content:
+        return None
+
     embed = discord.Embed(
         title=template["title"] or None,
         description=template["description"] or None,
