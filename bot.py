@@ -2795,7 +2795,12 @@ async def api_create_custom_command(request):
         return web.json_response({"error": "Invalid creator account."}, status=400)
     creator = guild.get_member(int(creator_id))
     if creator is None:
-        return web.json_response({"error": "The creator must be a current server member."}, status=403)
+        try:
+            creator = await guild.fetch_member(int(creator_id))
+        except discord.NotFound:
+            return web.json_response({"error": "The creator must be a current server member."}, status=403)
+        except discord.HTTPException:
+            return web.json_response({"error": "Could not verify the creator's server permissions. Try again."}, status=503)
     creator_permissions = creator.guild_permissions
     if creator.id != guild.owner_id and not (
         creator_permissions.manage_guild or creator_permissions.administrator
