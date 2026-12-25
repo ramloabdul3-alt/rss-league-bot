@@ -418,8 +418,8 @@ def normalize_blocked_text(value):
     """Normalize Unicode, invisible formatting marks and whitespace for AutoMod matching."""
     import unicodedata
     text = unicodedata.normalize("NFKC", str(value or "")).casefold()
-    text = re.sub(r"[\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]", "", text)
-    return re.sub(r"\\s+", " ", text).strip()
+    text = re.sub(r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060\ufeff]", "", text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def contains_blocked_phrase(content, phrases):
@@ -2121,7 +2121,7 @@ async def api_update_settings(request):
                 for item in value:
                     if not isinstance(item, str):
                         continue
-                    phrase = re.sub(r"\\s+", " ", item).strip()
+                    phrase = re.sub(r"\s+", " ", item).strip()
                     folded = normalize_blocked_text(phrase)
                     if 1 <= len(phrase) <= 80 and folded not in seen_words:
                         clean_words.append(phrase)
