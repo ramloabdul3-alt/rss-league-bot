@@ -1524,6 +1524,26 @@ app.patch(
           });
       }
 
+      if (body.blocked_word_rules !== undefined) {
+        if (!Array.isArray(body.blocked_word_rules) || body.blocked_word_rules.length > 100 ||
+          !body.blocked_word_rules.every((rule) =>
+            rule && typeof rule === "object" && !Array.isArray(rule) &&
+            typeof rule.phrase === "string" && rule.phrase.trim().length >= 1 && rule.phrase.trim().length <= 80 &&
+            typeof rule.message === "string" && rule.message.trim().length >= 1 && rule.message.trim().length <= 500
+          )) {
+          return res.status(400).json({error:"Each AutoMod rule needs a phrase (1–80 characters) and warning message (1–500 characters)."});
+        }
+        const seenRules = new Set();
+        settings.blocked_word_rules = body.blocked_word_rules.map((rule) => ({
+          phrase: rule.phrase.trim().replace(/\s+/g, " "), message: rule.message.trim()
+        })).filter((rule) => {
+          const normalized = rule.phrase.normalize("NFKC").toLocaleLowerCase();
+          if (seenRules.has(normalized)) return false;
+          seenRules.add(normalized); return true;
+        });
+        settings.blocked_words = settings.blocked_word_rules.map((rule) => rule.phrase);
+      }
+
       const arrayKeys = [
         "allowed_link_channels",
         "staff_role_ids",
