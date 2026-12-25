@@ -1355,6 +1355,15 @@ body.light .setting-nav.active{background:#e8f1e9;border-color:#b9d2bd;color:#28
         <option value="member_left">Member left</option>
         <option value="bot_joined_server">Bot joined server</option>
         <option value="bot_left_server">Bot left server</option>
+        <option value="member_warned">Member warned</option>
+        <option value="member_timed_out">Member timed out</option>
+        <option value="member_untimeout">Member timeout removed</option>
+        <option value="member_kicked">Member kicked</option>
+        <option value="member_banned">Member banned</option>
+        <option value="automod_action">AutoMod action</option>
+        <option value="anti_spam_action">Anti-spam action</option>
+        <option value="anti_raid_alert">Anti-raid alert</option>
+        <option value="security_alert">Security alert</option>
        </select>
       </div>
       <p class="info-note" id="activityMessage" role="status">Choose Activity logs to load events.</p>
@@ -1838,7 +1847,16 @@ function activityLabel(type){
   member_joined:"Member joined",
   member_left:"Member left",
   bot_joined_server:"Bot joined server",
-  bot_left_server:"Bot left server"
+  bot_left_server:"Bot left server",
+  member_warned:"Member warned",
+  member_timed_out:"Member timed out",
+  member_untimeout:"Member timeout removed",
+  member_kicked:"Member kicked",
+  member_banned:"Member banned",
+  automod_action:"AutoMod action",
+  anti_spam_action:"Anti-spam action",
+  anti_raid_alert:"Anti-raid alert",
+  security_alert:"Security alert"
  };
  return labels[type]||String(type||"Activity").replaceAll("_"," ");
 }
