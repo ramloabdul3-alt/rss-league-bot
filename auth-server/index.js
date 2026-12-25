@@ -1119,15 +1119,16 @@ app.get("/api/servers", requireLogin, async (req, res) => {
       };
     });
 
+    const networkCounts = summarizeBotMemberCounts(bot);
     res.json({
       servers,
-      networkMemberCount: summarizeBotMemberCounts(bot).member_count,
-      networkMemberCountPartial: summarizeBotMemberCounts(bot).member_count_partial,
-      networkMemberCountStale: summarizeBotMemberCounts(bot).member_count_stale,
-      networkMemberCountKnownServers: summarizeBotMemberCounts(bot).member_count_known_servers,
-      networkMemberCountUnavailableServers: summarizeBotMemberCounts(bot).member_count_unavailable_servers,
-      networkMemberCountServerTotal: summarizeBotMemberCounts(bot).member_count_server_total,
-      networkMemberCountUpdatedAt: summarizeBotMemberCounts(bot).updated_at
+      networkMemberCount: networkCounts.member_count,
+      networkMemberCountPartial: networkCounts.member_count_partial,
+      networkMemberCountStale: networkCounts.member_count_stale,
+      networkMemberCountKnownServers: networkCounts.member_count_known_servers,
+      networkMemberCountUnavailableServers: networkCounts.member_count_unavailable_servers,
+      networkMemberCountServerTotal: networkCounts.member_count_server_total,
+      networkMemberCountUpdatedAt: networkCounts.updated_at
     });
 
   } catch (error) {
