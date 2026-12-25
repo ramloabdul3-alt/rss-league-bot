@@ -224,7 +224,7 @@ const TICKET_STATUSES = [
   "closed"
 ];
 
-app.set("trust proxy", 1);
+app.set("trust proxy", 3); // Render: Cloudflare + edge proxy hops.
 
 // ==========================================
 // CONFIGURATION CHECKS
