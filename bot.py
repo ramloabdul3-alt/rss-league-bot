@@ -55,7 +55,23 @@ BOT_OWNER_ID = int(os.getenv("BOT_OWNER_ID", "1510670623754686514"))
 
 SETTINGS_FILE = Path("guild_settings.json")
 PROFILE_FILE = Path("bot_profile.json")
-DATABASE_FILE = Path("rss_league_security.db")
+
+# Private runtime storage: never place the live SQLite database in the website's
+# public directory or commit it to Git. RSS_DATA_DIR can point to a persistent
+# private volume supplied by the bot host.
+DATA_DIR = Path(os.getenv("RSS_DATA_DIR", "private_data")).expanduser()
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    DATA_DIR.chmod(0o700)
+except OSError:
+    pass
+DATABASE_FILE = DATA_DIR / "rss_league_security.db"
+
+# One-time migration from the older database location.
+LEGACY_DATABASE_FILE = Path("rss_league_security.db")
+if LEGACY_DATABASE_FILE.exists() and not DATABASE_FILE.exists():
+    import shutil
+    shutil.move(str(LEGACY_DATABASE_FILE), str(DATABASE_FILE))
 
 WEBSITE_URL = "https://rss-league-bot-1.onrender.com"
 SUPPORT_URL = "https://discord.gg/QEBmSnPQcc"
@@ -246,6 +262,13 @@ def get_prefix(bot, message):
 
 db = sqlite3.connect(DATABASE_FILE)
 db.row_factory = sqlite3.Row
+try:
+    DATABASE_FILE.chmod(0o600)
+except OSError:
+    pass
+db.execute("PRAGMA foreign_keys = ON")
+db.execute("PRAGMA journal_mode = WAL")
+db.execute("PRAGMA busy_timeout = 5000")
 
 db.execute("""
 CREATE TABLE IF NOT EXISTS warnings (
@@ -382,6 +405,116 @@ db.execute(
     ((discord.utils.utcnow() - timedelta(days=90)).isoformat(),)
 )
 db.commit()
+
+# Private directory registry and operational history. Store Discord IDs and
+# minimal profile metadata only; do not archive ordinary message contents.
+db.executescript("""
+CREATE TABLE IF NOT EXISTS servers (
+    guild_id INTEGER PRIMARY KEY,
+    guild_name TEXT NOT NULL,
+    owner_id INTEGER,
+    first_seen_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    member_count INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS users (
+    user_id INTEGER PRIMARY KEY,
+    username TEXT NOT NULL DEFAULT '',
+    display_name TEXT NOT NULL DEFAULT '',
+    first_seen_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS server_stats (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    member_count INTEGER NOT NULL,
+    recorded_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_server_stats_guild_time
+    ON server_stats(guild_id, recorded_at);
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER,
+    actor_id INTEGER,
+    target_id INTEGER,
+    event_type TEXT NOT NULL,
+    details TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_guild_time
+    ON audit_logs(guild_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_type
+    ON audit_logs(event_type);
+""")
+
+# Give each ticket a stable human-readable numeric ID while preserving existing
+# channel_id lookups used by the current ticket system.
+ticket_columns = {
+    row["name"] for row in db.execute("PRAGMA table_info(tickets)").fetchall()
+}
+if "ticket_id" not in ticket_columns:
+    db.execute("ALTER TABLE tickets ADD COLUMN ticket_id INTEGER")
+    db.execute("UPDATE tickets SET ticket_id = rowid WHERE ticket_id IS NULL")
+db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_tickets_ticket_id ON tickets(ticket_id)")
+db.execute("CREATE INDEX IF NOT EXISTS idx_tickets_guild_created ON tickets(guild_id, created_at)")
+db.commit()
+
+
+def record_user(user):
+    """Upsert minimal Discord profile metadata without storing message content."""
+    now = discord.utils.utcnow().isoformat()
+    username = str(getattr(user, "name", "") or "")[:100]
+    display_name = str(getattr(user, "display_name", username) or username)[:100]
+    db.execute(
+        """INSERT INTO users (user_id, username, display_name, first_seen_at, last_seen_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             username = excluded.username,
+             display_name = excluded.display_name,
+             last_seen_at = excluded.last_seen_at""",
+        (int(user.id), username, display_name, now, now)
+    )
+
+
+def record_audit(event_type, guild_id=None, actor_id=None, target_id=None, details=""):
+    """Store a short operational event; never pass message bodies or secrets."""
+    db.execute(
+        """INSERT INTO audit_logs
+           (guild_id, actor_id, target_id, event_type, details, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (
+            int(guild_id) if guild_id is not None else None,
+            int(actor_id) if actor_id is not None else None,
+            int(target_id) if target_id is not None else None,
+            str(event_type)[:80],
+            str(details)[:500],
+            discord.utils.utcnow().isoformat()
+        )
+    )
+
+
+def sync_server_record(guild, snapshot=True):
+    now = discord.utils.utcnow().isoformat()
+    db.execute(
+        """INSERT INTO servers
+           (guild_id, guild_name, owner_id, first_seen_at, last_seen_at, is_active, member_count)
+           VALUES (?, ?, ?, ?, ?, 1, ?)
+           ON CONFLICT(guild_id) DO UPDATE SET
+             guild_name = excluded.guild_name,
+             owner_id = excluded.owner_id,
+             last_seen_at = excluded.last_seen_at,
+             is_active = 1,
+             member_count = excluded.member_count""",
+        (guild.id, str(guild.name)[:100], guild.owner_id, now, now, guild.member_count or 0)
+    )
+    if snapshot:
+        db.execute(
+            "INSERT INTO server_stats (guild_id, member_count, recorded_at) VALUES (?, ?, ?)",
+            (guild.id, guild.member_count or 0, now)
+        )
+    db.commit()
+
 
 
 def record_spam_strike(guild_id, member_id):
