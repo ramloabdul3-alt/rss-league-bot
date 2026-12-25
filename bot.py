@@ -47,8 +47,8 @@ GROQ_VISION_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
 # Photoroom is deliberately restricted to its free sandbox key.
 PHOTOROOM_API_KEY = (os.getenv("PHOTOROOM_API_KEY") or "").strip()
-PHOTOROOM_MAX_IMAGE_BYTES = 20 * 1024 * 1024
-PHOTOROOM_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
+PHOTOROOM_MAX_IMAGE_BYTES = 30 * 1024 * 1024
+PHOTOROOM_MIME_TYPES = {"image/jpeg", "image/png", "image/webp", "image/avif"}
 
 PORT = int(os.getenv("PORT", os.getenv("SERVER_PORT", "8080")))
 BOT_OWNER_ID = int(os.getenv("BOT_OWNER_ID", "1510670623754686514"))
@@ -4453,8 +4453,8 @@ async def send_rss_help_reply(message, content):
         await message.channel.send(content[start:start + 1900])
 
 
-async def process_photoroom_edit(message, question, image_attachment):
-    """Apply supported Photoroom edits in sandbox mode and return the result in DM."""
+async def process_photoroom_edit(message, question, image_attachments):
+    """Apply a natural-language Photoroom AI edit using the Sandbox API."""
     if not PHOTOROOM_API_KEY:
         await message.channel.send(
             "Image editing is not configured yet. The bot host needs the "
@@ -4470,64 +4470,70 @@ async def process_photoroom_edit(message, question, image_attachment):
         )
         return True
 
-    content_type = (
-        (image_attachment.content_type or "").lower()
-        or mimetypes.guess_type(image_attachment.filename)[0]
-        or ""
-    )
-    if content_type not in PHOTOROOM_MIME_TYPES:
+    if not image_attachments or len(image_attachments) > 5:
         await message.channel.send(
-            "I can edit JPEG, PNG, and WebP images right now. Please resend one of those formats."
-        )
-        return True
-    if image_attachment.size > PHOTOROOM_MAX_IMAGE_BYTES:
-        await message.channel.send("That image is too large. Please send an image under 20 MB.")
-        return True
-
-    lowered = (question or "").casefold()
-    remove_background = bool(re.search(
-        r"\b(remove|erase|cut out|transparent)\b.{0,50}\b(background)\b|"
-        r"\b(background)\b.{0,50}\b(remove|erase|transparent)\b",
-        lowered
-    ))
-    white_background = bool(re.search(
-        r"\b(white|plain white)\s+background\b", lowered
-    ))
-    add_shadow = bool(re.search(r"\b(add|make|put|create)?\s*(a\s*)?(soft\s*)?shadow\b", lowered))
-
-    if white_background:
-        remove_background = True
-
-    if not (remove_background or white_background or add_shadow):
-        await message.channel.send(
-            "The Sandbox editor currently supports background removal, a clean white "
-            "background, and a soft shadow. Text overlays and complete gaming-thumbnail "
-            "layouts are not supported by this editor yet."
+            "Please attach between one and five images. The first is the main image; "
+            "the others can be visual references."
         )
         return True
 
     try:
         async with message.channel.typing():
-            image_bytes = await image_attachment.read()
-            if len(image_bytes) > PHOTOROOM_MAX_IMAGE_BYTES:
-                await message.channel.send("That image is too large. Please send an image under 20 MB.")
-                return True
+            uploaded_images = []
+            for attachment in image_attachments:
+                content_type = (
+                    (attachment.content_type or "").lower()
+                    or mimetypes.guess_type(attachment.filename)[0]
+                    or ""
+                )
+                if content_type not in PHOTOROOM_MIME_TYPES:
+                    await message.channel.send(
+                        "I can edit JPEG, PNG, WebP, and AVIF images. "
+                        "Please resend the image in one of those formats."
+                    )
+                    return True
+                if attachment.size > PHOTOROOM_MAX_IMAGE_BYTES:
+                    await message.channel.send(
+                        "One of those images is too large. Each image must be under 30 MB."
+                    )
+                    return True
+                image_bytes = await attachment.read()
+                if not image_bytes or len(image_bytes) > PHOTOROOM_MAX_IMAGE_BYTES:
+                    await message.channel.send(
+                        "One of those images is empty or too large. Please try again."
+                    )
+                    return True
+                uploaded_images.append((
+                    attachment.filename or "image-upload",
+                    content_type,
+                    image_bytes
+                ))
 
             form = aiohttp.FormData()
+            main_name, main_type, main_bytes = uploaded_images[0]
             form.add_field(
                 "imageFile",
-                image_bytes,
-                filename=image_attachment.filename or "image-upload",
-                content_type=content_type
+                main_bytes,
+                filename=main_name,
+                content_type=main_type
             )
-            if remove_background:
-                form.add_field("removeBackground", "true")
-            if white_background:
-                form.add_field("background.color", "FFFFFF")
-            if add_shadow:
-                form.add_field("shadow.mode", "ai.soft")
 
-            timeout = aiohttp.ClientTimeout(total=120)
+            # Keep the original composition unless the user's prompt asks to change it.
+            form.add_field("removeBackground", "false")
+            form.add_field("referenceBox", "originalImage")
+            form.add_field("editWithAI.mode", "ai.auto")
+            form.add_field("editWithAI.prompt", question.strip())
+
+            # Up to four additional images can guide style, objects, scenes, or layout.
+            for index, (filename, content_type, image_bytes) in enumerate(uploaded_images[1:], start=1):
+                form.add_field(
+                    f"editWithAI.additionalImages.reference{index}.imageFile",
+                    image_bytes,
+                    filename=filename,
+                    content_type=content_type
+                )
+
+            timeout = aiohttp.ClientTimeout(total=180)
             async with aiohttp.ClientSession(timeout=timeout) as session:
                 async with session.post(
                     "https://image-api.photoroom.com/v2/edit",
@@ -4543,12 +4549,18 @@ async def process_photoroom_edit(message, question, image_attachment):
                         )
                         if response.status == 429:
                             await message.channel.send(
-                                "The Photoroom Sandbox limit has been reached. Please try again later."
+                                "The Photoroom Sandbox limit has been reached. "
+                                "Please try again later."
                             )
                         elif response.status in (401, 403):
                             await message.channel.send(
                                 "Photoroom rejected the Sandbox key. Please check the private "
                                 "PHOTOROOM_API_KEY setting on the bot host."
+                            )
+                        elif response.status in (400, 422):
+                            await message.channel.send(
+                                "Photoroom couldn't apply that edit to this image. "
+                                "Try describing the change more clearly or use a different image."
                             )
                         else:
                             await message.channel.send(
@@ -4557,21 +4569,32 @@ async def process_photoroom_edit(message, question, image_attachment):
                         return True
 
                     result_bytes = await response.read()
-                    if not result_bytes or not (response.headers.get("Content-Type", "").lower().startswith("image/")):
+                    result_type = response.headers.get("Content-Type", "").lower()
+                    if not result_bytes or not result_type.startswith("image/"):
                         log.warning("Photoroom returned an empty or non-image response.")
-                        await message.channel.send("The image editor returned an invalid result. Please try again.")
+                        await message.channel.send(
+                            "The image editor returned an invalid result. Please try again."
+                        )
                         return True
 
-        filename = "rss-league-edited.png"
+        extension = {
+            "image/jpeg": "jpg",
+            "image/webp": "webp",
+            "image/avif": "avif"
+        }.get(result_type.split(";", 1)[0], "png")
+        filename = f"rss-league-edited.{extension}"
         await message.channel.send(
             "Your edited image is ready. Sandbox results include a watermark.",
             file=discord.File(io.BytesIO(result_bytes), filename=filename)
         )
     except (aiohttp.ClientError, asyncio.TimeoutError, discord.HTTPException, OSError) as exc:
         log.warning("Photoroom image editing failed: %s", str(exc)[:300])
-        await message.channel.send(
-            "I couldn't finish editing that image. Please try again later."
-        )
+        try:
+            await message.channel.send(
+                "I couldn't finish editing that image. Please try again later."
+            )
+        except discord.HTTPException:
+            pass
     return True
 
 
@@ -4712,23 +4735,30 @@ async def handle_rss_help_dm(message):
         await message.channel.send("This message has been blocked.")
         return
 
-    # An explicit image-edit request uses Photoroom Sandbox. Ordinary image
-    # questions continue through the existing Groq vision-review path.
-    if image_attachments and re.search(
-        r"\b(edit|remove|erase|background|shadow|thumbnail|transparent|make|change|replace)\b",
-        question or "",
-        re.IGNORECASE
-    ):
-        if len(image_attachments) != 1:
-            await message.channel.send("Please send one image at a time for editing.")
-            return
+    # Route natural-language edit requests to Photoroom. Image-only messages and
+    # clear image-understanding questions remain on the existing Groq vision path.
+    image_edit_request = bool(
+        image_attachments
+        and question
+        and re.search(
+            r"\\b(edit|make|create|turn|change|replace|remove|erase|add|put|place|"
+            r"design|build|generate|transform|convert|enhance|improve|retouch|restore|"
+            r"upscale|sharpen|blur|brighten|darken|resize|crop|expand|extend|"
+            r"thumbnail|poster|banner|logo|profile picture|pfp|cover|wallpaper|"
+            r"collage|combine|merge|background|text|title|caption|effect|lighting|"
+            r"color|colour|professional|gaming)\\b",
+            question,
+            re.IGNORECASE
+        )
+    )
+    if image_edit_request:
         if user_id in companion_active:
-            await message.channel.send("Image editing is available in the RSS Help Assistant, not Companion Mode.")
+            await message.channel.send(
+                "Image editing is available in the RSS Help Assistant, not Companion Mode."
+            )
             return
-        await process_photoroom_edit(message, question, image_attachments[0])
-        return
-
-    image_parts = []
+        await process_photoroom_edit(message, question, image_attachments)
+        return    image_parts = []
     if image_attachments:
         if len(image_attachments) > GROQ_VISION_MAX_IMAGES:
             await message.channel.send(
