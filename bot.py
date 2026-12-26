@@ -1549,8 +1549,8 @@ async def groq_voice_reply(transcript):
     system_prompt = (
         'You are the spoken assistant inside RSS League Security. Speak in clear, simple English. '
         'Answer only the exact question the owner asked. Do not ramble, repeat yourself, invent details, '
-        'change topic, or add greetings unless asked. Use ONE short sentence, normally 8 to 18 words, '
-        'and never more than 25 words. If the owner asks what language the bot is written in, answer: '
+        'change topic, or add greetings unless asked. Use ONE short sentence, normally 6 to 12 words, '
+        'and never more than 18 words. If the owner asks what language the bot is written in, answer: '
         'The bot is written in Python. If you do not understand the question, say: '
         'Sorry, I did not catch that. Please say it again. Do not guess. '
         'No markdown, lists, emojis, sound effects, stage directions, or vocal direction tags.'
@@ -1583,7 +1583,7 @@ async def groq_voice_reply(transcript):
     return answer[:VOICE_CHAT_MAX_CHARS]
 
 async def groq_voice_synthesize(text):
-    payload = {'model': VOICE_TTS_MODEL, 'voice': VOICE_TTS_NAME, 'input': text[:VOICE_CHAT_MAX_CHARS], 'response_format': 'wav', 'sample_rate': 48000, 'speed': 0.85}
+    payload = {'model': VOICE_TTS_MODEL, 'voice': VOICE_TTS_NAME, 'input': text[:VOICE_CHAT_MAX_CHARS], 'response_format': 'wav', 'sample_rate': 48000, 'speed': 0.70}
     session = await get_voice_http_session()
     async with session.post('https://api.groq.com/openai/v1/audio/speech', headers={'Authorization': f'Bearer {GROQ_API_KEY}', 'Content-Type': 'application/json'}, json=payload) as response:
         if response.status != 200: raise RuntimeError(f'Speech generation HTTP {response.status}: {(await response.text())[:250]}')
