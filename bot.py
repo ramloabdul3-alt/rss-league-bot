@@ -1325,6 +1325,7 @@ class RSSBot(commands.Bot):
         app.router.add_get("/api/guilds/{guild_id}/custom-commands", api_custom_commands)
         app.router.add_post("/api/guilds/{guild_id}/custom-commands", api_create_custom_command)
         app.router.add_delete("/api/guilds/{guild_id}/custom-commands/{name}", api_delete_custom_command)
+        app.router.add_post("/api/guilds/{guild_id}/custom-commands/{name}/delete", api_delete_custom_command)
         app.router.add_get("/api/guilds/{guild_id}/messages/templates", api_message_templates)
         app.router.add_put("/api/guilds/{guild_id}/messages/templates", api_save_message_templates)
         app.router.add_post("/api/guilds/{guild_id}/messages/send", api_send_custom_message)
