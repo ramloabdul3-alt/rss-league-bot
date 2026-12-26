@@ -1309,6 +1309,8 @@ class RSSBot(commands.Bot):
         app.router.add_get("/api/health", api_health)
         app.router.add_get("/api/guilds", api_guilds)
         app.router.add_get("/api/guilds/{guild_id}", api_get_guild)
+        app.router.add_get("/api/guilds/{guild_id}/backup", api_server_backup)
+        app.router.add_post("/api/guilds/{guild_id}/backup/restore", api_restore_server_backup)
         app.router.add_get(
             "/api/guilds/{guild_id}/resources",
             api_guild_resources
@@ -2365,6 +2367,175 @@ async def api_guilds(request):
             }
             for guild in bot.guilds
         ]
+    })
+
+
+
+async def api_server_backup(request):
+    try:
+        guild_id = int(request.match_info["guild_id"])
+    except (TypeError, ValueError):
+        return web.json_response({"error": "Invalid server ID"}, status=400)
+
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "Bot is not in this server"}, status=404)
+
+    row = db.execute(
+        "SELECT guild_name, snapshot_json, saved_at, hold_until FROM server_snapshots WHERE guild_id = ?",
+        (guild_id,)
+    ).fetchone()
+    if not row:
+        return web.json_response({"available": False, "message": "No server backup has been saved yet."})
+
+    try:
+        snapshot = json.loads(row["snapshot_json"])
+    except (TypeError, json.JSONDecodeError):
+        return web.json_response({"error": "The saved backup could not be read."}, status=500)
+
+    return web.json_response({
+        "available": True,
+        "guild_id": str(guild_id),
+        "guild_name": row["guild_name"],
+        "saved_at": row["saved_at"],
+        "hold_until": row["hold_until"],
+        "counts": snapshot.get("counts", {}),
+        "note": snapshot.get("note", "This is a server structure snapshot, not a full Discord message backup."),
+        "restore_supported": True
+    })
+
+
+async def api_restore_server_backup(request):
+    try:
+        guild_id = int(request.match_info["guild_id"])
+        payload = await request.json()
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return web.json_response({"error": "Invalid restore request."}, status=400)
+
+    if not isinstance(payload, dict) or payload.get("confirm") is not True:
+        return web.json_response({"error": "Explicit confirmation is required."}, status=400)
+
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "Bot is not in this server."}, status=404)
+
+    if not guild.me or not guild.me.guild_permissions.manage_roles or not guild.me.guild_permissions.manage_channels:
+        return web.json_response({
+            "error": "The bot needs Manage Roles and Manage Channels permissions to restore the saved structure."
+        }, status=403)
+
+    row = db.execute(
+        "SELECT snapshot_json FROM server_snapshots WHERE guild_id = ?",
+        (guild_id,)
+    ).fetchone()
+    if not row:
+        return web.json_response({"error": "No saved backup is available."}, status=404)
+
+    try:
+        snapshot = json.loads(row["snapshot_json"])
+    except (TypeError, json.JSONDecodeError):
+        return web.json_response({"error": "The saved backup is invalid."}, status=500)
+
+    saved_guild_id = (snapshot.get("guild") or {}).get("id")
+    if int(saved_guild_id or 0) != guild_id:
+        return web.json_response({"error": "This backup belongs to a different server."}, status=409)
+
+    role_map = {}
+    created_roles = 0
+    created_channels = 0
+    skipped = []
+    failed = []
+
+    # Reuse matching roles and create only missing ones. Nothing is deleted.
+    for item in snapshot.get("roles", []):
+        if item.get("managed"):
+            continue
+        name = str(item.get("name") or "Restored role")[:100]
+        existing = discord.utils.get(guild.roles, name=name)
+        if existing:
+            role_map[str(item.get("id"))] = existing
+            continue
+        try:
+            role = await guild.create_role(
+                name=name,
+                permissions=discord.Permissions(int(item.get("permissions", 0))),
+                colour=discord.Colour(int(item.get("colour", 0))),
+                hoist=bool(item.get("hoist", False)),
+                mentionable=bool(item.get("mentionable", False)),
+                reason="RSS League Security server backup restore"
+            )
+            role_map[str(item.get("id"))] = role
+            created_roles += 1
+        except (discord.Forbidden, discord.HTTPException) as exc:
+            failed.append("Role " + name + ": " + str(exc)[:180])
+
+    channel_items = snapshot.get("channels", [])
+    channel_map = {}
+    ordered = sorted(
+        channel_items,
+        key=lambda item: (0 if item.get("type") == "category" else 1, int(item.get("position", 0)))
+    )
+
+    for item in ordered:
+        old_id = str(item.get("id"))
+        name = str(item.get("name") or "restored-channel")[:100]
+        kind = str(item.get("type") or "")
+        existing = next(
+            (channel for channel in guild.channels
+             if channel.name == name and str(channel.type) == kind),
+            None
+        )
+        if existing:
+            channel_map[old_id] = existing
+            continue
+
+        overwrites = {}
+        for entry in item.get("overwrites", []):
+            if entry.get("target_type") != "role":
+                continue
+            role = role_map.get(str(entry.get("target_id")))
+            if not role:
+                continue
+            try:
+                allow = discord.Permissions(int(entry.get("allow", 0)))
+                deny = discord.Permissions(int(entry.get("deny", 0)))
+                overwrites[role] = discord.PermissionOverwrite.from_pair(allow, deny)
+            except (TypeError, ValueError):
+                continue
+
+        category = channel_map.get(str(item.get("category_id")))
+        try:
+            if kind == "category":
+                channel = await guild.create_category(name, overwrites=overwrites, reason="RSS League Security backup restore")
+            elif kind in ("text", "news"):
+                channel = await guild.create_text_channel(
+                    name, category=category, overwrites=overwrites,
+                    topic=item.get("topic"), nsfw=bool(item.get("nsfw", False)),
+                    slowmode_delay=max(0, min(21600, int(item.get("slowmode_delay", 0) or 0))),
+                    reason="RSS League Security backup restore"
+                )
+            elif kind == "voice":
+                channel = await guild.create_voice_channel(
+                    name, category=category, overwrites=overwrites,
+                    bitrate=max(8000, min(guild.bitrate_limit, int(item.get("bitrate", 64000) or 64000))),
+                    user_limit=max(0, min(99, int(item.get("user_limit", 0) or 0))),
+                    reason="RSS League Security backup restore"
+                )
+            else:
+                skipped.append(name + " (unsupported channel type: " + kind + ")")
+                continue
+            channel_map[old_id] = channel
+            created_channels += 1
+        except (discord.Forbidden, discord.HTTPException, TypeError, ValueError) as exc:
+            failed.append("Channel " + name + ": " + str(exc)[:180])
+
+    return web.json_response({
+        "success": True,
+        "created_roles": created_roles,
+        "created_channels": created_channels,
+        "skipped": skipped[:50],
+        "failed": failed[:50],
+        "message": "Restore finished. Existing channels and roles were kept; missing supported items were recreated."
     })
 
 
