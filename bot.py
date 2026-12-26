@@ -1401,6 +1401,8 @@ class RSSVoicePCMSource(discord.AudioSource):
 
         samples = array.array('h')
         samples.frombytes(raw)
+        if not samples:
+            raise ValueError('The TTS service returned an empty WAV file.')
         if channels == 1:
             mono = samples
             samples = array.array('h')
