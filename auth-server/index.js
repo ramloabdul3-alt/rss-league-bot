@@ -52,7 +52,6 @@ async function initializeDatabase() {
       id BIGSERIAL PRIMARY KEY,
       discord_user_id VARCHAR(20) NOT NULL REFERENCES website_users(discord_user_id) ON DELETE CASCADE,
       logged_in_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      logged_in_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
 
