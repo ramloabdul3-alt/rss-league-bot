@@ -1395,8 +1395,9 @@ bot = RSSBot(
 # =====================================================
 # OWNER-ONLY LIVE VOICE ASSISTANT
 # =====================================================
-VOICE_TTS_MODEL = os.getenv('RSS_VOICE_TTS_MODEL', 'canopylabs/orpheus-v1-english')
-VOICE_TTS_NAME = os.getenv('RSS_VOICE_TTS_NAME', 'troy')
+FISH_API_KEY = (os.getenv('FISH_API_KEY') or '').strip()
+FISH_TTS_MODEL = (os.getenv('RSS_FISH_TTS_MODEL') or 's3-pro-free').strip()
+FISH_TTS_VOICE_ID = (os.getenv('RSS_FISH_TTS_VOICE_ID') or '').strip()
 VOICE_STT_MODEL = os.getenv('RSS_VOICE_STT_MODEL', 'whisper-large-v3-turbo')
 VOICE_CHAT_MAX_CHARS = 120
 VOICE_MAX_AUDIO_SECONDS = 12
@@ -1582,12 +1583,31 @@ async def groq_voice_reply(transcript):
     del voice_session['history'][:-4]
     return answer[:VOICE_CHAT_MAX_CHARS]
 
-async def groq_voice_synthesize(text):
-    payload = {'model': VOICE_TTS_MODEL, 'voice': VOICE_TTS_NAME, 'input': text[:VOICE_CHAT_MAX_CHARS], 'response_format': 'wav', 'sample_rate': 48000, 'speed': 0.70}
+async def fish_voice_synthesize(text):
+    # Fish Audio free-tier model. Do not send speed/volume overrides:
+    # s3-pro-free requires its default prosody settings.
+    payload = {
+        'text': text[:VOICE_CHAT_MAX_CHARS],
+        'format': 'wav',
+        'sample_rate': 48000,
+        'language': 'en',
+    }
+    if FISH_TTS_VOICE_ID:
+        payload['reference_id'] = FISH_TTS_VOICE_ID
     session = await get_voice_http_session()
-    async with session.post('https://api.groq.com/openai/v1/audio/speech', headers={'Authorization': f'Bearer {GROQ_API_KEY}', 'Content-Type': 'application/json'}, json=payload) as response:
-        if response.status != 200: raise RuntimeError(f'Speech generation HTTP {response.status}: {(await response.text())[:250]}')
-        return await response.read()
+    headers = {
+        'Authorization': f'Bearer {FISH_API_KEY}',
+        'Content-Type': 'application/json',
+        'model': FISH_TTS_MODEL,
+    }
+    async with session.post('https://api.fish.audio/v1/tts', headers=headers, json=payload) as response:
+        if response.status != 200:
+            detail = (await response.text())[:350]
+            raise RuntimeError(f'Fish Audio TTS HTTP {response.status}: {detail}')
+        audio = await response.read()
+    if not audio or not audio.startswith(b'RIFF'):
+        raise RuntimeError('Fish Audio did not return a valid WAV audio file.')
+    return audio
 
 async def play_owner_voice_audio(vc, wav_bytes, timeout=60):
     if not vc or not vc.is_connected():
@@ -1628,7 +1648,7 @@ async def handle_owner_voice_audio(pcm_bytes):
             return
         log.info('Owner voice assistant received speech (%s transcript characters).', len(transcript))
         answer = await groq_voice_reply(transcript)
-        audio = await groq_voice_synthesize(answer)
+        audio = await fish_voice_synthesize(answer)
         if not voice_session['active'] or not vc.is_connected(): return
         await play_owner_voice_audio(vc, audio, timeout=60)
     except Exception as exc:
@@ -1646,7 +1666,9 @@ async def voice_join(interaction: discord.Interaction):
     if interaction.user.id != BOT_OWNER_ID:
         await interaction.response.send_message('This command is restricted to the bot owner.', ephemeral=True); return
     if not GROQ_API_KEY:
-        await interaction.response.send_message('The voice assistant AI service is not configured.', ephemeral=True); return
+        await interaction.response.send_message('The Groq key is missing. It is still needed for speech recognition and AI replies.', ephemeral=True); return
+    if not FISH_API_KEY:
+        await interaction.response.send_message('Fish Audio is not configured. Add FISH_API_KEY to the bot host environment variables, then restart the bot.', ephemeral=True); return
     if not VOICE_OPUS_READY:
         await interaction.response.send_message('Voice audio is unavailable because the Opus library did not load. Check the bot host logs after installing requirements.', ephemeral=True); return
     if interaction.guild is None or not isinstance(interaction.user, discord.Member):
