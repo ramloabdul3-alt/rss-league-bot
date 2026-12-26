@@ -2925,8 +2925,8 @@ async function loadCustomCommands(){
   const data=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/custom-commands");
   const commands=Array.isArray(data.commands)?data.commands:[];
   $("customCommandsCount").textContent=commands.length+" / "+(data.limit_per_server||50);
-  const createSection=$("customCommandName").closest(".message-builder-subsection");
-  createSection.hidden=data.can_manage!==true;
+  const createSection=$("customCommandName")?.closest(".custom-command-editor");
+  if(createSection)createSection.hidden=data.can_manage!==true;
   list.replaceChildren();
   if(!commands.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No custom commands have been created yet.";list.append(empty);}
   commands.forEach(command=>{
