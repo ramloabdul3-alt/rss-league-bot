@@ -3993,17 +3993,30 @@ async def post_feedback_to_support(feedback_id):
         channel = await bot.fetch_channel(FEEDBACK_CHANNEL_ID)
 
         if not isinstance(channel, discord.TextChannel):
-            log.error("Feedback destination is not a text channel.")
+            log.error(
+                "Feedback destination %s is not a standard text channel (got %s).",
+                FEEDBACK_CHANNEL_ID,
+                type(channel).__name__
+            )
             return False
 
-        permissions = channel.permissions_for(channel.guild.me)
+        bot_member = channel.guild.get_member(bot.user.id) if bot.user else None
+        if bot_member is None:
+            log.error(
+                "Bot is not a member of the feedback channel's server (channel=%s, guild=%s).",
+                FEEDBACK_CHANNEL_ID,
+                channel.guild.id
+            )
+            return False
 
-        if not (
-            permissions.view_channel
-            and permissions.send_messages
-            and permissions.embed_links
-        ):
-            log.error("Bot lacks permissions in feedback channel.")
+        permissions = channel.permissions_for(bot_member)
+        if not permissions.view_channel or not permissions.send_messages:
+            log.error(
+                "Missing feedback channel permissions: view_channel=%s, send_messages=%s (channel=%s).",
+                permissions.view_channel,
+                permissions.send_messages,
+                FEEDBACK_CHANNEL_ID
+            )
             return False
 
         row = db.execute(
@@ -4012,6 +4025,7 @@ async def post_feedback_to_support(feedback_id):
         ).fetchone()
 
         if row is None:
+            log.error("Feedback row %s was not found in the database.", feedback_id)
             return False
 
         embed = discord.Embed(
@@ -4020,50 +4034,45 @@ async def post_feedback_to_support(feedback_id):
             color=discord.Color.orange(),
             timestamp=discord.utils.utcnow()
         )
-
-        embed.add_field(
-            name="Server",
-            value=row["guild_name"][:100],
-            inline=True
-        )
-        embed.add_field(
-            name="Server ID",
-            value=str(row["guild_id"]),
-            inline=True
-        )
-        embed.add_field(
-            name="Server Owner",
-            value=f"<@{row['server_owner_id']}>",
-            inline=False
-        )
-        embed.add_field(
-            name="Owner ID",
-            value=str(row["server_owner_id"]),
-            inline=True
-        )
-        embed.add_field(
-            name="Status",
-            value="New",
-            inline=True
-        )
+        embed.add_field(name="Server", value=row["guild_name"][:100], inline=True)
+        embed.add_field(name="Server ID", value=str(row["guild_id"]), inline=True)
+        embed.add_field(name="Server Owner", value=f"<@{row['server_owner_id']}>", inline=False)
+        embed.add_field(name="Owner ID", value=str(row["server_owner_id"]), inline=True)
+        embed.add_field(name="Status", value="New", inline=True)
         embed.set_footer(text=f"Feedback ID: {feedback_id}")
 
-        message = await channel.send(
-            view=make_rss_component_layout(embed=embed, legacy_view=FeedbackInboxView())
-        )
+        view = FeedbackInboxView()
+        if permissions.embed_links:
+            message = await channel.send(embed=embed, view=view)
+        else:
+            # Still deliver the feedback if embeds are disabled for this channel.
+            message = await channel.send(
+                content=(
+                    f"**New RSS League Security Feedback — #{feedback_id}**\\n"
+                    f"{row['feedback'][:1500]}\\n"
+                    f"Server: {row['guild_name'][:100]} (ID: {row['guild_id']})\\n"
+                    f"Server owner: <@{row['server_owner_id']}>"
+                ),
+                view=view
+            )
 
         db.execute(
             "UPDATE feedback SET message_id = ? WHERE id = ?",
             (message.id, feedback_id)
         )
         db.commit()
-
+        log.info("Posted feedback #%s to channel %s.", feedback_id, FEEDBACK_CHANNEL_ID)
         return True
 
+    except discord.Forbidden:
+        log.exception(
+            "Discord denied access to feedback channel %s. Check channel permissions.",
+            FEEDBACK_CHANNEL_ID
+        )
     except discord.HTTPException:
-        log.exception("Could not post feedback.")
+        log.exception("Discord HTTP error while posting feedback to channel %s.", FEEDBACK_CHANNEL_ID)
     except Exception:
-        log.exception("Unexpected feedback posting error.")
+        log.exception("Unexpected feedback posting error for channel %s.", FEEDBACK_CHANNEL_ID)
 
     return False
 
