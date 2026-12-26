@@ -6087,7 +6087,7 @@ def message_contains_gif(message):
             getattr(getattr(embed, "video", None), "url", None),
         ])
 
-    candidates.extend(re.findall(r"https?://[^\\s<>]+", getattr(message, "content", "") or "", re.IGNORECASE))
+    candidates.extend(re.findall(r"https?://[^\s<>]+", getattr(message, "content", "") or "", re.IGNORECASE))
     for candidate in candidates:
         if not candidate:
             continue
