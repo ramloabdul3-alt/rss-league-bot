@@ -1971,7 +1971,7 @@ async function startDashboard(){
 async function runMemberNetworkLookup(){
  const input=$("networkLookupId"),button=$("networkLookupBtn"),message=$("networkLookupMessage"),results=$("networkLookupResults");
  const userId=(input.value||"").trim();results.replaceChildren();
- if(!/^\\d{17,20}$/.test(userId)){message.textContent="Enter a valid Discord user ID.";return;}
+ if(!/^\d{17,20}$/.test(userId)){message.textContent="Enter a valid Discord user ID.";return;}
  button.disabled=true;message.textContent="Checking servers where the bot is installed...";
  try{
   const data=await api("/api/owner/member-network/"+encodeURIComponent(userId));
