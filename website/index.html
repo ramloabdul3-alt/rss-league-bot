@@ -1732,6 +1732,16 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
   <input id="activityText" class="field" maxlength="128">
   <button id="saveProfileBtn" class="btn primary" style="margin-top:18px">Save bot profile</button>
   <p id="profileMessage" class="message"></p>
+  <div class="panel" style="margin-top:22px">
+   <h2>Member Network Lookup</h2>
+   <p class="muted">Owner-only lookup across servers where RSS League Security is installed. Search by Discord user ID. Lookup results are not saved.</p>
+   <label class="field-label" for="networkLookupId">Discord user ID</label>
+   <input id="networkLookupId" class="field" inputmode="numeric" maxlength="20" placeholder="Enter a Discord user ID">
+   <button id="networkLookupBtn" class="btn primary" style="margin-top:14px">Search network</button>
+   <p id="networkLookupMessage" class="message"></p>
+   <div id="networkLookupResults" style="margin-top:14px"></div>
+   <p class="field-help">The bot cannot show servers it is not in or memberships it cannot access.</p>
+  </div>
  </section>
 
  <section id="supportSection" class="panel">
@@ -1956,6 +1966,28 @@ async function startDashboard(){
    error.message||"Could not connect. Please try again.";
   $("retryBtn").classList.remove("hidden");
  }
+}
+
+async function runMemberNetworkLookup(){
+ const input=$("networkLookupId"),button=$("networkLookupBtn"),message=$("networkLookupMessage"),results=$("networkLookupResults");
+ const userId=(input.value||"").trim();results.replaceChildren();
+ if(!/^\\d{17,20}$/.test(userId)){message.textContent="Enter a valid Discord user ID.";return;}
+ button.disabled=true;message.textContent="Checking servers where the bot is installed...";
+ try{
+  const data=await api("/api/owner/member-network/"+encodeURIComponent(userId));
+  const user=data.user||{},heading=document.createElement("div");
+  heading.style.fontWeight="700";heading.textContent=(user.display_name||user.username||"Discord user")+" • "+userId;results.append(heading);
+  const summary=document.createElement("p");summary.className="muted";summary.style.margin="6px 0 12px";
+  summary.textContent=data.servers_found+" matching server(s) out of "+data.servers_checked+" checked.";results.append(summary);
+  if(!data.servers?.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No membership was found in the servers this bot can check.";results.append(empty);}
+  else{const list=document.createElement("div");list.style.display="grid";list.style.gap="8px";
+   data.servers.forEach(server=>{const item=document.createElement("div");item.className="reply";
+    const name=document.createElement("strong");name.textContent=server.name||"Unknown server";
+    const meta=document.createElement("div");meta.className="muted";meta.textContent="Server ID: "+server.id+(server.joined_at?" • Joined: "+new Date(server.joined_at).toLocaleDateString():"");
+    item.append(name,meta);list.append(item);});results.append(list);}
+  message.textContent=data.note||"Lookup complete.";
+ }catch(error){message.textContent=error.message||"Lookup failed.";}
+ finally{button.disabled=false;}
 }
 
 /* SERVER LIST AND MEMBER COUNTS */
@@ -3560,6 +3592,8 @@ if(loginForm){
 
 /* START */
 startDashboard();
+$("networkLookupBtn")?.addEventListener("click",runMemberNetworkLookup);
+$("networkLookupId")?.addEventListener("keydown",event=>{if(event.key==="Enter")runMemberNetworkLookup();});
 $("addBlockedWordRule")?.addEventListener("click",()=>{
  const rules=collectBlockedWordRules();
  if(rules.length>=100){toast("You can add up to 100 blocked-word rules.");return;}
