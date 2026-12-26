@@ -6061,8 +6061,10 @@ async def sync_server_report_command(guild: discord.Guild):
 
     bot.tree.remove_command("report", guild=guild_ref)
     if mode == "slash":
+        # discord.py Command objects in this project do not expose copy().
+        # Register the existing command object directly for this guild.
         bot.tree.add_command(
-            report_slash_command.copy(),
+            report_slash_command,
             guild=guild_ref,
             override=True
         )
