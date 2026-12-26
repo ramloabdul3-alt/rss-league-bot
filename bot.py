@@ -2833,10 +2833,15 @@ async def api_update_settings(request):
     if "report_mode" in payload:
         try:
             report_sync = await sync_server_report_command(guild)
-        except Exception:
+        except Exception as error:
             log.exception("Could not update the server report command for %s", guild.id)
+            discord_detail = (
+                f"Discord API error {error.status} (code {error.code}): {error.text}"
+                if isinstance(error, discord.HTTPException)
+                else f"{type(error).__name__}: {str(error)[:300]}"
+            )
             return web.json_response({
-                "error": "Settings were saved, but Discord did not confirm the /report command update. Check the bot's Manage Server permission and restart the bot, then save again.",
+                "error": "Settings were saved, but Discord rejected or failed the /report command sync. " + discord_detail,
                 "settings_saved": True,
                 "report_command_synced": False,
                 "report_mode": config.get("report_mode", "slash")
@@ -4962,10 +4967,20 @@ async def on_ready():
                 db.commit()
             await automatic_server_setup(guild)
             save_server_snapshot(guild)
-            await sync_server_custom_commands(guild)
-            await sync_server_report_command(guild)
         except Exception:
             log.exception("Channel discovery failed for %s", guild.name)
+
+        # Keep command registration independent: a custom-command sync error
+        # must never prevent the server's /report command from being published.
+        try:
+            await sync_server_custom_commands(guild)
+        except Exception:
+            log.exception("Custom slash-command sync failed for %s", guild.name)
+
+        try:
+            await sync_server_report_command(guild)
+        except Exception:
+            log.exception("Report slash-command sync failed for %s", guild.name)
 
     try:
         await apply_profile_presence()
