@@ -1377,6 +1377,10 @@ class RSSBot(commands.Bot):
         if runner:
             await runner.cleanup()
 
+        voice_http_session = globals().get('voice_http_session')
+        if voice_http_session and not voice_http_session.closed:
+            await voice_http_session.close()
+
         await super().close()
 
 
@@ -1397,8 +1401,18 @@ VOICE_STT_MODEL = os.getenv('RSS_VOICE_STT_MODEL', 'whisper-large-v3-turbo')
 VOICE_CHAT_MAX_CHARS = 180
 VOICE_MAX_AUDIO_SECONDS = 12
 VOICE_MIN_AUDIO_SECONDS = 0.45
-VOICE_SILENCE_FRAMES = 35
+VOICE_SILENCE_FRAMES = 35  # Fallback packet-based silence threshold.
+VOICE_SILENCE_TIMEOUT = 0.7
 VOICE_RMS_THRESHOLD = 160
+voice_http_session = None
+
+async def get_voice_http_session():
+    global voice_http_session
+    if voice_http_session is None or voice_http_session.closed:
+        timeout = aiohttp.ClientTimeout(total=60, connect=10, sock_connect=10, sock_read=50)
+        connector = aiohttp.TCPConnector(limit=8, ttl_dns_cache=300, keepalive_timeout=30)
+        voice_http_session = aiohttp.ClientSession(timeout=timeout, connector=connector)
+    return voice_http_session
 voice_session = {'guild_id': None, 'channel_id': None, 'voice_client': None, 'text_channel_id': None, 'active': False, 'busy': False, 'history': [], 'sink': None}
 voice_session_lock = asyncio.Lock()
 
@@ -1465,9 +1479,26 @@ class RSSOwnerVoiceSink(voice_recv.AudioSink):
     def __init__(self, loop):
         super().__init__(); self.loop = loop; self.lock = threading.Lock()
         self.frames = []; self.speech_frames = 0; self.silence_frames = 0; self.closed = False; self.packet_logs = 0
+        self.silence_timer = None
     def wants_opus(self): return False
     def _reset(self):
         self.frames = []; self.speech_frames = 0; self.silence_frames = 0
+    def _arm_silence_timer(self):
+        if self.silence_timer:
+            self.silence_timer.cancel()
+        self.silence_timer = self.loop.call_later(VOICE_SILENCE_TIMEOUT, self._finish_after_silence)
+    def _finish_after_silence(self):
+        completed = None
+        with self.lock:
+            self.silence_timer = None
+            if self.closed or not self.frames:
+                return
+            if self.speech_frames >= int(VOICE_MIN_AUDIO_SECONDS * 50):
+                completed = b''.join(self.frames)
+            self._reset()
+        if completed:
+            log.info('Finalized owner speech after %.1f seconds without voice packets.', VOICE_SILENCE_TIMEOUT)
+            asyncio.create_task(handle_owner_voice_audio(completed))
     def write(self, user, data):
         if self.closed or user is None or getattr(user, 'id', None) != BOT_OWNER_ID: return
         pcm = getattr(data, 'pcm', None)
@@ -1492,10 +1523,16 @@ class RSSOwnerVoiceSink(voice_recv.AudioSink):
             elif self.frames and self.silence_frames >= VOICE_SILENCE_FRAMES:
                 if self.speech_frames >= int(VOICE_MIN_AUDIO_SECONDS * 50): completed = b''.join(self.frames)
                 self._reset()
+        if self.frames:
+            self.loop.call_soon_threadsafe(self._arm_silence_timer)
         if completed:
             self.loop.call_soon_threadsafe(lambda audio=completed: asyncio.create_task(handle_owner_voice_audio(audio)))
     def cleanup(self):
-        with self.lock: self.closed = True; self._reset()
+        with self.lock:
+            self.closed = True
+            if self.silence_timer:
+                self.silence_timer.cancel(); self.silence_timer = None
+            self._reset()
 
 async def groq_voice_transcribe(pcm_bytes):
     wav_buffer = io.BytesIO()
@@ -1503,8 +1540,8 @@ async def groq_voice_transcribe(pcm_bytes):
         wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(48000); wf.writeframes(pcm_bytes)
     form = aiohttp.FormData(); form.add_field('model', VOICE_STT_MODEL)
     form.add_field('file', wav_buffer.getvalue(), filename='voice-input.wav', content_type='audio/wav')
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=45)) as session:
-        async with session.post('https://api.groq.com/openai/v1/audio/transcriptions', headers={'Authorization': f'Bearer {GROQ_API_KEY}'}, data=form) as response:
+    session = await get_voice_http_session()
+    async with session.post('https://api.groq.com/openai/v1/audio/transcriptions', headers={'Authorization': f'Bearer {GROQ_API_KEY}'}, data=form) as response:
             if response.status != 200: raise RuntimeError(f'Speech recognition HTTP {response.status}: {(await response.text())[:250]}')
             return ((await response.json()).get('text') or '').strip()
 
@@ -1512,8 +1549,8 @@ async def groq_voice_reply(transcript):
     messages = [{'role': 'system', 'content': 'You are RSS League Security live voice assistant, speaking only with the bot owner. Answer naturally and concisely in one or two short sentences, under 170 characters total. No markdown, lists, emojis or stage directions. Never claim an action was performed unless it actually was.'}]
     messages.extend(voice_session['history'][-8:]); messages.append({'role': 'user', 'content': transcript[:2000]})
     payload = {'model': GROQ_MODEL, 'messages': messages, 'max_completion_tokens': 220, 'temperature': 0.6}
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=45)) as session:
-        async with session.post('https://api.groq.com/openai/v1/chat/completions', headers={'Authorization': f'Bearer {GROQ_API_KEY}', 'Content-Type': 'application/json'}, json=payload) as response:
+    session = await get_voice_http_session()
+    async with session.post('https://api.groq.com/openai/v1/chat/completions', headers={'Authorization': f'Bearer {GROQ_API_KEY}', 'Content-Type': 'application/json'}, json=payload) as response:
             if response.status != 200: raise RuntimeError(f'AI response HTTP {response.status}: {(await response.text())[:250]}')
             data = await response.json()
     answer = data.get('choices', [{}])[0].get('message', {}).get('content', '').strip()
@@ -1524,8 +1561,8 @@ async def groq_voice_reply(transcript):
 
 async def groq_voice_synthesize(text):
     payload = {'model': VOICE_TTS_MODEL, 'voice': VOICE_TTS_NAME, 'input': text[:VOICE_CHAT_MAX_CHARS], 'response_format': 'wav', 'sample_rate': 48000}
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as session:
-        async with session.post('https://api.groq.com/openai/v1/audio/speech', headers={'Authorization': f'Bearer {GROQ_API_KEY}', 'Content-Type': 'application/json'}, json=payload) as response:
+    session = await get_voice_http_session()
+    async with session.post('https://api.groq.com/openai/v1/audio/speech', headers={'Authorization': f'Bearer {GROQ_API_KEY}', 'Content-Type': 'application/json'}, json=payload) as response:
             if response.status != 200: raise RuntimeError(f'Speech generation HTTP {response.status}: {(await response.text())[:250]}')
             return await response.read()
 
