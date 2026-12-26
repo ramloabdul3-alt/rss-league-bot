@@ -1524,6 +1524,13 @@ app.patch(
       const body = req.body || {};
       const settings = {};
 
+      if (body.report_mode !== undefined) {
+        if (!["slash", "prefix"].includes(body.report_mode)) {
+          return res.status(400).json({ error: "Report mode must be slash or prefix." });
+        }
+        settings.report_mode = body.report_mode;
+      }
+
       if (body.prefix !== undefined) {
         if (
           typeof body.prefix !== "string" ||
@@ -1596,6 +1603,7 @@ app.patch(
 
       const singleChannelKeys = [
         "modlog_channel",
+        "report_channel_id",
         "ticket_category_id",
         "ticket_log_channel"
       ];
