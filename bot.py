@@ -1307,6 +1307,7 @@ class RSSBot(commands.Bot):
         )
 
         app.router.add_get("/api/health", api_health)
+        app.router.add_get("/api/owner/member-network/{user_id}", api_owner_member_network)
         app.router.add_get("/api/guilds", api_guilds)
         app.router.add_get("/api/guilds/{guild_id}", api_get_guild)
         app.router.add_get("/api/guilds/{guild_id}/backup", api_server_backup)
@@ -2178,6 +2179,37 @@ async def api_auth_middleware(request, handler):
 # =====================================================
 # DASHBOARD API
 # =====================================================
+
+async def api_owner_member_network(request):
+    """Check one Discord user across servers this bot currently belongs to."""
+    raw_user_id = str(request.match_info.get("user_id", "")).strip()
+    if not raw_user_id.isdigit() or not (17 <= len(raw_user_id) <= 20):
+        return web.json_response({"error": "Enter a valid Discord user ID."}, status=400)
+    user_id = int(raw_user_id)
+    semaphore = asyncio.Semaphore(5)
+
+    async def check_guild(guild):
+        async with semaphore:
+            try:
+                member = guild.get_member(user_id)
+                if member is None:
+                    member = await guild.fetch_member(user_id)
+                return ({"id": str(guild.id), "name": str(guild.name)[:100],
+                         "joined_at": member.joined_at.isoformat() if member.joined_at else None}, member)
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                return (None, None)
+
+    checked = await asyncio.gather(*(check_guild(g) for g in list(bot.guilds)))
+    matches = [item for item, member in checked if item]
+    members = [member for item, member in checked if member]
+    member = members[0] if members else None
+    return web.json_response({
+        "user": {"id": raw_user_id, "username": str(member)[:100] if member else None,
+                 "display_name": str(getattr(member, "display_name", ""))[:100] if member else None},
+        "servers": matches, "servers_checked": len(bot.guilds), "servers_found": len(matches),
+        "note": "Results cover only servers where RSS League Security is installed and can view the member."
+    })
+
 
 async def api_health(request):
     return web.json_response({
