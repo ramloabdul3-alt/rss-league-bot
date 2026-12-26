@@ -4956,9 +4956,15 @@ async def on_ready():
     log.info("RSS League Security is online as %s", bot.user)
     log.info("Connected to %s servers.", len(bot.guilds))
 
-    # Publish report commands for every server before slower per-server setup.
-    # Otherwise members in later guilds can invoke a stale command during startup.
+    # Publish /report in every guild before slower channel discovery and setup.
+    # This ensures the local command tree is ready before Discord sends interactions.
     for guild in bot.guilds:
+        try:
+            await sync_server_report_command(guild)
+        except Exception:
+            log.exception("Report slash-command sync failed for %s", guild.name)
+
+    # Run slower per-server setup only after report commands are registered.
     for guild in bot.guilds:
         try:
             sync_server_record(guild, snapshot=True)
@@ -4966,7 +4972,6 @@ async def on_ready():
             owner = guild.get_member(guild.owner_id)
             if owner is not None:
                 await record_shared_user(owner)
-            if owner is not None:
                 record_user(owner)
                 db.commit()
             await automatic_server_setup(guild)
@@ -4974,17 +4979,10 @@ async def on_ready():
         except Exception:
             log.exception("Channel discovery failed for %s", guild.name)
 
-        # Keep command registration independent: a custom-command sync error
-        # must never prevent the server's /report command from being published.
         try:
             await sync_server_custom_commands(guild)
         except Exception:
             log.exception("Custom slash-command sync failed for %s", guild.name)
-
-        try:
-            await sync_server_report_command(guild)
-        except Exception:
-            log.exception("Report slash-command sync failed for %s", guild.name)
 
     try:
         await apply_profile_presence()
