@@ -1157,6 +1157,49 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 @media(prefers-reduced-motion:reduce){.newyear-celebration .burst{animation:none;display:none}.newyear-banner-hit{animation:none}}
 @media(max-width:520px){.newyear-countdown{gap:10px;padding:13px 10px}.newyear-copy{width:100%;text-align:center}.newyear-unit{min-width:49px;padding:7px 6px}.newyear-unit strong{font-size:19px}.newyear-timer{gap:5px}}
 
+
+/* Dashboard refresh: clearer navigation, consistent panels and command builder */
+.settings-layout{grid-template-columns:238px minmax(0,1fr);gap:20px;align-items:start}
+.settings-sidebar{border-radius:11px;background:var(--panel);border-color:var(--border);padding:10px}
+.server-nav-label{display:block;padding:14px 10px 7px;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:1.15px}
+.setting-nav{display:flex;align-items:center;gap:10px;padding:10px 11px;margin:2px 0;border-radius:7px;font-size:13px;font-weight:600}
+.setting-nav.active{background:color-mix(in srgb,var(--green) 11%,var(--panel2));border-color:color-mix(in srgb,var(--green) 32%,var(--border))}
+.setting-nav .nav-mark{width:23px;height:23px;display:grid;place-items:center;flex:0 0 23px;border:1px solid var(--border);border-radius:6px;font-size:9px;font-weight:800;color:var(--muted)}
+.setting-nav.active .nav-mark{color:var(--green);border-color:color-mix(in srgb,var(--green) 40%,var(--border))}
+.settings-page>.panel{padding:24px}
+.settings-page .section-heading{align-items:flex-start}
+.settings-page .section-heading h2{margin-bottom:5px}
+.settings-page .section-heading p{max-width:650px}
+.settings-page .field-label{margin-top:19px}
+.settings-page .info-note{border-radius:8px}
+.server{border-radius:10px;box-shadow:none}
+.server:hover{transform:translateY(-1px)}
+.stat-card{border-radius:10px}
+.custom-command-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(245px,.8fr);gap:16px;margin-top:22px;align-items:stretch}
+.custom-command-editor,.custom-command-guide{padding:18px;border:1px solid var(--border);border-radius:10px;background:var(--panel2);min-width:0}
+.custom-command-section-title{display:flex;align-items:center;gap:11px}
+.custom-command-section-title h3{margin:0 0 3px}
+.custom-command-section-title p,.custom-command-guide-item p,.custom-command-guide-note{font-size:12px;color:var(--muted);line-height:1.55}
+.custom-command-step{width:31px;height:31px;display:grid;place-items:center;border-radius:8px;background:color-mix(in srgb,var(--green) 13%,var(--panel));border:1px solid color-mix(in srgb,var(--green) 35%,var(--border));color:var(--green);font-size:11px;font-weight:800}
+.custom-command-usage{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:15px;padding:13px;border:1px solid var(--border);border-radius:8px;background:var(--panel)}
+.custom-command-usage-label,.custom-command-guide-kicker{display:block;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:1.1px;margin-bottom:6px}
+.custom-command-usage strong{font-size:14px;color:var(--green);font-family:ui-monospace,monospace}
+.custom-command-usage p{font-size:11px;color:var(--muted);margin-top:4px}
+.custom-command-guide{background:transparent}
+.custom-command-guide h3{font-size:15px;margin:3px 0 16px}
+.custom-command-guide-item{display:flex;gap:10px;margin:14px 0}
+.custom-command-guide-item>span{width:22px;height:22px;display:grid;place-items:center;flex:0 0 22px;border-radius:50%;background:var(--panel2);border:1px solid var(--border);font-size:10px;font-weight:800;color:var(--green)}
+.custom-command-guide-item strong{font-size:12px}
+.custom-command-guide-item p{margin-top:3px}
+.custom-command-guide-note{margin-top:17px;padding-top:13px;border-top:1px solid var(--border)}
+.custom-command-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px;margin:8px 0;border:1px solid var(--border);border-radius:8px;background:var(--panel2)}
+.custom-command-row-main{min-width:0;overflow-wrap:anywhere}
+.custom-command-row-main strong{font-family:ui-monospace,monospace;color:var(--green);font-size:13px}
+.custom-command-row-main p{font-size:12px;color:var(--muted);margin-top:5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.custom-command-row-actions{display:flex;gap:7px;flex-shrink:0}
+@media(max-width:900px){.settings-layout{grid-template-columns:1fr}.settings-sidebar{position:static}.custom-command-layout{grid-template-columns:1fr}}
+@media(max-width:760px){.settings-sidebar nav{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-page>.panel{padding:17px}}
+@media(max-width:480px){.custom-command-editor,.custom-command-guide{padding:14px}.custom-command-usage{align-items:flex-start;flex-direction:column}.custom-command-row{align-items:flex-start;flex-direction:column;width:100%}.custom-command-row-actions{width:100%}}
 </style>
 </head>
 
@@ -1590,22 +1633,41 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 
     <section class="settings-page" data-section="customcommands">
      <div class="panel">
-      <div class="section-heading"><div><h2>Custom Commands</h2><p class="muted">Create reusable text commands for this server. Only the server owner and members with Administrator or Manage Server permission can manage them. Everyone can use the commands.</p></div><span class="badge">50 per server</span></div>
-      <div class="message-builder-subsection">
-       <h3>Create a command</h3>
-       <label class="field-label" for="customCommandName">Command name</label>
-       <input id="customCommandName" class="field" maxlength="32" placeholder="e.g. socials">
-       <p class="field-help">Use 2–32 letters, numbers, hyphens or underscores. Members run commands with the server’s configured prefix.</p>
-       <label class="field-label" for="customCommandResponse">Command response</label>
-       <textarea id="customCommandResponse" class="field" maxlength="1800" placeholder="Write the message the bot should send..."></textarea>
-       <div class="actions"><button id="createCustomCommandBtn" class="btn green" type="button">Create command</button><button id="refreshCustomCommandsBtn" class="btn secondary" type="button">Refresh list</button></div>
-       <p id="customCommandsStatus" class="message" role="status"></p>
+      <div class="section-heading">
+       <div><h2>Custom Commands</h2><p class="muted">Create server-specific replies that members can run from Discord.</p></div>
+       <span class="badge">Up to 50 per server</span>
+      </div>
+      <div class="custom-command-layout">
+       <div class="custom-command-editor">
+        <div class="custom-command-section-title"><span class="custom-command-step">01</span><div><h3>Create a command</h3><p>Only the server owner and server managers can create or delete commands.</p></div></div>
+        <label class="field-label" for="customCommandName">Command name</label>
+        <input id="customCommandName" class="field" maxlength="32" autocomplete="off" placeholder="e.g. socials">
+        <p class="field-help">2–32 characters. Use letters, numbers, hyphens or underscores. Do not include the prefix or slash.</p>
+        <label class="field-label" for="customCommandResponse">Bot response</label>
+        <textarea id="customCommandResponse" class="field" maxlength="1800" placeholder="Write the reply members should receive..."></textarea>
+        <div class="custom-command-usage">
+         <div><span class="custom-command-usage-label">DISCORD USAGE</span><strong id="customCommandUsage">!socials</strong><p>Members can use either the server prefix or the slash command.</p></div>
+         <button id="copyCustomCommandUsageBtn" class="btn secondary small" type="button">Copy usage</button>
+        </div>
+        <div class="actions">
+         <button id="createCustomCommandBtn" class="btn green" type="button">Create command</button>
+         <button id="refreshCustomCommandsBtn" class="btn secondary" type="button">Refresh list</button>
+        </div>
+        <p id="customCommandsStatus" class="message" role="status"></p>
+       </div>
+       <aside class="custom-command-guide">
+        <span class="custom-command-guide-kicker">HOW IT WORKS</span>
+        <h3>One command. Two ways to run it.</h3>
+        <div class="custom-command-guide-item"><span>1</span><div><strong>Prefix command</strong><p>Members type your server prefix followed by the command name, for example <code>!socials</code>.</p></div></div>
+        <div class="custom-command-guide-item"><span>2</span><div><strong>Slash command</strong><p>Members type <code>/</code> in Discord and select the matching command from the command picker.</p></div></div>
+        <div class="custom-command-guide-item"><span>3</span><div><strong>Bot sends the saved reply</strong><p>The response is sent in the channel where the command was used. Mentions in saved text are not pinged.</p></div></div>
+        <p class="custom-command-guide-note">Commands belong to this server only. Changing this server’s prefix does not affect other servers.</p>
+       </aside>
       </div>
       <div class="message-builder-subsection">
-       <div class="section-heading"><h3>Commands in this server</h3><span id="customCommandsCount" class="badge">0 / 50</span></div>
-       <div id="customCommandsList" class="activity-list" aria-live="polite"><p class="muted">Choose Custom Commands to load the list.</p></div>
+       <div class="section-heading"><div><h3>Commands in this server</h3><p class="muted">Review, copy or remove saved commands.</p></div><span id="customCommandsCount" class="badge">0 / 50</span></div>
+       <div id="customCommandsList" class="activity-list" aria-live="polite"><p class="muted">Loading this server’s commands…</p></div>
       </div>
-      <p class="field-help">Only the server owner and server managers can create or delete commands. All server members can use them with the configured prefix.</p>
      </div>
     </section>
 
@@ -2840,6 +2902,21 @@ function loadMessageTemplate(template){
 }
 
 
+function copyCustomCommandUsage(name){
+ const prefix=($("prefix")?.value||"!").trim()||"!";
+ const text=prefix+name+"  •  /"+name;
+ if(navigator.clipboard?.writeText){navigator.clipboard.writeText(text).then(()=>toast("Command usage copied.")).catch(()=>toast(text));}
+ else toast(text);
+}
+function updateCustomCommandUsage(){
+ const name=($("customCommandName")?.value||"socials").trim().toLowerCase()||"socials";
+ const prefix=($("prefix")?.value||"!").trim()||"!";
+ const usage=$("customCommandUsage");
+ if(usage)usage.textContent=prefix+name+"   /"+name;
+}
+$("customCommandName")?.addEventListener("input",updateCustomCommandUsage);
+$("prefix")?.addEventListener("input",updateCustomCommandUsage);
+$("copyCustomCommandUsageBtn")?.addEventListener("click",()=>copyCustomCommandUsage(($("customCommandName")?.value||"socials").trim().toLowerCase()||"socials"));
 async function loadCustomCommands(){
  if(!currentGuildId)return;
  const status=$("customCommandsStatus"),list=$("customCommandsList");
@@ -2853,15 +2930,17 @@ async function loadCustomCommands(){
   list.replaceChildren();
   if(!commands.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No custom commands have been created yet.";list.append(empty);}
   commands.forEach(command=>{
-   const row=document.createElement("div");row.className="settings-row";
-   const details=document.createElement("div");
-   const name=document.createElement("strong");name.textContent=command.name;
+   const row=document.createElement("div");row.className="custom-command-row";
+   const details=document.createElement("div");details.className="custom-command-row-main";
+   const name=document.createElement("strong");name.textContent="/"+command.name;
    const response=document.createElement("p");response.textContent=command.response;
    details.append(name,response);
+   const actions=document.createElement("div");actions.className="custom-command-row-actions";
+   const copy=document.createElement("button");copy.type="button";copy.className="btn secondary small";copy.textContent="Copy usage";
+   copy.addEventListener("click",()=>copyCustomCommandUsage(command.name));
    const remove=document.createElement("button");remove.type="button";remove.className="btn danger small";remove.textContent="Delete";
    remove.addEventListener("click",()=>deleteCustomCommand(command.name));
-   row.append(details,remove);
-   list.append(row);
+   actions.append(copy,remove);row.append(details,actions);list.append(row);
   });
   status.textContent=commands.length+" custom command(s) loaded.";
  }catch(error){status.textContent="Could not load custom commands: "+error.message;}
@@ -2873,10 +2952,10 @@ async function createCustomCommand(){
  if(!name||!response){status.textContent="Enter both a command name and response.";return;}
  button.disabled=true;status.textContent="Creating command...";
  try{
-  await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/custom-commands",{method:"POST",body:JSON.stringify({name,response})});
+  const created=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/custom-commands",{method:"POST",body:JSON.stringify({name,response})});
   $("customCommandName").value="";$("customCommandResponse").value="";
-  status.textContent="Command created. Members can use it immediately with the server prefix.";
-  toast("Custom command created.");await loadCustomCommands();
+  status.textContent=created.slash_ready===false?"Command saved. Prefix usage is ready; Discord could not refresh the slash-command list yet. Restart the bot or try refreshing later.":"Command saved. Members can now use both the server-prefix command and /"+name+" in Discord.";
+  toast("Custom command saved.");updateCustomCommandUsage();await loadCustomCommands();
  }catch(error){status.textContent=error.message;}
  finally{button.disabled=false;}
 }
