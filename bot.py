@@ -3201,6 +3201,63 @@ async def api_send_custom_message(request):
 
 
 
+CUSTOM_SLASH_COMMAND_DESCRIPTION = "RSS custom response command"
+
+def build_custom_slash_command(guild_id, command_name):
+    async def custom_response(interaction):
+        row = db.execute(
+            "SELECT response FROM custom_commands WHERE guild_id = ? AND command_name = ?",
+            (guild_id, command_name)
+        ).fetchone()
+        if row is None:
+            await interaction.response.send_message(
+                "This custom command is no longer available.",
+                ephemeral=True
+            )
+            return
+        await interaction.response.send_message(
+            row["response"],
+            allowed_mentions=discord.AllowedMentions.none()
+        )
+
+    return app_commands.Command(
+        name=command_name,
+        description=CUSTOM_SLASH_COMMAND_DESCRIPTION,
+        callback=custom_response
+    )
+
+
+async def sync_server_custom_commands(guild):
+    guild_ref = discord.Object(id=guild.id)
+
+    # Rebuild only this server's generated custom commands. Other slash
+    # commands, including the server-specific /report command, are retained.
+    for command in list(bot.tree.get_commands(guild=guild_ref)):
+        if command.description == CUSTOM_SLASH_COMMAND_DESCRIPTION:
+            bot.tree.remove_command(command.name, guild=guild_ref)
+
+    rows = db.execute(
+        "SELECT command_name FROM custom_commands WHERE guild_id = ? ORDER BY command_name LIMIT 50",
+        (guild.id,)
+    ).fetchall()
+
+    for row in rows:
+        name = row["command_name"]
+        if bot.tree.get_command(name) is not None:
+            log.warning("Skipping custom slash command /%s in %s because a global command uses that name.", name, guild.id)
+            continue
+        existing = bot.tree.get_command(name, guild=guild_ref)
+        if existing is not None:
+            log.warning("Skipping custom slash command /%s in %s because that name is already registered.", name, guild.id)
+            continue
+        bot.tree.add_command(
+            build_custom_slash_command(guild.id, name),
+            guild=guild_ref
+        )
+
+    await bot.tree.sync(guild=guild_ref)
+
+
 async def api_custom_commands(request):
     try:
         guild_id = int(request.match_info["guild_id"])
@@ -3260,7 +3317,10 @@ async def api_create_custom_command(request):
         creator_permissions.manage_guild or creator_permissions.administrator
     ):
         return web.json_response({"error": "Only the server owner or a server manager can create custom commands."}, status=403)
-    if bot.get_command(name) is not None or name in {"owner", "cc-create", "cc-delete", "cc-list"}:
+    if (bot.get_command(name) is not None
+        or bot.tree.get_command(name) is not None
+        or name == "report"
+        or name in {"owner", "cc-create", "cc-delete", "cc-list"}):
         return web.json_response({"error": "That name is already used by a built-in command."}, status=409)
     total = db.execute("SELECT COUNT(*) FROM custom_commands WHERE guild_id = ?", (guild_id,)).fetchone()[0]
     if total >= 50:
@@ -3273,7 +3333,13 @@ async def api_create_custom_command(request):
         db.commit()
     except sqlite3.IntegrityError:
         return web.json_response({"error": "That command name already exists."}, status=409)
-    return web.json_response({"success": True, "name": name})
+    slash_ready = True
+    try:
+        await sync_server_custom_commands(guild)
+    except Exception:
+        slash_ready = False
+        log.exception("Custom command %s was saved but its slash command could not sync in guild %s.", name, guild_id)
+    return web.json_response({"success": True, "name": name, "slash_ready": slash_ready})
 
 
 async def api_delete_custom_command(request):
@@ -3294,7 +3360,13 @@ async def api_delete_custom_command(request):
     db.commit()
     if cursor.rowcount == 0:
         return web.json_response({"error": "That command no longer exists."}, status=404)
-    return web.json_response({"success": True, "name": name})
+    slash_ready = True
+    try:
+        await sync_server_custom_commands(guild)
+    except Exception:
+        slash_ready = False
+        log.exception("Custom command %s was deleted but slash commands could not sync in guild %s.", name, guild_id)
+    return web.json_response({"success": True, "name": name, "slash_ready": slash_ready})
 
 
 
@@ -4857,6 +4929,7 @@ async def on_ready():
                 db.commit()
             await automatic_server_setup(guild)
             save_server_snapshot(guild)
+            await sync_server_custom_commands(guild)
             await sync_server_report_command(guild)
         except Exception:
             log.exception("Channel discovery failed for %s", guild.name)
