@@ -1386,25 +1386,50 @@ voice_session = {'guild_id': None, 'channel_id': None, 'voice_client': None, 'te
 voice_session_lock = asyncio.Lock()
 
 class RSSVoicePCMSource(discord.AudioSource):
+    """Convert Groq WAV output into Discord's required 48 kHz, 16-bit stereo PCM."""
     def __init__(self, wav_bytes):
-        self._wav = wave.open(io.BytesIO(wav_bytes), 'rb')
-        self._channels = self._wav.getnchannels()
-        if self._wav.getframerate() != 48000 or self._wav.getsampwidth() != 2 or self._channels not in (1, 2):
-            self._wav.close()
-            raise ValueError('TTS audio must be 48 kHz, 16-bit mono or stereo WAV.')
+        with wave.open(io.BytesIO(wav_bytes), 'rb') as wav_file:
+            channels = wav_file.getnchannels()
+            sample_rate = wav_file.getframerate()
+            sample_width = wav_file.getsampwidth()
+            if wav_file.getcomptype() != 'NONE' or sample_width != 2 or channels not in (1, 2) or sample_rate <= 0:
+                raise ValueError(
+                    f'Unsupported TTS WAV format: {sample_rate} Hz, {sample_width * 8}-bit, '
+                    f'{channels} channel(s), compression={wav_file.getcomptype()}.'
+                )
+            raw = wav_file.readframes(wav_file.getnframes())
+
+        samples = array.array('h')
+        samples.frombytes(raw)
+        if channels == 1:
+            mono = samples
+            samples = array.array('h')
+            for value in mono:
+                samples.extend((value, value))
+        if sample_rate != 48000:
+            input_frames = len(samples) // 2
+            output_frames = max(1, int(input_frames * 48000 / sample_rate))
+            converted = array.array('h')
+            for out_index in range(output_frames):
+                in_index = min(input_frames - 1, int(out_index * sample_rate / 48000))
+                converted.extend((samples[in_index * 2], samples[in_index * 2 + 1]))
+            samples = converted
+        self._pcm = samples.tobytes()
+        self._offset = 0
+
     def read(self):
-        pcm = self._wav.readframes(960)
-        if not pcm: return b''
-        if self._channels == 1:
-            samples = array.array('h'); samples.frombytes(pcm)
-            stereo = array.array('h')
-            for sample in samples: stereo.extend((sample, sample))
-            pcm = stereo.tobytes()
-        return pcm
-    def is_opus(self): return False
+        # Discord expects 20 ms frames: 960 samples per channel at 48 kHz.
+        end = min(self._offset + 3840, len(self._pcm))
+        chunk = self._pcm[self._offset:end]
+        self._offset = end
+        return chunk
+
+    def is_opus(self):
+        return False
+
     def cleanup(self):
-        try: self._wav.close()
-        except Exception: pass
+        self._pcm = b''
+        self._offset = 0
 
 class RSSOwnerVoiceSink(voice_recv.AudioSink):
     def __init__(self, loop):
@@ -1471,6 +1496,34 @@ async def groq_voice_synthesize(text):
             if response.status != 200: raise RuntimeError(f'Speech generation HTTP {response.status}: {(await response.text())[:250]}')
             return await response.read()
 
+async def play_owner_voice_audio(vc, wav_bytes, timeout=60):
+    if not vc or not vc.is_connected():
+        raise RuntimeError('The bot is no longer connected to the voice channel.')
+    source = RSSVoicePCMSource(wav_bytes)
+    loop = asyncio.get_running_loop()
+    finished = loop.create_future()
+
+    def after_playback(error):
+        def settle():
+            if finished.done():
+                return
+            if error:
+                finished.set_exception(error)
+            else:
+                finished.set_result(None)
+        loop.call_soon_threadsafe(settle)
+
+    try:
+        vc.play(source, after=after_playback, signal_type='voice')
+        log.info('Voice assistant started Discord audio playback (%s WAV bytes).', len(wav_bytes))
+        await asyncio.wait_for(finished, timeout=timeout)
+    except Exception:
+        if vc.is_playing():
+            vc.stop()
+        source.cleanup()
+        raise
+
+
 async def handle_owner_voice_audio(pcm_bytes):
     if not voice_session['active'] or voice_session['busy']: return
     voice_session['busy'] = True; vc = voice_session.get('voice_client')
@@ -1482,17 +1535,7 @@ async def handle_owner_voice_audio(pcm_bytes):
         answer = await groq_voice_reply(transcript)
         audio = await groq_voice_synthesize(answer)
         if not voice_session['active'] or not vc.is_connected(): return
-        source = RSSVoicePCMSource(audio); loop = asyncio.get_running_loop(); finished = loop.create_future()
-        def after_playback(error):
-            def settle():
-                if not finished.done():
-                    if error: finished.set_exception(error)
-                    else: finished.set_result(None)
-            loop.call_soon_threadsafe(settle)
-        vc.play(source, after=after_playback)
-        try: await asyncio.wait_for(finished, timeout=45)
-        except asyncio.TimeoutError:
-            if vc.is_playing(): vc.stop()
+        await play_owner_voice_audio(vc, audio, timeout=60)
     except Exception as exc:
         log.warning('Owner voice session processing failed: %s', str(exc)[:350])
         channel_id = voice_session.get('text_channel_id'); channel = bot.get_channel(channel_id) if channel_id else None
@@ -1561,8 +1604,23 @@ async def voice_join(interaction: discord.Interaction):
                 "The bot does not save audio recordings, and other speakers are ignored."
             )
             sink = RSSOwnerVoiceSink(asyncio.get_running_loop())
-            voice_session.update({'guild_id': interaction.guild_id, 'channel_id': channel.id, 'voice_client': vc, 'text_channel_id': interaction.channel_id, 'active': True, 'busy': False, 'history': [], 'sink': sink})
+            voice_session.update({'guild_id': interaction.guild_id, 'channel_id': channel.id, 'voice_client': vc, 'text_channel_id': interaction.channel_id, 'active': True, 'busy': True, 'history': [], 'sink': sink})
             vc.listen(sink)
+            # Speak a short startup greeting so the owner can confirm audio output works.
+            try:
+                greeting_audio = await groq_voice_synthesize('RSS League Security voice assistant is ready. I can hear you now. What do you need?')
+                await play_owner_voice_audio(vc, greeting_audio, timeout=25)
+                log.info('Owner voice assistant startup greeting played successfully.')
+            except Exception as greeting_error:
+                log.exception('Voice assistant connected but its startup greeting failed.')
+                try:
+                    await interaction.channel.send(
+                        f'Voice connected, but I could not play the startup greeting: {str(greeting_error)[:180]}'
+                    )
+                except discord.HTTPException:
+                    pass
+            finally:
+                voice_session['busy'] = False
             await notice.edit(content=(
                 "RSS League Security voice assistant is active. It processes the bot owner's speech only; "
                 "that speech is sent to the AI provider for transcription and spoken replies. "
