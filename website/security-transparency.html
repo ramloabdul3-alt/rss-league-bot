@@ -35,7 +35,7 @@
     <div class="eyebrow">Project documentation</div>
     <h1>Security &amp; Transparency</h1>
     <p class="lead">A clear overview of RSS League Security, its Discord moderation tools, security monitoring and current limitations.</p>
-    <p class="meta">Maintained by Data and the RSS League development team · Updated December 25, 2026</p>
+    <p class="meta">Maintained by Data and the RSS League development team · Updated December 26, 2026</p>
     <div class="actions"><a class="btn primary" href="https://github.com/ramloabdul3-alt/rss-league-bot" rel="noopener">Review source code</a><a class="btn" href="https://discord.gg/QEBmSnPQcc" rel="noopener">Contact support</a></div>
   </section>
   <main>
@@ -106,12 +106,63 @@
       </ul>
     </section>
     <section class="section">
-      <h2>10. Our commitment</h2>
+      <h2>10. Community and security policies</h2>
+      <p>These policies explain how RSS League Security is intended to be used. Server owners remain responsible for their communities and for choosing appropriate moderation settings.</p>
+      <ul>
+        <li><strong>GIFs and media:</strong> GIFs are permitted. Repeated GIF posting or other message flooding may be treated as spam and moderated. Normal, reasonable GIF use is not itself a violation.</li>
+        <li><strong>Spam and links:</strong> Repeated, duplicate, excessive-mention or prohibited-link messages may be removed when the relevant protection is enabled and the bot has permission to act.</li>
+        <li><strong>Fair moderation:</strong> Automated detections can be wrong. Server moderators should review disputed actions and can adjust or disable supported protections in their server settings.</li>
+        <li><strong>No abuse:</strong> Do not use the bot, dashboard, tickets or support channels to harass people, submit malicious content, evade restrictions or disrupt services.</li>
+        <li><strong>Responsible staff access:</strong> Server owners should grant dashboard and moderation permissions only to trusted people and regularly review staff roles and bot permissions.</li>
+        <li><strong>Security alerts:</strong> Treat anti-nuke and anti-raid alerts as signals for human review, not proof that a named member is malicious.</li>
+      </ul>
+    </section>
+    <section class="section">
+      <h2>11. Server backup and restore policy</h2>
+      <p>RSS League Security periodically saves a metadata snapshot of supported server structure. The dashboard may show the saved snapshot and offer a restore action after confirmation.</p>
+      <ul>
+        <li>Restore is intended to recreate supported missing roles and channels from the saved snapshot.</li>
+        <li>Existing roles and channels are kept; the restore process is not intended to delete or overwrite them.</li>
+        <li>The snapshot is not a complete Discord backup. It does not restore messages, server ownership or every Discord setting.</li>
+        <li>Successful restoration depends on the bot having the required Manage Roles and Manage Channels permissions, and on Discord allowing each action.</li>
+        <li>Server owners should keep independent copies of important information and should review the restore confirmation before proceeding.</li>
+      </ul>
+      <div class="notice">Do not rely on RSS League Security as the only recovery plan for a Discord server.</div>
+    </section>
+    <section class="section">
+      <h2>12. Data and privacy transparency</h2>
+      <p>The bot needs certain Discord identifiers and operational records to provide its features. Depending on which features a server uses, these can include server and channel IDs, member and moderator IDs, server settings, warning records, ticket and feedback records, moderation events and server-structure snapshot data.</p>
+      <p>Support tickets and ticket transcripts can contain messages submitted in the ticket. Please do not send passwords, authentication codes, payment details or other highly sensitive information through bot commands, tickets or support channels.</p>
+      <p>Discord sign-in is used for dashboard authentication. RSS League Security does not ask users to send their Discord password to the project team. Access to dashboard functions is limited by the relevant Discord account and server permissions.</p>
+      <p>Some records are needed to operate moderation, support and recovery features. We do not make a blanket promise that every record is immediately deleted when a member leaves a server or removes the bot. For a data question or deletion request, contact the official support team and identify the relevant server and record without posting private credentials.</p>
+      <div class="notice">This section describes the operational data used by the current project; it is not a claim of an independent privacy or security certification.</div>
+    </section>
+    <section class="section">
+      <h2>13. Service availability and incident handling</h2>
+      <p>The bot and dashboard depend on Discord, hosting providers, network connectivity and third-party APIs. Outages, restarts, rate limits or provider incidents can temporarily interrupt features.</p>
+      <ul>
+        <li>While the bot is offline, its automatic moderation, monitoring and alert features cannot run.</li>
+        <li>Events that occur during downtime may not be detected or processed later.</li>
+        <li>After an incident, we aim to restore service, verify important features and communicate known limitations honestly.</li>
+        <li>Do not assume that a server was continuously protected during an outage.</li>
+      </ul>
+    </section>
+    <section class="section">
+      <h2>14. Reporting problems and appeals</h2>
+      <p>Report suspected bugs, false detections, security concerns or misuse through the official support server. Include the approximate time, affected server or channel, and relevant case or message reference where available. Avoid posting private information publicly.</p>
+      <p>If you believe a moderation action or global access restriction was applied incorrectly, contact support and request a review. Appeals are reviewed by authorised staff; submitting an appeal does not guarantee that a restriction will be reversed.</p>
+    </section>
+    <section class="section">
+      <h2>15. Policy updates</h2>
+      <p>These policies may change as features, safeguards and legal requirements evolve. The updated date at the top of this page indicates the latest published revision. Significant changes should be reflected here, and users should review this page periodically.</p>
+    </section>
+    <section class="section">
+      <h2>16. Our commitment</h2>
       <p>We aim to improve RSS League Security through ongoing development, testing, documentation and community feedback. We believe trust should come from transparent implementation, clear limitations and verifiable improvements—not unsupported claims.</p>
       <p><strong>RSS League Security — Built for safer Discord communities.</strong></p>
     </section>
   </main>
 </div>
-<footer><div class="wrap">© 2026 RSS League Security · Made by Data and the RSS League development team</div></footer>
+<footer><div class="wrap">© 2026 RSS League Security · Made by Data and the RSS League development team · Security &amp; Transparency</div></footer>
 </body>
 </html>
