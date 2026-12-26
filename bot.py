@@ -4844,6 +4844,7 @@ async def on_ready():
                 db.commit()
             await automatic_server_setup(guild)
             save_server_snapshot(guild)
+            await sync_server_report_command(guild)
         except Exception:
             log.exception("Channel discovery failed for %s", guild.name)
 
@@ -4945,6 +4946,11 @@ async def on_guild_join(guild):
         await automatic_server_setup(guild)
     except Exception:
         log.exception("Channel discovery failed after joining %s", guild.name)
+
+    try:
+        await sync_server_report_command(guild)
+    except Exception:
+        log.exception("Could not sync the server-specific report command for %s", guild.name)
 
     embed = discord.Embed(
         title="RSS League Security",
@@ -5799,6 +5805,128 @@ async def companion_command(interaction):
     await interaction.response.send_message(
         view=make_rss_component_layout(embed=embed, legacy_view=CompanionStartView(interaction.user.id)),
         ephemeral=True
+    )
+
+
+# =====================================================
+# SERVER-SCOPED MEMBER REPORT COMMAND
+# =====================================================
+
+@app_commands.command(
+    name="report",
+    description="Report a member to this server's configured staff channel."
+)
+@app_commands.guild_only()
+@app_commands.describe(
+    member="The member you want to report",
+    reason="Explain why you are reporting this member"
+)
+async def report_slash_command(
+    interaction: discord.Interaction,
+    member: discord.Member,
+    reason: str
+):
+    guild = interaction.guild
+    if guild is None:
+        await interaction.response.send_message(
+            "Use this command inside a server.", ephemeral=True
+        )
+        return
+
+    reason = reason.strip()
+    if not reason or len(reason) > 1000:
+        await interaction.response.send_message(
+            "Please provide a report reason (1–1000 characters).",
+            ephemeral=True
+        )
+        return
+    if member.bot or member.id == interaction.user.id:
+        await interaction.response.send_message(
+            "You cannot report yourself or a bot account.",
+            ephemeral=True
+        )
+        return
+
+    config = get_settings(guild.id)
+    channel_id = config.get("report_channel_id")
+    channel = (
+        guild.get_channel(int(channel_id))
+        if str(channel_id).isdigit()
+        else None
+    )
+    if not isinstance(channel, discord.TextChannel):
+        await interaction.response.send_message(
+            "Reports are not configured. A server manager must choose a report channel in the website dashboard.",
+            ephemeral=True
+        )
+        return
+
+    permissions = channel.permissions_for(guild.me)
+    if not (
+        permissions.view_channel
+        and permissions.send_messages
+        and permissions.embed_links
+    ):
+        await interaction.response.send_message(
+            "I cannot post in the report channel. Please tell a server manager to check my channel permissions.",
+            ephemeral=True
+        )
+        return
+
+    embed = discord.Embed(
+        title="New Member Report",
+        description=reason,
+        color=discord.Colour.orange(),
+        timestamp=discord.utils.utcnow()
+    )
+    embed.add_field(
+        name="Reported member",
+        value=f"{member.mention} ({member.id})",
+        inline=False
+    )
+    embed.add_field(
+        name="Reported by",
+        value=f"{interaction.user.mention} ({interaction.user.id})",
+        inline=False
+    )
+    embed.add_field(
+        name="Source channel",
+        value=interaction.channel.mention if interaction.channel else "Unknown",
+        inline=True
+    )
+    embed.set_footer(text=f"Server: {guild.name}")
+
+    try:
+        await channel.send(
+            embed=embed,
+            allowed_mentions=discord.AllowedMentions.none()
+        )
+    except discord.HTTPException:
+        log.exception("Could not deliver slash-command report in guild %s", guild.id)
+        await interaction.response.send_message(
+            "Discord could not deliver your report. Please try again later.",
+            ephemeral=True
+        )
+        return
+
+    await interaction.response.send_message(
+        "Your report was sent to this server's staff.",
+        ephemeral=True
+    )
+
+
+async def sync_server_report_command(guild: discord.Guild):
+    """Register /report only in the specified Discord server."""
+    try:
+        bot.tree.remove_command("report", guild=guild)
+    except Exception:
+        pass
+
+    bot.tree.add_command(report_slash_command.copy(), guild=guild)
+    synced = await bot.tree.sync(guild=guild)
+    log.info(
+        "Synced %s server-scoped slash commands for %s (%s).",
+        len(synced), guild.name, guild.id
     )
 
 
