@@ -354,6 +354,7 @@ DEFAULT_SETTINGS = {
     "allowed_link_channels": [],
     "modlog_channel": None,
     "report_channel_id": None,
+    "report_mode": "slash",
     "spam_limit": 6,
     "gif_spam_limit": 4,
     "gif_spam_window": 10,
@@ -2694,7 +2695,11 @@ async def api_update_settings(request):
             config[key] = value
 
         elif key == "prefix":
-            if isinstance(value, str) and 1 <= len(value) <= 5:
+            if isinstance(value, str) and 1 <= len(value.strip()) <= 5:
+                config[key] = value.strip()
+
+        elif key == "report_mode":
+            if value in ("slash", "prefix"):
                 config[key] = value
 
         elif key == "spam_limit":
@@ -2822,6 +2827,12 @@ async def api_update_settings(request):
                 config[key] = valid_ids
 
     save_settings()
+
+    if "report_mode" in payload:
+        try:
+            await sync_server_report_command(guild)
+        except discord.HTTPException:
+            log.exception("Could not update the server report command for %s", guild.id)
 
     return web.json_response({
         "id": str(guild.id),
@@ -5848,6 +5859,11 @@ async def report_slash_command(
         return
 
     config = get_settings(guild.id)
+    if config.get("report_mode", "slash") != "slash":
+        await interaction.response.send_message(
+            "This server uses the prefix report command instead.", ephemeral=True
+        )
+        return
     channel_id = config.get("report_channel_id")
     channel = (
         guild.get_channel(int(channel_id))
@@ -5916,13 +5932,15 @@ async def report_slash_command(
 
 
 async def sync_server_report_command(guild: discord.Guild):
-    """Register /report only in the specified Discord server."""
+    """Expose /report only when this server has selected slash mode."""
     try:
         bot.tree.remove_command("report", guild=guild)
     except Exception:
         pass
 
-    bot.tree.add_command(report_slash_command.copy(), guild=guild)
+    if get_settings(guild.id).get("report_mode", "slash") == "slash":
+        bot.tree.add_command(report_slash_command.copy(), guild=guild)
+
     synced = await bot.tree.sync(guild=guild)
     log.info(
         "Synced %s server-scoped slash commands for %s (%s).",
@@ -7344,10 +7362,17 @@ async def handle_rss_help_dm(message):
 async def report_member(ctx, member: discord.Member, *, reason: str):
     """Report a server member to the configured staff report channel."""
     if ctx.guild is None: return
+    config = get_settings(ctx.guild.id)
+    if config.get("report_mode", "slash") != "prefix":
+        await ctx.send("This server uses /report. Ask a server manager to change the report mode in the dashboard.", delete_after=12)
+        return
+    try:
+        await ctx.message.delete()
+    except discord.HTTPException:
+        pass
     reason = reason.strip()
     if not reason or len(reason) > 1000:
         await ctx.send("Please include a report reason (1–1000 characters).", delete_after=12); return
-    config = get_settings(ctx.guild.id)
     channel_id = config.get("report_channel_id")
     channel = ctx.guild.get_channel(int(channel_id)) if str(channel_id).isdigit() else None
     if not isinstance(channel, discord.TextChannel):
