@@ -1542,8 +1542,8 @@ async def groq_voice_transcribe(pcm_bytes):
     form.add_field('file', wav_buffer.getvalue(), filename='voice-input.wav', content_type='audio/wav')
     session = await get_voice_http_session()
     async with session.post('https://api.groq.com/openai/v1/audio/transcriptions', headers={'Authorization': f'Bearer {GROQ_API_KEY}'}, data=form) as response:
-            if response.status != 200: raise RuntimeError(f'Speech recognition HTTP {response.status}: {(await response.text())[:250]}')
-            return ((await response.json()).get('text') or '').strip()
+        if response.status != 200: raise RuntimeError(f'Speech recognition HTTP {response.status}: {(await response.text())[:250]}')
+        return ((await response.json()).get('text') or '').strip()
 
 async def groq_voice_reply(transcript):
     messages = [{'role': 'system', 'content': 'You are RSS League Security live voice assistant, speaking only with the bot owner. Answer naturally and concisely in one or two short sentences, under 170 characters total. No markdown, lists, emojis or stage directions. Never claim an action was performed unless it actually was.'}]
@@ -1551,8 +1551,8 @@ async def groq_voice_reply(transcript):
     payload = {'model': GROQ_MODEL, 'messages': messages, 'max_completion_tokens': 220, 'temperature': 0.6}
     session = await get_voice_http_session()
     async with session.post('https://api.groq.com/openai/v1/chat/completions', headers={'Authorization': f'Bearer {GROQ_API_KEY}', 'Content-Type': 'application/json'}, json=payload) as response:
-            if response.status != 200: raise RuntimeError(f'AI response HTTP {response.status}: {(await response.text())[:250]}')
-            data = await response.json()
+        if response.status != 200: raise RuntimeError(f'AI response HTTP {response.status}: {(await response.text())[:250]}')
+        data = await response.json()
     answer = data.get('choices', [{}])[0].get('message', {}).get('content', '').strip()
     if not answer: raise RuntimeError('AI returned an empty answer.')
     voice_session['history'].extend([{'role': 'user', 'content': transcript[:2000]}, {'role': 'assistant', 'content': answer[:1200]}])
@@ -1563,8 +1563,8 @@ async def groq_voice_synthesize(text):
     payload = {'model': VOICE_TTS_MODEL, 'voice': VOICE_TTS_NAME, 'input': text[:VOICE_CHAT_MAX_CHARS], 'response_format': 'wav', 'sample_rate': 48000}
     session = await get_voice_http_session()
     async with session.post('https://api.groq.com/openai/v1/audio/speech', headers={'Authorization': f'Bearer {GROQ_API_KEY}', 'Content-Type': 'application/json'}, json=payload) as response:
-            if response.status != 200: raise RuntimeError(f'Speech generation HTTP {response.status}: {(await response.text())[:250]}')
-            return await response.read()
+        if response.status != 200: raise RuntimeError(f'Speech generation HTTP {response.status}: {(await response.text())[:250]}')
+        return await response.read()
 
 async def play_owner_voice_audio(vc, wav_bytes, timeout=60):
     if not vc or not vc.is_connected():
