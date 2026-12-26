@@ -2829,18 +2829,24 @@ async def api_update_settings(request):
 
     save_settings()
 
+    report_sync = None
     if "report_mode" in payload:
         try:
-            await sync_server_report_command(guild)
+            report_sync = await sync_server_report_command(guild)
         except Exception:
-            # Settings have already been saved. Do not turn a command-sync
-            # issue into a failed dashboard settings request.
             log.exception("Could not update the server report command for %s", guild.id)
+            return web.json_response({
+                "error": "Settings were saved, but Discord did not confirm the /report command update. Check the bot's Manage Server permission and restart the bot, then save again.",
+                "settings_saved": True,
+                "report_command_synced": False,
+                "report_mode": config.get("report_mode", "slash")
+            }, status=502)
 
     return web.json_response({
         "id": str(guild.id),
         "name": guild.name,
-        "settings": config
+        "settings": config,
+        "report_command_sync": report_sync
     })
 
 
@@ -6034,20 +6040,31 @@ async def report_slash_command(
 
 
 async def sync_server_report_command(guild: discord.Guild):
-    """Expose /report only when this server has selected slash mode."""
-    try:
-        bot.tree.remove_command("report", guild=guild)
-    except Exception:
-        pass
+    """Publish or remove /report for this server and verify Discord's response."""
+    guild_ref = discord.Object(id=guild.id)
+    mode = get_settings(guild.id).get("report_mode", "slash")
 
-    if get_settings(guild.id).get("report_mode", "slash") == "slash":
-        bot.tree.add_command(report_slash_command.copy(), guild=guild)
+    bot.tree.remove_command("report", guild=guild_ref)
+    if mode == "slash":
+        bot.tree.add_command(
+            report_slash_command.copy(),
+            guild=guild_ref,
+            override=True
+        )
 
-    synced = await bot.tree.sync(guild=guild)
+    synced = await bot.tree.sync(guild=guild_ref)
+    report_is_published = any(command.name == "report" for command in synced)
+
+    if mode == "slash" and not report_is_published:
+        raise RuntimeError("Discord did not return /report after guild command sync.")
+    if mode == "prefix" and report_is_published:
+        raise RuntimeError("Discord still returned /report after prefix mode was selected.")
+
     log.info(
-        "Synced %s server-scoped slash commands for %s (%s).",
-        len(synced), guild.name, guild.id
+        "Verified report command mode '%s' for %s (%s); Discord returned %s guild commands.",
+        mode, guild.name, guild.id, len(synced)
     )
+    return {"mode": mode, "report_command_published": report_is_published}
 
 
 # =====================================================
