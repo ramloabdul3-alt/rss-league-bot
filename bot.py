@@ -4956,9 +4956,10 @@ async def on_ready():
     log.info("RSS League Security is online as %s", bot.user)
     log.info("Connected to %s servers.", len(bot.guilds))
 
+    # Publish report commands for every server before slower per-server setup.
+    # Otherwise members in later guilds can invoke a stale command during startup.
     for guild in bot.guilds:
-        # Register /report before slower channel discovery, database sync, and
-        # automatic setup so Discord cannot deliver an interaction first.
+    for guild in bot.guilds:
         try:
             sync_server_record(guild, snapshot=True)
             await record_shared_server(guild, active=True)
