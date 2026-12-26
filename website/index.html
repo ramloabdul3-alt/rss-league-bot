@@ -1483,14 +1483,15 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
     <section class="settings-page" data-section="moderation">
      <div class="panel">
       <h2>Moderation settings</h2>
-      <label class="field-label" for="prefix">Command prefix</label>
+      <label class="field-label" for="prefix">Custom Prefix</label>
       <input id="prefix" class="field" maxlength="5" placeholder="!">
+      <p class="field-help">This prefix applies only to the selected server. It does not change commands in any other server.</p>
       <label class="field-label" for="modlogChannel">Moderation log channel</label>
       <select id="modlogChannel" class="field"></select>
       <p class="field-help">Select the channel where moderation logs should be sent.</p>
-      <label class="field-label" for="reportChannel">Member report channel</label>
+      <label class="field-label" for="reportChannel">Report destination channel</label>
       <select id="reportChannel" class="field"></select>
-      <p class="field-help">Members submit reports with the server prefix followed by report, a member mention, and a reason. Example: !report @member Spamming in chat.</p>
+      <p class="field-help">Choose where reports from this server are delivered. Members can use the server-only /report command. The destination is saved separately for each server.</p>
       <button class="btn primary save-settings" style="margin-top:18px">Save changes</button>
       <p id="moderationMessage" class="message"></p>
      </div>
