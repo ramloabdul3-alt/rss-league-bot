@@ -1727,7 +1727,7 @@ async def voice_join(interaction: discord.Interaction):
             vc.listen(sink)
             # Speak a short startup greeting so the owner can confirm audio output works.
             try:
-                greeting_audio = await groq_voice_synthesize('RSS League Security voice assistant is ready. I can hear you now. What do you need?')
+                greeting_audio = await fish_voice_synthesize('RSS League Security voice assistant is ready. I can hear you now. What do you need?')
                 await play_owner_voice_audio(vc, greeting_audio, timeout=25)
                 log.info('Owner voice assistant startup greeting played successfully.')
             except Exception as greeting_error:
