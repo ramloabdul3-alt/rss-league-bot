@@ -3298,7 +3298,7 @@ async def api_create_custom_command(request):
         return web.json_response({"error": "Enter a command name and response."}, status=400)
     name = name.strip().lower()
     response = response.strip()
-    if not 2 <= len(name) <= 32 or not all(ch.isalnum() or ch in "-_" for ch in name):
+    if not 2 <= len(name) <= 32 or not all(ch in "abcdefghijklmnopqrstuvwxyz0123456789-_" for ch in name):
         return web.json_response({"error": "Names must be 2–32 characters using letters, numbers, hyphens or underscores."}, status=400)
     if not response or len(response) > 1800:
         return web.json_response({"error": "Responses must contain 1–1800 characters."}, status=400)
