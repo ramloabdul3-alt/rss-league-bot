@@ -1398,7 +1398,7 @@ VOICE_CHAT_MAX_CHARS = 180
 VOICE_MAX_AUDIO_SECONDS = 12
 VOICE_MIN_AUDIO_SECONDS = 0.45
 VOICE_SILENCE_FRAMES = 35
-VOICE_RMS_THRESHOLD = 360
+VOICE_RMS_THRESHOLD = 160
 voice_session = {'guild_id': None, 'channel_id': None, 'voice_client': None, 'text_channel_id': None, 'active': False, 'busy': False, 'history': [], 'sink': None}
 voice_session_lock = asyncio.Lock()
 
@@ -1435,12 +1435,23 @@ class RSSVoicePCMSource(discord.AudioSource):
             samples = converted
         self._pcm = samples.tobytes()
         self._offset = 0
+        pcm_samples = array.array('h')
+        pcm_samples.frombytes(self._pcm)
+        peak = max((abs(value) for value in pcm_samples), default=0)
+        rms = int((sum(value * value for value in pcm_samples) / max(1, len(pcm_samples))) ** 0.5)
+        if peak == 0 or rms < 20:
+            raise ValueError(f'TTS audio contains silence or near-silence (RMS {rms}, peak {peak}).')
+        log.info('Prepared TTS PCM: %s bytes, RMS %s, peak %s.', len(self._pcm), rms, peak)
 
     def read(self):
-        # Discord expects 20 ms frames: 960 samples per channel at 48 kHz.
+        # Discord requires exactly 3,840 bytes (20 ms) per PCM frame.
+        if self._offset >= len(self._pcm):
+            return b''
         end = min(self._offset + 3840, len(self._pcm))
         chunk = self._pcm[self._offset:end]
         self._offset = end
+        if len(chunk) < 3840:
+            chunk += bytes(3840 - len(chunk))
         return chunk
 
     def is_opus(self):
@@ -1453,7 +1464,7 @@ class RSSVoicePCMSource(discord.AudioSource):
 class RSSOwnerVoiceSink(voice_recv.AudioSink):
     def __init__(self, loop):
         super().__init__(); self.loop = loop; self.lock = threading.Lock()
-        self.frames = []; self.speech_frames = 0; self.silence_frames = 0; self.closed = False
+        self.frames = []; self.speech_frames = 0; self.silence_frames = 0; self.closed = False; self.packet_logs = 0
     def wants_opus(self): return False
     def _reset(self):
         self.frames = []; self.speech_frames = 0; self.silence_frames = 0
@@ -1465,6 +1476,9 @@ class RSSOwnerVoiceSink(voice_recv.AudioSink):
             samples = array.array('h'); samples.frombytes(pcm)
             if not samples: return
             rms = int((sum(x*x for x in samples) / len(samples)) ** 0.5)
+            if self.packet_logs < 5:
+                log.info('Owner voice packet received: %s PCM bytes, RMS %s.', len(pcm), rms)
+                self.packet_logs += 1
         except Exception: return
         completed = None
         with self.lock:
@@ -1549,7 +1563,9 @@ async def handle_owner_voice_audio(pcm_bytes):
     try:
         if not vc or not vc.is_connected(): return
         transcript = await groq_voice_transcribe(pcm_bytes)
-        if not transcript: return
+        if not transcript:
+            log.info('Owner voice audio reached transcription, but no words were detected.')
+            return
         log.info('Owner voice assistant received speech (%s transcript characters).', len(transcript))
         answer = await groq_voice_reply(transcript)
         audio = await groq_voice_synthesize(answer)
