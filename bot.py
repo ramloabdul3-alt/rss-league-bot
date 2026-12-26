@@ -1294,6 +1294,7 @@ class RSSBot(commands.Bot):
     async def setup_hook(self):
         self.add_view(TicketView())
         self.add_view(FeedbackInboxView())
+        self.add_view(MemberReportActionView())
 
         # Restore review buttons for unresolved DM reports after a restart.
         for report in db.execute(
@@ -5946,6 +5947,119 @@ async def companion_command(interaction):
 # SERVER-SCOPED MEMBER REPORT COMMAND
 # =====================================================
 
+class MemberReportActionSelect(discord.ui.Select):
+    def __init__(self, guild_id, member_id, report_reason):
+        self.guild_id = int(guild_id)
+        self.member_id = int(member_id)
+        self.report_reason = (report_reason or "Member report")[:500]
+        options = [
+            discord.SelectOption(label="Warn member", value="warn", description="Add a formal warning"),
+            discord.SelectOption(label="Kick member", value="kick", description="Remove the member from this server"),
+            discord.SelectOption(label="Ban member", value="ban", description="Ban the member from this server"),
+            discord.SelectOption(label="Dismiss report", value="dismiss", description="Close this report without punishment")
+        ]
+        super().__init__(placeholder="Choose an action…", min_values=1, max_values=1, options=options, custom_id="rss_member_report_action_select")
+
+    async def callback(self, interaction: discord.Interaction):
+        guild = interaction.guild
+        if guild is None or guild.id != self.guild_id:
+            await interaction.response.send_message("This report belongs to a different server.", ephemeral=True)
+            return
+        member = guild.get_member(self.member_id)
+        action = self.values[0]
+        if action == "dismiss":
+            if not isinstance(interaction.user, discord.Member) or not (
+                interaction.user.guild_permissions.manage_messages
+                or interaction.user.guild_permissions.manage_guild
+                or interaction.user.guild_permissions.administrator
+            ):
+                await interaction.response.send_message("You need Manage Messages or server management permission to dismiss reports.", ephemeral=True)
+                return
+            await interaction.response.send_message("Report dismissed. No moderation action was taken.", ephemeral=True)
+            await record_shared_audit("member_report_dismissed", guild.id, actor_id=interaction.user.id, target_id=self.member_id, details=self.report_reason)
+            return
+        if member is None:
+            await interaction.response.send_message("That member is no longer in this server. The report can only be dismissed now.", ephemeral=True)
+            return
+        if not isinstance(interaction.user, discord.Member) or member.bot or member.id == interaction.user.id:
+            await interaction.response.send_message("This action cannot be applied to that member.", ephemeral=True)
+            return
+        reason = f"Member report: {self.report_reason}"[:500]
+        if not can_moderate(interaction.user, member) or not bot_can_moderate(guild, member):
+            await interaction.response.send_message("You cannot moderate a member with an equal or higher role, or the bot's role is too low.", ephemeral=True)
+            return
+        try:
+            if action == "warn":
+                if not interaction.user.guild_permissions.manage_messages and not interaction.user.guild_permissions.administrator:
+                    await interaction.response.send_message("You need Manage Messages permission to warn members.", ephemeral=True)
+                    return
+                add_warning(guild.id, member.id, interaction.user.id, reason)
+                await record_shared_audit("member_warned", guild.id, actor_id=interaction.user.id, target_id=member.id, details=reason)
+                result = f"Warning recorded for {member.mention}."
+            elif action == "kick":
+                if not interaction.user.guild_permissions.kick_members and not interaction.user.guild_permissions.administrator:
+                    await interaction.response.send_message("You need Kick Members permission.", ephemeral=True)
+                    return
+                await member.kick(reason=reason)
+                await record_shared_audit("member_kicked", guild.id, actor_id=interaction.user.id, target_id=member.id, details=reason)
+                result = f"{member} was kicked."
+            elif action == "ban":
+                if not interaction.user.guild_permissions.ban_members and not interaction.user.guild_permissions.administrator:
+                    await interaction.response.send_message("You need Ban Members permission.", ephemeral=True)
+                    return
+                await guild.ban(member, reason=reason, delete_message_seconds=0)
+                await record_shared_audit("member_banned", guild.id, actor_id=interaction.user.id, target_id=member.id, details=reason)
+                result = f"{member} was banned."
+            else:
+                await interaction.response.send_message("Unknown action.", ephemeral=True)
+                return
+        except discord.Forbidden:
+            await interaction.response.send_message("Discord denied that action. Check the bot's permissions and role position.", ephemeral=True)
+            return
+        except discord.HTTPException:
+            log.exception("Member report action failed in guild %s", guild.id)
+            await interaction.response.send_message("Discord could not complete that action. No success was recorded.", ephemeral=True)
+            return
+        await interaction.response.send_message(result, ephemeral=True)
+
+
+class MemberReportActionView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Take Action", style=discord.ButtonStyle.primary, custom_id="rss_member_report_take_action")
+    async def take_action(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.guild is None or not interaction.message or not interaction.message.embeds:
+            await interaction.response.send_message("Report details could not be read.", ephemeral=True)
+            return
+        embed = interaction.message.embeds[0]
+        member_field = next((field.value for field in embed.fields if field.name.lower() == "reported member"), "")
+        match = re.search(r"<@!?([0-9]+)>", member_field)
+        if not match:
+            await interaction.response.send_message("The reported member ID could not be read.", ephemeral=True)
+            return
+        if not isinstance(interaction.user, discord.Member) or not (
+            interaction.user.guild_permissions.manage_messages
+            or interaction.user.guild_permissions.kick_members
+            or interaction.user.guild_permissions.ban_members
+            or interaction.user.guild_permissions.manage_guild
+            or interaction.user.guild_permissions.administrator
+        ):
+            await interaction.response.send_message("Only authorised moderators can take action on reports.", ephemeral=True)
+            return
+        await interaction.response.send_message(
+            "Choose what to do with this report:",
+            view=MemberReportActionChoiceView(interaction.guild.id, int(match.group(1)), embed.description or "Member report"),
+            ephemeral=True
+        )
+
+
+class MemberReportActionChoiceView(discord.ui.View):
+    def __init__(self, guild_id, member_id, report_reason):
+        super().__init__(timeout=300)
+        self.add_item(MemberReportActionSelect(guild_id, member_id, report_reason))
+
+
 @app_commands.command(
     name="report",
     description="Report a member to this server's configured staff channel."
@@ -6037,7 +6151,7 @@ async def report_slash_command(
 
     try:
         await channel.send(
-            embed=embed,
+            view=make_rss_component_layout(embed=embed, legacy_view=MemberReportActionView()),
             allowed_mentions=discord.AllowedMentions.none()
         )
     except discord.HTTPException:
@@ -7524,7 +7638,7 @@ async def report_member(ctx, member: discord.Member, *, reason: str):
     embed.add_field(name="Channel", value=ctx.channel.mention, inline=True)
     embed.set_footer(text=f"Server: {ctx.guild.name}")
     try:
-        await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        await channel.send(view=make_rss_component_layout(embed=embed, legacy_view=MemberReportActionView()), allowed_mentions=discord.AllowedMentions.none())
         await ctx.send("Your report has been sent to the server staff.", delete_after=15)
     except discord.Forbidden: await ctx.send("I do not have permission to send reports to the configured channel.")
     except discord.HTTPException:
