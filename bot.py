@@ -1398,7 +1398,7 @@ bot = RSSBot(
 VOICE_TTS_MODEL = os.getenv('RSS_VOICE_TTS_MODEL', 'canopylabs/orpheus-v1-english')
 VOICE_TTS_NAME = os.getenv('RSS_VOICE_TTS_NAME', 'troy')
 VOICE_STT_MODEL = os.getenv('RSS_VOICE_STT_MODEL', 'whisper-large-v3-turbo')
-VOICE_CHAT_MAX_CHARS = 180
+VOICE_CHAT_MAX_CHARS = 120
 VOICE_MAX_AUDIO_SECONDS = 12
 VOICE_MIN_AUDIO_SECONDS = 0.45
 VOICE_SILENCE_FRAMES = 35  # Fallback packet-based silence threshold.
@@ -1546,21 +1546,44 @@ async def groq_voice_transcribe(pcm_bytes):
         return ((await response.json()).get('text') or '').strip()
 
 async def groq_voice_reply(transcript):
-    messages = [{'role': 'system', 'content': 'You are RSS League Security live voice assistant, speaking only with the bot owner. Answer naturally and concisely in one or two short sentences, under 170 characters total. No markdown, lists, emojis or stage directions. Never claim an action was performed unless it actually was.'}]
-    messages.extend(voice_session['history'][-8:]); messages.append({'role': 'user', 'content': transcript[:2000]})
-    payload = {'model': GROQ_MODEL, 'messages': messages, 'max_completion_tokens': 220, 'temperature': 0.6}
+    system_prompt = (
+        'You are the spoken assistant inside RSS League Security. Speak in clear, simple English. '
+        'Answer only the exact question the owner asked. Do not ramble, repeat yourself, invent details, '
+        'change topic, or add greetings unless asked. Use ONE short sentence, normally 8 to 18 words, '
+        'and never more than 25 words. If the owner asks what language the bot is written in, answer: '
+        'The bot is written in Python. If you do not understand the question, say: '
+        'Sorry, I did not catch that. Please say it again. Do not guess. '
+        'No markdown, lists, emojis, sound effects, stage directions, or vocal direction tags.'
+    )
+    messages = [{'role': 'system', 'content': system_prompt}]
+    messages.extend(voice_session['history'][-4:])
+    messages.append({'role': 'user', 'content': transcript[:500]})
+    payload = {
+        'model': GROQ_MODEL,
+        'messages': messages,
+        'max_completion_tokens': 100,
+        'temperature': 0.2,
+    }
     session = await get_voice_http_session()
     async with session.post('https://api.groq.com/openai/v1/chat/completions', headers={'Authorization': f'Bearer {GROQ_API_KEY}', 'Content-Type': 'application/json'}, json=payload) as response:
-        if response.status != 200: raise RuntimeError(f'AI response HTTP {response.status}: {(await response.text())[:250]}')
+        if response.status != 200:
+            raise RuntimeError(f'AI response HTTP {response.status}: {(await response.text())[:250]}')
         data = await response.json()
     answer = data.get('choices', [{}])[0].get('message', {}).get('content', '').strip()
-    if not answer: raise RuntimeError('AI returned an empty answer.')
-    voice_session['history'].extend([{'role': 'user', 'content': transcript[:2000]}, {'role': 'assistant', 'content': answer[:1200]}])
-    del voice_session['history'][:-12]
+    if not answer:
+        raise RuntimeError('AI returned an empty answer.')
+    answer = ' '.join(answer.replace('\n', ' ').split()).strip(' "'')
+    if len(answer.split()) > 25:
+        answer = ' '.join(answer.split()[:25])
+    voice_session['history'].extend([
+        {'role': 'user', 'content': transcript[:500]},
+        {'role': 'assistant', 'content': answer},
+    ])
+    del voice_session['history'][:-4]
     return answer[:VOICE_CHAT_MAX_CHARS]
 
 async def groq_voice_synthesize(text):
-    payload = {'model': VOICE_TTS_MODEL, 'voice': VOICE_TTS_NAME, 'input': text[:VOICE_CHAT_MAX_CHARS], 'response_format': 'wav', 'sample_rate': 48000}
+    payload = {'model': VOICE_TTS_MODEL, 'voice': VOICE_TTS_NAME, 'input': text[:VOICE_CHAT_MAX_CHARS], 'response_format': 'wav', 'sample_rate': 48000, 'speed': 0.85}
     session = await get_voice_http_session()
     async with session.post('https://api.groq.com/openai/v1/audio/speech', headers={'Authorization': f'Bearer {GROQ_API_KEY}', 'Content-Type': 'application/json'}, json=payload) as response:
         if response.status != 200: raise RuntimeError(f'Speech generation HTTP {response.status}: {(await response.text())[:250]}')
