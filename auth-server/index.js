@@ -581,7 +581,16 @@ function sendError(res, error) {
 // ==========================================
 
 async function discordRequest(url, options = {}) {
-  return fetch(DISCORD_API + url, options);
+  try {
+    return await fetch(DISCORD_API + url, {
+      ...options,
+      signal: options.signal || AbortSignal.timeout(8000)
+    });
+  } catch (cause) {
+    const error = new Error("Could not reach Discord to load your server list. Please refresh and try again.");
+    error.status = 504;
+    throw error;
+  }
 }
 
 const guildCache = new Map();
