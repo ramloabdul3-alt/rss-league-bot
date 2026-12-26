@@ -1149,6 +1149,12 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 .newyear-unit span{display:block;margin-top:3px;font-size:8px;letter-spacing:1px;color:var(--muted);text-transform:uppercase}
 .newyear-separator{font-size:17px;color:var(--muted);margin-top:-10px}
 .newyear-finished{font-size:15px;font-weight:750;color:var(--green);letter-spacing:.2px}
+.newyear-celebration{position:fixed;inset:0;z-index:120;pointer-events:none;overflow:hidden}
+.newyear-celebration .burst{position:absolute;left:var(--x);top:var(--y);font-size:var(--size);animation:newyear-burst 2.8s ease-out forwards;opacity:0}
+@keyframes newyear-burst{0%{transform:translateY(20px) scale(.25) rotate(0);opacity:0}12%{opacity:1}100%{transform:translateY(-70vh) scale(1.15) rotate(240deg);opacity:0}}
+.newyear-banner-hit{animation:newyear-highlight 1.1s ease-in-out 3}
+@keyframes newyear-highlight{50%{background:var(--panel3)}}
+@media(prefers-reduced-motion:reduce){.newyear-celebration .burst{animation:none;display:none}.newyear-banner-hit{animation:none}}
 @media(max-width:520px){.newyear-countdown{gap:10px;padding:13px 10px}.newyear-copy{width:100%;text-align:center}.newyear-unit{min-width:49px;padding:7px 6px}.newyear-unit strong{font-size:19px}.newyear-timer{gap:5px}}
 
 </style>
@@ -1482,6 +1488,9 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
       <label class="field-label" for="modlogChannel">Moderation log channel</label>
       <select id="modlogChannel" class="field"></select>
       <p class="field-help">Select the channel where moderation logs should be sent.</p>
+      <label class="field-label" for="reportChannel">Member report channel</label>
+      <select id="reportChannel" class="field"></select>
+      <p class="field-help">Members submit reports with the server prefix followed by report, a member mention, and a reason. Example: !report @member Spamming in chat.</p>
       <button class="btn primary save-settings" style="margin-top:18px">Save changes</button>
       <p id="moderationMessage" class="message"></p>
      </div>
@@ -2401,6 +2410,7 @@ function populateSettings(settings){
  );
 
  fillChannel("modlogChannel",settings.modlog_channel||"");
+ fillChannel("reportChannel",settings.report_channel_id||"");
  fillChannel("ticketCategory",settings.ticket_category_id||"","category");
  fillChannel("ticketLogChannel",settings.ticket_log_channel||"");
 
@@ -2502,6 +2512,7 @@ async function saveSettings(){
   automod_exempt_role_ids:getSelected("automodExemptRoles"),
   automod_exempt_channel_ids:getSelected("automodExemptChannels"),
   modlog_channel:$("modlogChannel").value||null,
+  report_channel_id:$("reportChannel").value||null,
   allowed_link_channels:getSelected("allowedLinkChannels"),
   staff_role_ids:getSelected("staffRoles"),
   ticket_category_id:$("ticketCategory").value||null,
@@ -3592,7 +3603,32 @@ window.addEventListener("scroll",()=>{
  const pad=value=>String(value).padStart(2,"0");
  function update(){
   const remaining=target-Date.now();
-  if(remaining<=0){timer.innerHTML='<div class="newyear-finished">Happy New Year 2027</div>';return;}
+  if(remaining<=0){
+   timer.innerHTML='<div class="newyear-finished">Happy New Year 2027</div>';
+   if(!banner.dataset.celebrated){
+    banner.dataset.celebrated="true";
+    banner.classList.add("newyear-banner-hit");
+    if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+     const layer=document.createElement("div");
+     layer.className="newyear-celebration";
+     layer.setAttribute("aria-hidden","true");
+     const symbols=["✦","✧","★","✺","❋"];
+     for(let i=0;i<64;i++){
+      const bit=document.createElement("span");
+      bit.className="burst";
+      bit.textContent=symbols[i%symbols.length];
+      bit.style.setProperty("--x",Math.random()*100+"%");
+      bit.style.setProperty("--y",(55+Math.random()*40)+"%");
+      bit.style.setProperty("--size",(10+Math.random()*18)+"px");
+      bit.style.animationDelay=(Math.random()*.7)+"s";
+      layer.appendChild(bit);
+     }
+     document.body.appendChild(layer);
+     window.setTimeout(()=>layer.remove(),4200);
+    }
+   }
+   return;
+  }
   const days=Math.floor(remaining/86400000);
   const hours=Math.floor((remaining%86400000)/3600000);
   const minutes=Math.floor((remaining%3600000)/60000);
