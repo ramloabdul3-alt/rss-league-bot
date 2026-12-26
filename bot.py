@@ -1399,6 +1399,8 @@ FISH_API_KEY = (os.getenv('FISH_API_KEY') or '').strip()
 FISH_TTS_MODEL = (os.getenv('RSS_FISH_TTS_MODEL') or 's3-pro-free').strip()
 FISH_TTS_VOICE_ID = (os.getenv('RSS_FISH_TTS_VOICE_ID') or '').strip()
 VOICE_STT_MODEL = os.getenv('RSS_VOICE_STT_MODEL', 'whisper-large-v3-turbo')
+# Use the smaller Groq model for short voice replies to reduce token usage.
+VOICE_CHAT_MODEL = (os.getenv('RSS_VOICE_CHAT_MODEL') or 'openai/gpt-oss-20b').strip()
 VOICE_CHAT_MAX_CHARS = 120
 VOICE_MAX_AUDIO_SECONDS = 12
 VOICE_MIN_AUDIO_SECONDS = 0.45
@@ -1557,12 +1559,12 @@ async def groq_voice_reply(transcript):
         'No markdown, lists, emojis, sound effects, stage directions, or vocal direction tags.'
     )
     messages = [{'role': 'system', 'content': system_prompt}]
-    messages.extend(voice_session['history'][-4:])
+    messages.extend(voice_session['history'][-2:])
     messages.append({'role': 'user', 'content': transcript[:500]})
     payload = {
-        'model': GROQ_MODEL,
+        'model': VOICE_CHAT_MODEL,
         'messages': messages,
-        'max_completion_tokens': 100,
+        'max_completion_tokens': 60,
         'temperature': 0.2,
     }
     session = await get_voice_http_session()
@@ -1652,10 +1654,15 @@ async def handle_owner_voice_audio(pcm_bytes):
         if not voice_session['active'] or not vc.is_connected(): return
         await play_owner_voice_audio(vc, audio, timeout=60)
     except Exception as exc:
-        log.warning('Owner voice session processing failed: %s', str(exc)[:350])
+        error_text = str(exc)[:350]
+        log.warning('Owner voice session processing failed: %s', error_text)
         channel_id = voice_session.get('text_channel_id'); channel = bot.get_channel(channel_id) if channel_id else None
         if channel:
-            try: await channel.send('The voice assistant could not process that turn. Check the bot logs and AI service status.')
+            try:
+                if 'HTTP 429' in error_text or 'rate_limit' in error_text.lower() or 'rate limit' in error_text.lower():
+                    await channel.send("Groq's free voice limit has been reached. Please wait for its limit to reset; no payment is needed.")
+                else:
+                    await channel.send('The voice assistant could not process that turn. Check the bot logs and AI service status.')
             except discord.HTTPException: pass
     finally: voice_session['busy'] = False
 
