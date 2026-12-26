@@ -6087,22 +6087,24 @@ async def report_slash_command(
     member: discord.Member,
     reason: str
 ):
+    # Acknowledge immediately so channel delivery cannot exceed Discord's 3-second interaction deadline.
+    await interaction.response.defer(ephemeral=True, thinking=True)
     guild = interaction.guild
     if guild is None:
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Use this command inside a server.", ephemeral=True
         )
         return
 
     reason = reason.strip()
     if not reason or len(reason) > 1000:
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Please provide a report reason (1–1000 characters).",
             ephemeral=True
         )
         return
     if member.bot or member.id == interaction.user.id:
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "You cannot report yourself or a bot account.",
             ephemeral=True
         )
@@ -6110,7 +6112,7 @@ async def report_slash_command(
 
     config = get_settings(guild.id)
     if config.get("report_mode", "slash") != "slash":
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "This server uses the prefix report command instead.", ephemeral=True
         )
         return
@@ -6121,7 +6123,7 @@ async def report_slash_command(
         else None
     )
     if not isinstance(channel, discord.TextChannel):
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Reports are not configured. A server manager must choose a report channel in the website dashboard.",
             ephemeral=True
         )
@@ -6133,7 +6135,7 @@ async def report_slash_command(
         and permissions.send_messages
         and permissions.embed_links
     ):
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "I cannot post in the report channel. Please tell a server manager to check my channel permissions.",
             ephemeral=True
         )
@@ -6167,15 +6169,15 @@ async def report_slash_command(
             view=make_rss_component_layout(embed=embed, legacy_view=MemberReportActionView()),
             allowed_mentions=discord.AllowedMentions.none()
         )
-    except discord.HTTPException:
+    except Exception:
         log.exception("Could not deliver slash-command report in guild %s", guild.id)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Discord could not deliver your report. Please try again later.",
             ephemeral=True
         )
         return
 
-    await interaction.response.send_message(
+    await interaction.followup.send(
         "Your report was sent to this server's staff.",
         ephemeral=True
     )
