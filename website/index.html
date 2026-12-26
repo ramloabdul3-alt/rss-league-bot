@@ -2964,9 +2964,13 @@ async function deleteCustomCommand(name){
  if(!currentGuildId||!confirm("Delete the custom command "+name+"?"))return;
  const status=$("customCommandsStatus");
  try{
-  await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/custom-commands/"+encodeURIComponent(name),{method:"DELETE"});
-  status.textContent="Command deleted.";await loadCustomCommands();
- }catch(error){status.textContent=error.message;}
+  const result=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/custom-commands/"+encodeURIComponent(name),{method:"DELETE"});
+  if(result.success!==true||result.deleted!==true)throw new Error("The bot did not confirm that the command was deleted.");
+  await loadCustomCommands();
+  status.textContent=result.slash_ready===false
+   ?"Command deleted from the bot database. Discord's slash-command list could not refresh yet; restart the bot."
+   :"Command deleted successfully.";
+ }catch(error){status.textContent="Delete failed: "+error.message;}
 }
 $("createCustomCommandBtn").addEventListener("click",createCustomCommand);
 $("refreshCustomCommandsBtn").addEventListener("click",loadCustomCommands);
