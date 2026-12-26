@@ -1572,7 +1572,7 @@ async def groq_voice_reply(transcript):
     answer = data.get('choices', [{}])[0].get('message', {}).get('content', '').strip()
     if not answer:
         raise RuntimeError('AI returned an empty answer.')
-    answer = ' '.join(answer.replace('\n', ' ').split()).strip(' "'')
+    answer = ' '.join(answer.replace('\\n', ' ').split()).strip().strip(chr(34)).strip(chr(39))
     if len(answer.split()) > 25:
         answer = ' '.join(answer.split()[:25])
     voice_session['history'].extend([
