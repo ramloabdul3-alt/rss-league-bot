@@ -3346,27 +3346,53 @@ async def api_delete_custom_command(request):
     try:
         guild_id = int(request.match_info["guild_id"])
         name = request.match_info["name"].strip().lower()
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, AttributeError):
         return web.json_response({"error": "Invalid request"}, status=400)
+
     guild = bot.get_guild(guild_id)
     if guild is None:
-        return web.json_response({"error": "Server not found"}, status=404)
-    # This endpoint is only called by the authenticated dashboard service.
-    # The dashboard checks the Discord user's owner/manager permission first.
-    cursor = db.execute(
-        "DELETE FROM custom_commands WHERE guild_id = ? AND command_name = ?",
-        (guild_id, name)
-    )
-    db.commit()
-    if cursor.rowcount == 0:
-        return web.json_response({"error": "That command no longer exists."}, status=404)
+        return web.json_response({"error": "Bot is not in that server."}, status=404)
+
+    # Match case/whitespace variations safely, then verify the row is gone.
+    try:
+        cursor = db.execute(
+            """
+            DELETE FROM custom_commands
+            WHERE guild_id = ? AND LOWER(TRIM(command_name)) = ?
+            """,
+            (guild_id, name)
+        )
+        deleted = cursor.rowcount
+        db.commit()
+        remaining = db.execute(
+            """
+            SELECT 1 FROM custom_commands
+            WHERE guild_id = ? AND LOWER(TRIM(command_name)) = ?
+            LIMIT 1
+            """,
+            (guild_id, name)
+        ).fetchone()
+    except sqlite3.Error:
+        db.rollback()
+        log.exception("Database error while deleting custom command %s in guild %s.", name, guild_id)
+        return web.json_response({"error": "The bot database could not delete that command. Check the bot logs."}, status=500)
+
+    if deleted == 0 or remaining is not None:
+        return web.json_response({"error": "The command was not removed from the bot database."}, status=409)
+
     slash_ready = True
     try:
         await sync_server_custom_commands(guild)
     except Exception:
         slash_ready = False
-        log.exception("Custom command %s was deleted but slash commands could not sync in guild %s.", name, guild_id)
-    return web.json_response({"success": True, "name": name, "slash_ready": slash_ready})
+        log.exception("Custom command %s was deleted from the database but Discord slash commands could not sync in guild %s.", name, guild_id)
+
+    return web.json_response({
+        "success": True,
+        "deleted": True,
+        "name": name,
+        "slash_ready": slash_ready
+    })
 
 
 
