@@ -4041,20 +4041,10 @@ async def post_feedback_to_support(feedback_id):
         embed.add_field(name="Status", value="New", inline=True)
         embed.set_footer(text=f"Feedback ID: {feedback_id}")
 
+        # Send feedback using the native Components V2 container.
         view = FeedbackInboxView()
-        if permissions.embed_links:
-            message = await channel.send(embed=embed, view=view)
-        else:
-            # Still deliver the feedback if embeds are disabled for this channel.
-            message = await channel.send(
-                content=(
-                    f"**New RSS League Security Feedback — #{feedback_id}**\\n"
-                    f"{row['feedback'][:1500]}\\n"
-                    f"Server: {row['guild_name'][:100]} (ID: {row['guild_id']})\\n"
-                    f"Server owner: <@{row['server_owner_id']}>"
-                ),
-                view=view
-            )
+        layout = make_rss_component_layout(embed=embed, legacy_view=view)
+        message = await channel.send(view=layout)
 
         db.execute(
             "UPDATE feedback SET message_id = ? WHERE id = ?",
@@ -4228,25 +4218,22 @@ class FeedbackInboxView(discord.ui.View):
             )
             return
 
-        if not interaction.message.embeds:
-            await interaction.response.send_message(
-                "Feedback details could not be read.",
-                ephemeral=True
-            )
-            return
+        # Components V2 messages have no legacy embeds; find the record
+        # using the Discord message ID saved when the feedback was posted.
+        row = db.execute(
+            "SELECT id FROM feedback WHERE message_id = ?",
+            (interaction.message.id,)
+        ).fetchone()
 
-        footer = interaction.message.embeds[0].footer.text or ""
-        match = re.search(r"Feedback ID:\s*(\d+)", footer)
-
-        if not match:
+        if row is None:
             await interaction.response.send_message(
-                "Feedback ID was not found on this message.",
+                "This feedback record could not be found.",
                 ephemeral=True
             )
             return
 
         await interaction.response.send_modal(
-            FeedbackReplyModal(int(match.group(1)))
+            FeedbackReplyModal(int(row["id"]))
         )
 
 
