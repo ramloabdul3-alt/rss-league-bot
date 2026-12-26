@@ -1418,7 +1418,7 @@ voice_session = {'guild_id': None, 'channel_id': None, 'voice_client': None, 'te
 voice_session_lock = asyncio.Lock()
 
 class RSSVoicePCMSource(discord.AudioSource):
-    """Convert Groq WAV output into Discord's required 48 kHz, 16-bit stereo PCM."""
+    """Convert Fish Audio WAV output into Discord's required 48 kHz, 16-bit stereo PCM."""
     def __init__(self, wav_bytes):
         with wave.open(io.BytesIO(wav_bytes), 'rb') as wav_file:
             channels = wav_file.getnchannels()
@@ -1589,7 +1589,7 @@ async def fish_voice_synthesize(text):
     payload = {
         'text': text[:VOICE_CHAT_MAX_CHARS],
         'format': 'wav',
-        'sample_rate': 48000,
+        'sample_rate': 44100,
         'language': 'en',
     }
     if FISH_TTS_VOICE_ID:
