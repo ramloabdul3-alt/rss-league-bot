@@ -1,4 +1,5 @@
-discord.py>=2.6,<3
+discord.py[voice]>=2.6,<3
+discord-ext-voice-recv>=0.5.3a
 aiohttp>=3.9,<4
 python-dotenv
 asyncpg>=0.29,<1
