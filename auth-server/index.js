@@ -1442,6 +1442,23 @@ app.post(
   }
 );
 
+
+app.get("/api/dashboard/guilds/:guildId/backup", requireLogin, async (req, res) => {
+  try {
+    const guildId = req.params.guildId;
+    if (!(await checkGuildAccess(req, guildId))) return res.status(403).json({ error: "You cannot manage this server." });
+    res.json(await botApi(`/api/guilds/${encodeURIComponent(guildId)}/backup`));
+  } catch (error) { sendError(res, error); }
+});
+app.post("/api/dashboard/guilds/:guildId/backup/restore", requireLogin, verifyWebsiteOrigin, async (req, res) => {
+  try {
+    const guildId = req.params.guildId;
+    if (!(await checkGuildAccess(req, guildId))) return res.status(403).json({ error: "You cannot manage this server." });
+    if (!req.body || req.body.confirm !== true) return res.status(400).json({ error: "Please confirm the restore first." });
+    res.json(await botApi(`/api/guilds/${encodeURIComponent(guildId)}/backup/restore`, { method: "POST", body: JSON.stringify({ confirm: true }) }));
+  } catch (error) { sendError(res, error); }
+});
+
 // ==========================================
 // READ SERVER SETTINGS
 // ==========================================
