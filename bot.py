@@ -6044,8 +6044,8 @@ class MemberReportActionView(discord.ui.View):
                 parts.extend(collect_component_text(getattr(component, "children", [])))
             return parts
 
-        report_text = "\\n".join(collect_component_text(interaction.message.components))
-        match = re.search(r"Reported member\\*\\*\\s*<@!?([0-9]+)>", report_text)
+        report_text = "\n".join(collect_component_text(interaction.message.components))
+        match = re.search(r"Reported member\*\*\s*<@!?([0-9]+)>", report_text)
         if not match:
             match = re.search(r"Reported member[^<]*<@!?([0-9]+)>", report_text)
         if not match:
