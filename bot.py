@@ -353,6 +353,7 @@ DEFAULT_SETTINGS = {
     "automod_exempt_channel_ids": [],
     "allowed_link_channels": [],
     "modlog_channel": None,
+    "report_channel_id": None,
     "spam_limit": 6,
     "gif_spam_limit": 4,
     "gif_spam_window": 10,
@@ -2645,6 +2646,7 @@ async def api_guild_resources(request):
         ],
         "selected": {
             "modlog_channel": config.get("modlog_channel"),
+            "report_channel_id": config.get("report_channel_id"),
             "ticket_log_channel": config.get("ticket_log_channel"),
             "ticket_category_id": config.get("ticket_category_id"),
             "staff_role_ids": config.get("staff_role_ids", []),
@@ -2770,7 +2772,8 @@ async def api_update_settings(request):
         elif key in (
             "modlog_channel",
             "ticket_category_id",
-            "ticket_log_channel"
+            "ticket_log_channel",
+            "report_channel_id"
         ):
             if value is None:
                 config[key] = None
@@ -2782,7 +2785,7 @@ async def api_update_settings(request):
             item_id = int(value)
             channel = guild.get_channel(item_id)
 
-            if key in ("modlog_channel", "ticket_log_channel"):
+            if key in ("modlog_channel", "ticket_log_channel", "report_channel_id"):
                 if isinstance(channel, discord.TextChannel):
                     if can_use_log_channel(channel):
                         config[key] = item_id
@@ -7208,6 +7211,36 @@ async def handle_rss_help_dm(message):
         )
 
 
+@bot.command(name="report")
+@commands.cooldown(1, 20, commands.BucketType.user)
+async def report_member(ctx, member: discord.Member, *, reason: str):
+    """Report a server member to the configured staff report channel."""
+    if ctx.guild is None: return
+    reason = reason.strip()
+    if not reason or len(reason) > 1000:
+        await ctx.send("Please include a report reason (1–1000 characters).", delete_after=12); return
+    config = get_settings(ctx.guild.id)
+    channel_id = config.get("report_channel_id")
+    channel = ctx.guild.get_channel(int(channel_id)) if str(channel_id).isdigit() else None
+    if not isinstance(channel, discord.TextChannel):
+        await ctx.send("Reports are not configured yet. Ask a server manager to choose a report channel in the dashboard."); return
+    permissions = channel.permissions_for(ctx.guild.me)
+    if not (permissions.view_channel and permissions.send_messages and permissions.embed_links):
+        await ctx.send("I cannot post reports in the configured channel. Please tell a server manager."); return
+    if member.bot or member.id == ctx.author.id:
+        await ctx.send("You cannot report yourself or a bot account.", delete_after=12); return
+    embed = discord.Embed(title="New Member Report", description=reason[:1000], color=discord.Colour.orange(), timestamp=discord.utils.utcnow())
+    embed.add_field(name="Reported member", value=f"{member.mention} ({member.id})", inline=False)
+    embed.add_field(name="Reported by", value=f"{ctx.author.mention} ({ctx.author.id})", inline=False)
+    embed.add_field(name="Channel", value=ctx.channel.mention, inline=True)
+    embed.set_footer(text=f"Server: {ctx.guild.name}")
+    try:
+        await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        await ctx.send("Your report has been sent to the server staff.", delete_after=15)
+    except discord.Forbidden: await ctx.send("I do not have permission to send reports to the configured channel.")
+    except discord.HTTPException:
+        log.exception("Could not deliver member report in guild %s", ctx.guild.id)
+        await ctx.send("Discord could not deliver the report. Please try again later.")
 @bot.command(name="cc-create")
 async def create_custom_command(ctx, name: str, *, response: str):
     """Create a custom text command. Server owners and managers only."""
