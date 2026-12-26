@@ -2949,7 +2949,8 @@ async function createCustomCommand(){
  if(!currentGuildId)return;
  const name=$("customCommandName").value.trim().toLowerCase(),response=$("customCommandResponse").value.trim();
  const button=$("createCustomCommandBtn"),status=$("customCommandsStatus");
- if(!name||!response){status.textContent="Enter both a command name and response.";return;}
+ if(!/^[a-z0-9_-]{2,32}$/.test(name)){status.textContent="Use 2–32 lowercase English letters, numbers, hyphens or underscores for the command name.";return;}
+ if(!response){status.textContent="Enter a response for this command.";return;}
  button.disabled=true;status.textContent="Creating command...";
  try{
   const created=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/custom-commands",{method:"POST",body:JSON.stringify({name,response})});
