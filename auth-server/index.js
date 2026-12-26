@@ -1379,6 +1379,17 @@ app.delete("/api/dashboard/guilds/:guildId/custom-commands/:name", rateLimit({ w
   } catch (error) { sendError(res, error); }
 });
 
+app.post("/api/dashboard/guilds/:guildId/custom-commands/:name/delete", rateLimit({ windowMs: 60000, max: 12 }), requireLogin, verifyWebsiteOrigin, async (req, res) => {
+  try {
+    const guildId = String(req.params.guildId || "");
+    if (!await checkGuildAccess(req, guildId)) {
+      return res.status(403).json({ error: "Only the server owner or a server manager can delete custom commands." });
+    }
+    const name = cleanText(req.params.name, 32).toLowerCase();
+    res.json(await botApi(`/api/guilds/${encodeURIComponent(guildId)}/custom-commands/${encodeURIComponent(name)}/delete`, { method: "POST" }));
+  } catch (error) { sendError(res, error); }
+});
+
 // ==========================================
 // SERVER MESSAGE BUILDER
 // ==========================================
