@@ -4957,6 +4957,8 @@ async def on_ready():
     log.info("Connected to %s servers.", len(bot.guilds))
 
     for guild in bot.guilds:
+        # Register /report before slower channel discovery, database sync, and
+        # automatic setup so Discord cannot deliver an interaction first.
         try:
             sync_server_record(guild, snapshot=True)
             await record_shared_server(guild, active=True)
