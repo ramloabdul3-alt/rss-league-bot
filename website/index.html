@@ -1491,7 +1491,13 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
       <p class="field-help">Select the channel where moderation logs should be sent.</p>
       <label class="field-label" for="reportChannel">Report destination channel</label>
       <select id="reportChannel" class="field"></select>
-      <p class="field-help">Choose where reports from this server are delivered. Members can use the server-only /report command. The destination is saved separately for each server.</p>
+      <p class="field-help">Reports from this server are delivered here. This is separate from the moderation log channel.</p>
+      <label class="field-label" for="reportMode">Report command type</label>
+      <select id="reportMode" class="field">
+       <option value="slash">Slash command (/report)</option>
+       <option value="prefix">Prefix command (your server prefix + report)</option>
+      </select>
+      <p class="field-help">Choose how members submit reports in this server. Prefix mode automatically deletes the command message when the bot has permission. The slash command is removed only from this server.</p>
       <button class="btn primary save-settings" style="margin-top:18px">Save changes</button>
       <p id="moderationMessage" class="message"></p>
      </div>
@@ -2412,6 +2418,7 @@ function populateSettings(settings){
 
  fillChannel("modlogChannel",settings.modlog_channel||"");
  fillChannel("reportChannel",settings.report_channel_id||"");
+ $("reportMode").value=settings.report_mode==="prefix"?"prefix":"slash";
  fillChannel("ticketCategory",settings.ticket_category_id||"","category");
  fillChannel("ticketLogChannel",settings.ticket_log_channel||"");
 
@@ -2514,6 +2521,7 @@ async function saveSettings(){
   automod_exempt_channel_ids:getSelected("automodExemptChannels"),
   modlog_channel:$("modlogChannel").value||null,
   report_channel_id:$("reportChannel").value||null,
+  report_mode:$("reportMode").value,
   allowed_link_channels:getSelected("allowedLinkChannels"),
   staff_role_ids:getSelected("staffRoles"),
   ticket_category_id:$("ticketCategory").value||null,
