@@ -92,6 +92,23 @@ logging.basicConfig(
 )
 log = logging.getLogger("RSS-League-Security")
 
+# Load a bundled Opus shared library so voice works on hosts without a
+# system-wide libopus installation (such as restricted container hosts).
+VOICE_OPUS_READY = False
+try:
+    import opuslib_next
+    opus_library = Path(opuslib_next.__file__).resolve().parent / "_native" / "libopus.so"
+    if not opus_library.is_file():
+        raise FileNotFoundError(f"Bundled Opus library is missing: {opus_library}")
+    discord.opus.load_opus(str(opus_library))
+    VOICE_OPUS_READY = discord.opus.is_loaded()
+    if not VOICE_OPUS_READY:
+        raise RuntimeError("discord.py did not confirm that Opus loaded.")
+    log.info("Discord voice Opus library loaded from %s", opus_library)
+except Exception:
+    log.exception("Discord voice is unavailable because the Opus library could not be loaded.")
+
+
 # =====================================================
 # RSS LEAGUE COMPONENTS V2 MESSAGE LAYOUT
 # =====================================================
@@ -1554,6 +1571,8 @@ async def voice_join(interaction: discord.Interaction):
         await interaction.response.send_message('This command is restricted to the bot owner.', ephemeral=True); return
     if not GROQ_API_KEY:
         await interaction.response.send_message('The voice assistant AI service is not configured.', ephemeral=True); return
+    if not VOICE_OPUS_READY:
+        await interaction.response.send_message('Voice audio is unavailable because the Opus library did not load. Check the bot host logs after installing requirements.', ephemeral=True); return
     if interaction.guild is None or not isinstance(interaction.user, discord.Member):
         await interaction.response.send_message('Use this command inside a server while connected to a voice channel.', ephemeral=True); return
     if not interaction.user.voice or not interaction.user.voice.channel:
