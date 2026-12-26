@@ -1377,7 +1377,7 @@ bot = RSSBot(
 VOICE_TTS_MODEL = os.getenv('RSS_VOICE_TTS_MODEL', 'canopylabs/orpheus-v1-english')
 VOICE_TTS_NAME = os.getenv('RSS_VOICE_TTS_NAME', 'troy')
 VOICE_STT_MODEL = os.getenv('RSS_VOICE_STT_MODEL', 'whisper-large-v3-turbo')
-VOICE_CHAT_MAX_CHARS = 900
+VOICE_CHAT_MAX_CHARS = 180
 VOICE_MAX_AUDIO_SECONDS = 12
 VOICE_MIN_AUDIO_SECONDS = 0.45
 VOICE_SILENCE_FRAMES = 35
@@ -1451,7 +1451,7 @@ async def groq_voice_transcribe(pcm_bytes):
             return ((await response.json()).get('text') or '').strip()
 
 async def groq_voice_reply(transcript):
-    messages = [{'role': 'system', 'content': 'You are RSS League Security live voice assistant, speaking only with the bot owner. Answer naturally and concisely in one to three sentences. No markdown, lists, emojis or stage directions. Never claim an action was performed unless it actually was.'}]
+    messages = [{'role': 'system', 'content': 'You are RSS League Security live voice assistant, speaking only with the bot owner. Answer naturally and concisely in one or two short sentences, under 170 characters total. No markdown, lists, emojis or stage directions. Never claim an action was performed unless it actually was.'}]
     messages.extend(voice_session['history'][-8:]); messages.append({'role': 'user', 'content': transcript[:2000]})
     payload = {'model': GROQ_MODEL, 'messages': messages, 'max_completion_tokens': 220, 'temperature': 0.6}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=45)) as session:
@@ -1520,17 +1520,52 @@ async def voice_join(interaction: discord.Interaction):
             if voice_session.get('guild_id') == interaction.guild_id:
                 await interaction.followup.send('Your voice session is already active. Use /voice leave first to restart it.', ephemeral=True); return
             await old.disconnect(force=True)
+        vc = None
+        notice = None
+        sink = None
         try:
-            vc = await interaction.user.voice.channel.connect(cls=voice_recv.VoiceRecvClient, self_deaf=False)
+            channel = interaction.user.voice.channel
+            vc = await channel.connect(cls=voice_recv.VoiceRecvClient, self_deaf=False)
+
+            # DAVE encryption must finish before receive starts, or voice packets cannot be decrypted.
+            dave_session = getattr(getattr(vc, '_connection', None), 'dave_session', None)
+            for _ in range(50):
+                if dave_session is not None and getattr(dave_session, 'ready', False):
+                    break
+                await asyncio.sleep(0.1)
+                dave_session = getattr(getattr(vc, '_connection', None), 'dave_session', None)
+            if dave_session is None or not getattr(dave_session, 'ready', False):
+                raise RuntimeError("Discord's secure voice handshake did not finish within five seconds.")
+
+            # Notify the channel before starting the receive sink.
+            notice = await interaction.channel.send(
+                "RSS League Security voice assistant is starting. It will process the bot owner's speech only; "
+                "that speech is sent to the AI provider for transcription and spoken replies. "
+                "The bot does not save audio recordings, and other speakers are ignored."
+            )
             sink = RSSOwnerVoiceSink(asyncio.get_running_loop())
-            voice_session.update({'guild_id': interaction.guild_id, 'channel_id': interaction.user.voice.channel.id, 'voice_client': vc, 'text_channel_id': interaction.channel_id, 'active': True, 'busy': False, 'history': [], 'sink': sink})
+            voice_session.update({'guild_id': interaction.guild_id, 'channel_id': channel.id, 'voice_client': vc, 'text_channel_id': interaction.channel_id, 'active': True, 'busy': False, 'history': [], 'sink': sink})
             vc.listen(sink)
+            await notice.edit(content=(
+                "RSS League Security voice assistant is active. It processes the bot owner's speech only; "
+                "that speech is sent to the AI provider for transcription and spoken replies. "
+                "The bot does not save audio recordings, and other speakers are ignored. "
+                "Use /voice leave to stop."
+            ))
         except Exception as exc:
-            voice_session['active'] = False; log.exception('Could not start owner voice session.')
+            voice_session.update({'guild_id': None, 'channel_id': None, 'voice_client': None, 'text_channel_id': None, 'active': False, 'busy': False, 'history': [], 'sink': None})
+            if sink:
+                try: sink.cleanup()
+                except Exception: pass
+            if vc and vc.is_connected():
+                try: await vc.disconnect(force=True)
+                except Exception: log.exception('Could not clean up failed voice connection.')
+            if notice:
+                try: await notice.edit(content="RSS League Security voice assistant could not start. No voice processing was started.")
+                except discord.HTTPException: pass
+            log.exception('Could not start owner voice session.')
             await interaction.followup.send(f'Could not start the voice session: {str(exc)[:220]}', ephemeral=True); return
-    await interaction.followup.send('Connected. Listening is active for the bot owner only. Speech is sent to the AI provider for transcription and replies. This bot does not save audio recordings. Other speakers are ignored. Use /voice leave to stop.', ephemeral=True)
-    try: await interaction.channel.send('RSS League Security voice assistant is active. It processes speech from the bot owner only.')
-    except discord.HTTPException: pass
+    await interaction.followup.send('Connected. The secure voice session is active and listening only for the bot owner. Use /voice leave to stop.', ephemeral=True)
 
 @voice_group.command(name='leave', description='Stop your live voice assistant session')
 async def voice_leave(interaction: discord.Interaction):
