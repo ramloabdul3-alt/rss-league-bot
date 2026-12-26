@@ -1129,6 +1129,14 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
  #settingsSection .settings-page>.panel{padding:18px;min-height:360px}
  #settingsSection .settings-layout{gap:12px}
 }
+
+.backup-confirm-overlay{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:18px}
+.backup-confirm-overlay.hidden{display:none}
+.backup-confirm-card{width:min(100%,440px);background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:22px;box-shadow:0 18px 60px rgba(0,0,0,.4)}
+.backup-confirm-card h2{margin:0 0 12px}
+.backup-confirm-card p{line-height:1.55}
+.backup-confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px;flex-wrap:wrap}
+
 </style>
 </head>
 
@@ -1302,6 +1310,7 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
      <div class="server-nav-group">
       <span class="server-nav-label">MONITORING</span>
       <button type="button" class="setting-nav" data-page="activity"><span class="nav-mark">LG</span>Activity logs</button>
+      <button type="button" class="setting-nav" data-page="backup"><span class="nav-mark">BK</span>Server Backup</button>
      </div>
     </nav>
    </aside>
@@ -1585,6 +1594,20 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
      </div>
     </section>
 
+    <section class="settings-page" data-section="backup">
+     <div class="panel">
+      <h2>Server Backup</h2>
+      <p class="muted">View the latest saved server structure and restore missing roles and channels.</p>
+      <div id="serverBackupStatus" class="message">Loading backup information...</div>
+      <div id="serverBackupDetails" class="settings-row hidden">
+       <div><strong id="serverBackupName">Server backup</strong><p id="serverBackupSavedAt">Last saved: —</p><p id="serverBackupCounts">—</p></div>
+       <span class="badge" id="serverBackupBadge">Available</span>
+      </div>
+      <p class="permission-guide-foot">This is a structure snapshot, not a full server copy. Discord messages, ownership, and every server setting cannot be restored. Restore only creates missing supported roles and channels; it does not delete or overwrite existing ones. The bot needs Manage Roles and Manage Channels.</p>
+      <button id="restoreServerBackupBtn" class="btn primary" type="button" disabled>Restore backup</button>
+     </div>
+    </section>
+
     <section class="settings-page" data-section="activity">
      <div class="panel">
       <div class="section-heading">
@@ -1794,6 +1817,13 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
    <div id="staffTicketsList"></div>
   </div>
  </section>
+ <div id="backupConfirmModal" class="backup-confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="backupConfirmTitle">
+  <div class="backup-confirm-card"><h2 id="backupConfirmTitle">Restore server backup?</h2>
+   <p>This will recreate missing supported roles and channels from the saved snapshot. Existing roles and channels will not be deleted or overwritten.</p>
+   <p class="muted">Do you want to continue?</p>
+   <div class="backup-confirm-actions"><button id="backupConfirmCancel" class="btn secondary" type="button">Cancel</button><button id="backupConfirmYes" class="btn primary" type="button">Yes, continue</button></div>
+  </div>
+ </div>
 </main>
 
 <footer class="footer">
@@ -2942,6 +2972,47 @@ $("serverNavToggle").addEventListener("click",()=>{
  $("serverNavToggle").setAttribute("aria-expanded",String(open));
 });
 
+
+let serverBackupLoadedFor = null;
+async function loadServerBackup(){
+ if(!currentGuildId)return;
+ const status=$("serverBackupStatus"),details=$("serverBackupDetails"),button=$("restoreServerBackupBtn");
+ status.textContent="Loading backup information...";details.classList.add("hidden");button.disabled=true;serverBackupLoadedFor=currentGuildId;
+ try{
+  const data=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/backup");
+  if(serverBackupLoadedFor!==currentGuildId)return;
+  if(!data.available){status.textContent=data.message||"No server backup is available yet.";return;}
+  $("serverBackupName").textContent=data.guild_name||"Server backup";
+  $("serverBackupSavedAt").textContent="Last saved: "+(data.saved_at?new Date(data.saved_at).toLocaleString():"Unknown");
+  const counts=data.counts||{};
+  $("serverBackupCounts").textContent=(Number(counts.roles)||0)+" roles · "+(Number(counts.channels)||0)+" channels";
+  $("serverBackupBadge").textContent=data.hold_until?"Backup protected":"Available";
+  details.classList.remove("hidden");status.textContent=data.note||"Backup ready.";button.disabled=data.restore_supported!==true;
+ }catch(error){status.textContent="Could not load backup: "+error.message;}
+}
+function askBackupRestore(){
+ return new Promise(resolve=>{
+  const modal=$("backupConfirmModal"),yes=$("backupConfirmYes"),cancel=$("backupConfirmCancel");
+  const close=value=>{modal.classList.add("hidden");yes.removeEventListener("click",onYes);cancel.removeEventListener("click",onCancel);resolve(value);};
+  const onYes=()=>close(true),onCancel=()=>close(false);
+  yes.addEventListener("click",onYes);cancel.addEventListener("click",onCancel);modal.classList.remove("hidden");
+ });
+}
+async function restoreServerBackup(){
+ if(!currentGuildId||!(await askBackupRestore()))return;
+ const button=$("restoreServerBackupBtn"),status=$("serverBackupStatus");
+ button.disabled=true;status.textContent="Restoring backup...";
+ try{
+  const result=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/backup/restore",{method:"POST",body:JSON.stringify({confirm:true})});
+  status.textContent=(result.message||"Restore finished.")+" Created "+(result.created_roles||0)+" role(s) and "+(result.created_channels||0)+" channel(s).";
+  if(result.skipped&&result.skipped.length)status.textContent+=" Skipped: "+result.skipped.join(", ");
+  if(result.failed&&result.failed.length)status.textContent+=" Some items could not be restored: "+result.failed.join(" | ");
+  toast("Server backup restore finished.");
+ }catch(error){status.textContent="Restore failed: "+error.message;}
+ finally{button.disabled=false;}
+}
+$("restoreServerBackupBtn").addEventListener("click",restoreServerBackup);
+
 function showSettingsPage(page){
  const target=document.querySelector('.settings-page[data-section="'+page+'"]');
  if(!target){
@@ -2969,6 +3040,7 @@ function showSettingsPage(page){
  if(legacyToggle)legacyToggle.setAttribute("aria-expanded","false");
 
  if(page==="activity")loadActivityLogs(true);
+ if(page==="backup")loadServerBackup();
  if(page==="customcommands")loadCustomCommands();
  window.dispatchEvent(new CustomEvent("rss:settings-page-rendered",{detail:{page}}));
 }
