@@ -11,6 +11,10 @@ import logging
 import asyncio
 import base64
 import mimetypes
+import array
+import threading
+import wave
+from discord.ext import voice_recv
 from pathlib import Path
 from collections import defaultdict, deque
 from datetime import datetime, timedelta
@@ -1366,6 +1370,200 @@ bot = RSSBot(
     help_command=None,
     tree_cls=RSSCommandTree
 )
+
+# =====================================================
+# OWNER-ONLY LIVE VOICE ASSISTANT
+# =====================================================
+VOICE_TTS_MODEL = os.getenv('RSS_VOICE_TTS_MODEL', 'canopylabs/orpheus-v1-english')
+VOICE_TTS_NAME = os.getenv('RSS_VOICE_TTS_NAME', 'troy')
+VOICE_STT_MODEL = os.getenv('RSS_VOICE_STT_MODEL', 'whisper-large-v3-turbo')
+VOICE_CHAT_MAX_CHARS = 900
+VOICE_MAX_AUDIO_SECONDS = 12
+VOICE_MIN_AUDIO_SECONDS = 0.45
+VOICE_SILENCE_FRAMES = 35
+VOICE_RMS_THRESHOLD = 360
+voice_session = {'guild_id': None, 'channel_id': None, 'voice_client': None, 'text_channel_id': None, 'active': False, 'busy': False, 'history': [], 'sink': None}
+voice_session_lock = asyncio.Lock()
+
+class RSSVoicePCMSource(discord.AudioSource):
+    def __init__(self, wav_bytes):
+        self._wav = wave.open(io.BytesIO(wav_bytes), 'rb')
+        self._channels = self._wav.getnchannels()
+        if self._wav.getframerate() != 48000 or self._wav.getsampwidth() != 2 or self._channels not in (1, 2):
+            self._wav.close()
+            raise ValueError('TTS audio must be 48 kHz, 16-bit mono or stereo WAV.')
+    def read(self):
+        pcm = self._wav.readframes(960)
+        if not pcm: return b''
+        if self._channels == 1:
+            samples = array.array('h'); samples.frombytes(pcm)
+            stereo = array.array('h')
+            for sample in samples: stereo.extend((sample, sample))
+            pcm = stereo.tobytes()
+        return pcm
+    def is_opus(self): return False
+    def cleanup(self):
+        try: self._wav.close()
+        except Exception: pass
+
+class RSSOwnerVoiceSink(voice_recv.AudioSink):
+    def __init__(self, loop):
+        super().__init__(); self.loop = loop; self.lock = threading.Lock()
+        self.frames = []; self.speech_frames = 0; self.silence_frames = 0; self.closed = False
+    def wants_opus(self): return False
+    def _reset(self):
+        self.frames = []; self.speech_frames = 0; self.silence_frames = 0
+    def write(self, user, data):
+        if self.closed or user is None or getattr(user, 'id', None) != BOT_OWNER_ID: return
+        pcm = getattr(data, 'pcm', None)
+        if not pcm: return
+        try:
+            samples = array.array('h'); samples.frombytes(pcm)
+            if not samples: return
+            rms = int((sum(x*x for x in samples) / len(samples)) ** 0.5)
+        except Exception: return
+        completed = None
+        with self.lock:
+            if self.closed: return
+            if rms >= VOICE_RMS_THRESHOLD:
+                self.frames.append(pcm); self.speech_frames += 1; self.silence_frames = 0
+            elif self.frames:
+                self.frames.append(pcm); self.silence_frames += 1
+            if self.speech_frames > VOICE_MAX_AUDIO_SECONDS * 50:
+                completed = b''.join(self.frames); self._reset()
+            elif self.frames and self.silence_frames >= VOICE_SILENCE_FRAMES:
+                if self.speech_frames >= int(VOICE_MIN_AUDIO_SECONDS * 50): completed = b''.join(self.frames)
+                self._reset()
+        if completed:
+            self.loop.call_soon_threadsafe(lambda audio=completed: asyncio.create_task(handle_owner_voice_audio(audio)))
+    def cleanup(self):
+        with self.lock: self.closed = True; self._reset()
+
+async def groq_voice_transcribe(pcm_bytes):
+    wav_buffer = io.BytesIO()
+    with wave.open(wav_buffer, 'wb') as wf:
+        wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(48000); wf.writeframes(pcm_bytes)
+    form = aiohttp.FormData(); form.add_field('model', VOICE_STT_MODEL)
+    form.add_field('file', wav_buffer.getvalue(), filename='voice-input.wav', content_type='audio/wav')
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=45)) as session:
+        async with session.post('https://api.groq.com/openai/v1/audio/transcriptions', headers={'Authorization': f'Bearer {GROQ_API_KEY}'}, data=form) as response:
+            if response.status != 200: raise RuntimeError(f'Speech recognition HTTP {response.status}: {(await response.text())[:250]}')
+            return ((await response.json()).get('text') or '').strip()
+
+async def groq_voice_reply(transcript):
+    messages = [{'role': 'system', 'content': 'You are RSS League Security live voice assistant, speaking only with the bot owner. Answer naturally and concisely in one to three sentences. No markdown, lists, emojis or stage directions. Never claim an action was performed unless it actually was.'}]
+    messages.extend(voice_session['history'][-8:]); messages.append({'role': 'user', 'content': transcript[:2000]})
+    payload = {'model': GROQ_MODEL, 'messages': messages, 'max_completion_tokens': 220, 'temperature': 0.6}
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=45)) as session:
+        async with session.post('https://api.groq.com/openai/v1/chat/completions', headers={'Authorization': f'Bearer {GROQ_API_KEY}', 'Content-Type': 'application/json'}, json=payload) as response:
+            if response.status != 200: raise RuntimeError(f'AI response HTTP {response.status}: {(await response.text())[:250]}')
+            data = await response.json()
+    answer = data.get('choices', [{}])[0].get('message', {}).get('content', '').strip()
+    if not answer: raise RuntimeError('AI returned an empty answer.')
+    voice_session['history'].extend([{'role': 'user', 'content': transcript[:2000]}, {'role': 'assistant', 'content': answer[:1200]}])
+    del voice_session['history'][:-12]
+    return answer[:VOICE_CHAT_MAX_CHARS]
+
+async def groq_voice_synthesize(text):
+    payload = {'model': VOICE_TTS_MODEL, 'voice': VOICE_TTS_NAME, 'input': text[:VOICE_CHAT_MAX_CHARS], 'response_format': 'wav', 'sample_rate': 48000}
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as session:
+        async with session.post('https://api.groq.com/openai/v1/audio/speech', headers={'Authorization': f'Bearer {GROQ_API_KEY}', 'Content-Type': 'application/json'}, json=payload) as response:
+            if response.status != 200: raise RuntimeError(f'Speech generation HTTP {response.status}: {(await response.text())[:250]}')
+            return await response.read()
+
+async def handle_owner_voice_audio(pcm_bytes):
+    if not voice_session['active'] or voice_session['busy']: return
+    voice_session['busy'] = True; vc = voice_session.get('voice_client')
+    try:
+        if not vc or not vc.is_connected(): return
+        transcript = await groq_voice_transcribe(pcm_bytes)
+        if not transcript: return
+        log.info('Owner voice assistant received speech (%s transcript characters).', len(transcript))
+        answer = await groq_voice_reply(transcript)
+        audio = await groq_voice_synthesize(answer)
+        if not voice_session['active'] or not vc.is_connected(): return
+        source = RSSVoicePCMSource(audio); loop = asyncio.get_running_loop(); finished = loop.create_future()
+        def after_playback(error):
+            def settle():
+                if not finished.done():
+                    if error: finished.set_exception(error)
+                    else: finished.set_result(None)
+            loop.call_soon_threadsafe(settle)
+        vc.play(source, after=after_playback)
+        try: await asyncio.wait_for(finished, timeout=45)
+        except asyncio.TimeoutError:
+            if vc.is_playing(): vc.stop()
+    except Exception as exc:
+        log.warning('Owner voice session processing failed: %s', str(exc)[:350])
+        channel_id = voice_session.get('text_channel_id'); channel = bot.get_channel(channel_id) if channel_id else None
+        if channel:
+            try: await channel.send('The voice assistant could not process that turn. Check the bot logs and AI service status.')
+            except discord.HTTPException: pass
+    finally: voice_session['busy'] = False
+
+voice_group = app_commands.Group(name='voice', description='Owner-only live voice assistant')
+
+@voice_group.command(name='join', description='Start your private live voice assistant session')
+async def voice_join(interaction: discord.Interaction):
+    if interaction.user.id != BOT_OWNER_ID:
+        await interaction.response.send_message('This command is restricted to the bot owner.', ephemeral=True); return
+    if not GROQ_API_KEY:
+        await interaction.response.send_message('The voice assistant AI service is not configured.', ephemeral=True); return
+    if interaction.guild is None or not isinstance(interaction.user, discord.Member):
+        await interaction.response.send_message('Use this command inside a server while connected to a voice channel.', ephemeral=True); return
+    if not interaction.user.voice or not interaction.user.voice.channel:
+        await interaction.response.send_message('Join a voice channel first, then run /voice join.', ephemeral=True); return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    async with voice_session_lock:
+        old = voice_session.get('voice_client')
+        if old and old.is_connected():
+            if voice_session.get('guild_id') == interaction.guild_id:
+                await interaction.followup.send('Your voice session is already active. Use /voice leave first to restart it.', ephemeral=True); return
+            await old.disconnect(force=True)
+        try:
+            vc = await interaction.user.voice.channel.connect(cls=voice_recv.VoiceRecvClient, self_deaf=False)
+            sink = RSSOwnerVoiceSink(asyncio.get_running_loop())
+            voice_session.update({'guild_id': interaction.guild_id, 'channel_id': interaction.user.voice.channel.id, 'voice_client': vc, 'text_channel_id': interaction.channel_id, 'active': True, 'busy': False, 'history': [], 'sink': sink})
+            vc.listen(sink)
+        except Exception as exc:
+            voice_session['active'] = False; log.exception('Could not start owner voice session.')
+            await interaction.followup.send(f'Could not start the voice session: {str(exc)[:220]}', ephemeral=True); return
+    await interaction.followup.send('Connected. Listening is active for the bot owner only. Speech is sent to the AI provider for transcription and replies. This bot does not save audio recordings. Other speakers are ignored. Use /voice leave to stop.', ephemeral=True)
+    try: await interaction.channel.send('RSS League Security voice assistant is active. It processes speech from the bot owner only.')
+    except discord.HTTPException: pass
+
+@voice_group.command(name='leave', description='Stop your live voice assistant session')
+async def voice_leave(interaction: discord.Interaction):
+    if interaction.user.id != BOT_OWNER_ID:
+        await interaction.response.send_message('This command is restricted to the bot owner.', ephemeral=True); return
+    await interaction.response.defer(ephemeral=True)
+    async with voice_session_lock:
+        vc = voice_session.get('voice_client')
+        if not vc:
+            await interaction.followup.send('There is no active voice session.', ephemeral=True); return
+        voice_session['active'] = False; sink = voice_session.get('sink')
+        try:
+            if vc.is_listening(): vc.stop_listening()
+        except Exception: pass
+        try:
+            if vc.is_playing(): vc.stop()
+        except Exception: pass
+        try: await vc.disconnect(force=True)
+        except Exception: log.exception('Could not disconnect owner voice session cleanly.')
+        if sink:
+            try: sink.cleanup()
+            except Exception: pass
+        voice_session.update({'guild_id': None, 'channel_id': None, 'voice_client': None, 'text_channel_id': None, 'active': False, 'busy': False, 'history': [], 'sink': None})
+    await interaction.followup.send('Voice session stopped. The bot disconnected and stopped listening.', ephemeral=True)
+
+bot.tree.add_command(voice_group)
+
+@bot.event
+async def on_voice_state_update(member, before, after):
+    if bot.user and member.id == bot.user.id and before.channel and after.channel is None:
+        if voice_session.get('guild_id') == before.channel.guild.id:
+            voice_session.update({'guild_id': None, 'channel_id': None, 'voice_client': None, 'text_channel_id': None, 'active': False, 'busy': False, 'history': [], 'sink': None})
+
 
 
 @bot.tree.command(
