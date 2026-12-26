@@ -1137,6 +1137,20 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 .backup-confirm-card p{line-height:1.55}
 .backup-confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px;flex-wrap:wrap}
 
+
+/* New Year countdown */
+.newyear-countdown{display:flex;align-items:center;justify-content:center;gap:clamp(12px,3vw,28px);flex-wrap:wrap;padding:17px 20px;background:var(--panel2);border-bottom:1px solid var(--border);text-align:center}
+.newyear-copy{display:flex;flex-direction:column;gap:2px;text-align:left}
+.newyear-copy strong{font-size:13px;letter-spacing:.35px;color:var(--text)}
+.newyear-copy span{font-size:11px;color:var(--muted)}
+.newyear-timer{display:flex;align-items:center;gap:7px}
+.newyear-unit{min-width:55px;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--panel);font-variant-numeric:tabular-nums}
+.newyear-unit strong{display:block;font-size:21px;line-height:1.15;font-weight:750;color:var(--green)}
+.newyear-unit span{display:block;margin-top:3px;font-size:8px;letter-spacing:1px;color:var(--muted);text-transform:uppercase}
+.newyear-separator{font-size:17px;color:var(--muted);margin-top:-10px}
+.newyear-finished{font-size:15px;font-weight:750;color:var(--green);letter-spacing:.2px}
+@media(max-width:520px){.newyear-countdown{gap:10px;padding:13px 10px}.newyear-copy{width:100%;text-align:center}.newyear-unit{min-width:49px;padding:7px 6px}.newyear-unit strong{font-size:19px}.newyear-timer{gap:5px}}
+
 </style>
 </head>
 
@@ -1165,6 +1179,17 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
  <span class="holiday-sparkle" aria-hidden="true">✦</span>
 </div>
 <div id="christmasSnowfall" class="snowfall" aria-hidden="true"></div>
+
+<section class="newyear-countdown" id="newYearCountdown" aria-label="Countdown to New Year 2027">
+ <div class="newyear-copy"><strong>COUNTDOWN TO 2027</strong><span>New year begins at midnight · East Africa Time</span></div>
+ <div class="newyear-timer" id="newYearTimer" aria-live="off">
+  <div class="newyear-unit"><strong id="newYearDays">00</strong><span>Days</span></div><span class="newyear-separator" aria-hidden="true">:</span>
+  <div class="newyear-unit"><strong id="newYearHours">00</strong><span>Hours</span></div><span class="newyear-separator" aria-hidden="true">:</span>
+  <div class="newyear-unit"><strong id="newYearMinutes">00</strong><span>Minutes</span></div><span class="newyear-separator" aria-hidden="true">:</span>
+  <div class="newyear-unit"><strong id="newYearSeconds">00</strong><span>Seconds</span></div>
+ </div>
+</section>
+
 
 <div id="drawerOverlay" class="drawer-overlay"></div>
 
@@ -3556,6 +3581,30 @@ window.addEventListener("scroll",()=>{
   layer.appendChild(flake);
  }
 })(); 
+
+
+/* NEW YEAR COUNTDOWN — midnight in Kenya (UTC+3) */
+(function setupNewYearCountdown(){
+ const target=Date.UTC(2026,11,31,21,0,0);
+ const banner=document.getElementById("newYearCountdown");
+ if(!banner)return;
+ const timer=document.getElementById("newYearTimer");
+ const pad=value=>String(value).padStart(2,"0");
+ function update(){
+  const remaining=target-Date.now();
+  if(remaining<=0){timer.innerHTML='<div class="newyear-finished">Happy New Year 2027</div>';return;}
+  const days=Math.floor(remaining/86400000);
+  const hours=Math.floor((remaining%86400000)/3600000);
+  const minutes=Math.floor((remaining%3600000)/60000);
+  const seconds=Math.floor((remaining%60000)/1000);
+  document.getElementById("newYearDays").textContent=pad(days);
+  document.getElementById("newYearHours").textContent=pad(hours);
+  document.getElementById("newYearMinutes").textContent=pad(minutes);
+  document.getElementById("newYearSeconds").textContent=pad(seconds);
+ }
+ update();
+ if(target>Date.now())window.setInterval(update,1000);
+})();
 
 /* CLOUDFLARE TURNSTILE LOGIN */
 const loginForm=document.getElementById("loginForm");
