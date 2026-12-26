@@ -2964,7 +2964,7 @@ async function deleteCustomCommand(name){
  if(!currentGuildId||!confirm("Delete the custom command "+name+"?"))return;
  const status=$("customCommandsStatus");
  try{
-  const result=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/custom-commands/"+encodeURIComponent(name),{method:"DELETE"});
+  const result=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/custom-commands/"+encodeURIComponent(name)+"/delete",{method:"POST"});
   if(result.success!==true||result.deleted!==true)throw new Error("The bot did not confirm that the command was deleted.");
   await loadCustomCommands();
   status.textContent=result.slash_ready===false
