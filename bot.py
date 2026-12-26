@@ -354,6 +354,8 @@ DEFAULT_SETTINGS = {
     "allowed_link_channels": [],
     "modlog_channel": None,
     "spam_limit": 6,
+    "gif_spam_limit": 4,
+    "gif_spam_window": 10,
     "mention_limit": 5,
     "anti_spam": True,
     "anti_repeat": True,
@@ -6063,8 +6065,41 @@ async def purge(
 
 message_times = defaultdict(lambda: defaultdict(deque))
 message_history = defaultdict(deque)
+gif_message_times = defaultdict(lambda: defaultdict(deque))
 spam_cooldowns = defaultdict(float)
 spam_locks = defaultdict(asyncio.Lock)
+
+
+def message_contains_gif(message):
+    """Recognize GIF uploads and common GIF-provider embeds without blocking them."""
+    for attachment in getattr(message, "attachments", []):
+        content_type = (getattr(attachment, "content_type", None) or "").lower()
+        filename = (getattr(attachment, "filename", None) or "").lower()
+        if content_type == "image/gif" or filename.endswith(".gif"):
+            return True
+
+    candidates = []
+    for embed in getattr(message, "embeds", []):
+        candidates.extend([
+            getattr(embed, "url", None),
+            getattr(getattr(embed, "image", None), "url", None),
+            getattr(getattr(embed, "thumbnail", None), "url", None),
+            getattr(getattr(embed, "video", None), "url", None),
+        ])
+
+    candidates.extend(re.findall(r"https?://[^\\s<>]+", getattr(message, "content", "") or "", re.IGNORECASE))
+    for candidate in candidates:
+        if not candidate:
+            continue
+        try:
+            parsed = urlsplit(candidate)
+            host = (parsed.hostname or "").lower().removeprefix("www.")
+            path = (parsed.path or "").lower()
+        except ValueError:
+            continue
+        if path.endswith(".gif") or host == "tenor.com" or host.endswith(".tenor.com") or host == "giphy.com" or host.endswith(".giphy.com"):
+            return True
+    return False
 
 
 async def warn_for_automod(message, reason, custom_message=None, matched_word=None):
@@ -6123,6 +6158,20 @@ async def _handle_spam_locked(message, config):
     # not cause unrelated members to be flagged as spammers.
     user_spam = len(user_times) >= config.get("spam_limit", 6)
 
+    gif_spam = False
+    if message_contains_gif(message):
+        gif_times = gif_message_times[guild.id][member.id]
+        gif_times.append(now)
+        gif_window = max(3, min(60, int(config.get("gif_spam_window", 10))))
+        while gif_times and now - gif_times[0] > gif_window:
+            gif_times.popleft()
+        gif_limit = max(2, min(20, int(config.get("gif_spam_limit", 4))))
+        gif_spam = len(gif_times) >= gif_limit
+    else:
+        gif_times = gif_message_times[guild.id][member.id]
+        while gif_times and now - gif_times[0] > 60:
+            gif_times.popleft()
+
     content = re.sub(r"\s+", " ", (message.content or "").casefold()).strip()
     repeated_text = (
         config.get("anti_repeat", True)
@@ -6138,7 +6187,7 @@ async def _handle_spam_locked(message, config):
     )
     duplicate_text = config.get("anti_duplicate", True) and duplicate_count >= 3
 
-    if not (user_spam or repeated_text or duplicate_text):
+    if not (user_spam or gif_spam or repeated_text or duplicate_text):
         return False
 
     key = (guild.id, member.id)
@@ -6158,7 +6207,9 @@ async def _handle_spam_locked(message, config):
     except discord.HTTPException:
         pass
 
-    if repeated_text:
+    if gif_spam:
+        reason = "GIF spam detected"
+    elif repeated_text:
         reason = "Excessive repeated characters detected"
     elif duplicate_text:
         reason = "Repeated duplicate messages detected"
@@ -6193,7 +6244,7 @@ async def _handle_spam_locked(message, config):
         await temporary_slowmode(message.channel)
 
     if (
-        user_spam
+        (user_spam or gif_spam)
         and strike_count >= 2
         and bot_can_moderate(guild, member)
     ):
