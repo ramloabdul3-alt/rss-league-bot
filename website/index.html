@@ -2607,12 +2607,19 @@ async function saveSettings(){
 
   const activePage=document.querySelector(".settings-page.active");
   const message=activePage?.querySelector(".message");
+  const reportMode=$("reportMode").value;
 
   if(message){
-   message.textContent=result.message||"Settings saved successfully.";
+   if(reportMode==="slash"&&result.report_command_sync?.report_command_published!==true){
+    message.textContent="Settings saved, but Discord has not confirmed /report is in the slash-command list yet. Check the bot host logs and try saving again.";
+   }else if(reportMode==="prefix"&&result.report_command_sync?.report_command_published!==false){
+    message.textContent="Settings saved, but Discord has not confirmed removal of /report from this server.";
+   }else{
+    message.textContent="Settings saved. "+(reportMode==="slash"?"/report is published as a slash command.":"Prefix reporting is enabled.");
+   }
   }
 
-  toast("Server settings saved.");
+  toast(reportMode==="slash"?"Settings saved; /report sync confirmed.":"Server settings saved.");
 
  }catch(error){
   const activePage=document.querySelector(".settings-page.active");
