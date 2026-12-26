@@ -77,7 +77,7 @@ if LEGACY_DATABASE_FILE.exists() and not DATABASE_FILE.exists():
 
 WEBSITE_URL = "https://rss-league-bot-1.onrender.com"
 SUPPORT_URL = "https://discord.gg/QEBmSnPQcc"
-FEEDBACK_CHANNEL_ID = 1582539980759375912
+FEEDBACK_CHANNEL_ID = 1586394891615998002
 
 if not TOKEN:
     raise RuntimeError("DISCORD_TOKEN is missing.")
