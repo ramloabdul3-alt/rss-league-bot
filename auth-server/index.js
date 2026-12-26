@@ -1460,6 +1460,18 @@ app.post("/api/dashboard/guilds/:guildId/backup/restore", requireLogin, verifyWe
 });
 
 // ==========================================
+// Owner-only cross-server member lookup.
+app.get("/api/owner/member-network/:userId", requireLogin, rateLimit({ windowMs: 60000, max: 10 }), async (req, res) => {
+  if (String(req.session.user.id) !== String(BOT_OWNER_ID)) return res.status(403).json({ error: "Only the bot owner can use Member Network Lookup." });
+  const userId = String(req.params.userId || "").trim();
+  if (!/^\\d{17,20}$/.test(userId)) return res.status(400).json({ error: "Enter a valid Discord user ID." });
+  try {
+    const data = await botApi(`/api/owner/member-network/${encodeURIComponent(userId)}`);
+    res.set("Cache-Control", "no-store");
+    res.json(data);
+  } catch (error) { sendError(res, error); }
+});
+
 // READ SERVER SETTINGS
 // ==========================================
 
