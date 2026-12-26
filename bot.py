@@ -1525,30 +1525,34 @@ async def voice_join(interaction: discord.Interaction):
         sink = None
         try:
             channel = interaction.user.voice.channel
-            vc = await channel.connect(cls=voice_recv.VoiceRecvClient, self_deaf=False)
-
-            # DAVE encryption must finish before receive starts, or voice packets cannot be decrypted.
-            # DAVE can take longer than the initial voice websocket connection, especially on hosted bots.
-            # Wait for the actual DAVE session instead of assuming connect() means encryption is ready.
-            connection_state = getattr(vc, '_connection', None)
-            dave_session = getattr(connection_state, 'dave_session', None)
-            for _ in range(200):  # up to 20 seconds
-                if dave_session is not None and getattr(dave_session, 'ready', False):
-                    break
-                if not vc.is_connected():
-                    raise RuntimeError('Discord disconnected the voice client before the secure voice handshake completed.')
-                await asyncio.sleep(0.1)
-                connection_state = getattr(vc, '_connection', None)
-                dave_session = getattr(connection_state, 'dave_session', None)
-            if dave_session is None or not getattr(dave_session, 'ready', False):
-                session_present = dave_session is not None
-                connection_present = connection_state is not None
-                log.error('DAVE handshake timeout: connected=%s connection_state=%s dave_session_present=%s', vc.is_connected(), connection_present, session_present)
-                raise RuntimeError(
-                    'Discord did not complete its DAVE secure-voice handshake within 20 seconds '
-                    f'(voice_connected={vc.is_connected()}, dave_session_present={session_present}). '
-                    'Check that discord.py 2.7.1+ and the DAVE-enabled voice receiver dependencies installed correctly.'
-                )
+            bot_member = interaction.guild.me
+            if bot_member is None:
+                raise RuntimeError('Discord could not resolve the bot member in this server.')
+            permissions = channel.permissions_for(bot_member)
+            missing = [name for name, allowed in (
+                ('View Channel', permissions.view_channel),
+                ('Connect', permissions.connect),
+                ('Speak', permissions.speak),
+            ) if not allowed]
+            if missing:
+                raise RuntimeError('The bot is missing voice permissions: ' + ', '.join(missing) + '.')
+            
+            # discord.py's connect() completes the voice connection handshake.
+            # Do not inspect private DAVE internals here: the receiver handles
+            # DAVE packet decryption, and a private readiness check can reject
+            # a valid connection and immediately disconnect the bot.
+            existing_vc = interaction.guild.voice_client
+            if existing_vc and existing_vc.is_connected():
+                await existing_vc.disconnect(force=True)
+            vc = await channel.connect(
+                cls=voice_recv.VoiceRecvClient,
+                self_deaf=False,
+                self_mute=False,
+                timeout=30,
+                reconnect=True,
+            )
+            if not vc.is_connected():
+                raise RuntimeError('Discord did not keep the bot connected to the voice channel.')
 
             # Notify the channel before starting the receive sink.
             notice = await interaction.channel.send(
