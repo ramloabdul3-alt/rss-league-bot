@@ -2831,7 +2831,9 @@ async def api_update_settings(request):
     if "report_mode" in payload:
         try:
             await sync_server_report_command(guild)
-        except discord.HTTPException:
+        except Exception:
+            # Settings have already been saved. Do not turn a command-sync
+            # issue into a failed dashboard settings request.
             log.exception("Could not update the server report command for %s", guild.id)
 
     return web.json_response({
