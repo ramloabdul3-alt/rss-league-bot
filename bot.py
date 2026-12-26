@@ -6029,12 +6029,25 @@ class MemberReportActionView(discord.ui.View):
 
     @discord.ui.button(label="Take Action", style=discord.ButtonStyle.primary, custom_id="rss_member_report_take_action")
     async def take_action(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if interaction.guild is None or not interaction.message or not interaction.message.embeds:
+        if interaction.guild is None or not interaction.message:
             await interaction.response.send_message("Report details could not be read.", ephemeral=True)
             return
-        embed = interaction.message.embeds[0]
-        member_field = next((field.value for field in embed.fields if field.name.lower() == "reported member"), "")
-        match = re.search(r"<@!?([0-9]+)>", member_field)
+
+        # Components V2 messages store their content in nested TextDisplay
+        # components rather than the legacy message.embeds collection.
+        def collect_component_text(components):
+            parts = []
+            for component in components or []:
+                value = getattr(component, "content", None)
+                if isinstance(value, str):
+                    parts.append(value)
+                parts.extend(collect_component_text(getattr(component, "children", [])))
+            return parts
+
+        report_text = "\\n".join(collect_component_text(interaction.message.components))
+        match = re.search(r"Reported member\\*\\*\\s*<@!?([0-9]+)>", report_text)
+        if not match:
+            match = re.search(r"Reported member[^<]*<@!?([0-9]+)>", report_text)
         if not match:
             await interaction.response.send_message("The reported member ID could not be read.", ephemeral=True)
             return
@@ -6049,7 +6062,7 @@ class MemberReportActionView(discord.ui.View):
             return
         await interaction.response.send_message(
             "Choose what to do with this report:",
-            view=MemberReportActionChoiceView(interaction.guild.id, int(match.group(1)), embed.description or "Member report"),
+            view=MemberReportActionChoiceView(interaction.guild.id, int(match.group(1)), report_text[:500] or "Member report"),
             ephemeral=True
         )
 
