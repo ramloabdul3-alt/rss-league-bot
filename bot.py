@@ -1440,13 +1440,14 @@ def reserve_voice_turn(user_id):
                       ON CONFLICT(user_id) DO UPDATE SET window_started_at = excluded.window_started_at, turns_used = 1''',
                    (int(user_id), now))
         db.commit()
-        return True, VOICE_USER_TURN_LIMIT - 1
+        return True, VOICE_USER_TURN_LIMIT - 1, 0
     used = int(row['turns_used'])
     if used >= VOICE_USER_TURN_LIMIT:
-        return False, 0
+        wait_seconds = max(1, int(VOICE_LIMIT_WINDOW_SECONDS - (now - float(row['window_started_at']))))
+        return False, 0, wait_seconds
     db.execute('UPDATE voice_usage SET turns_used = turns_used + 1 WHERE user_id = ?', (int(user_id),))
     db.commit()
-    return True, VOICE_USER_TURN_LIMIT - used - 1
+    return True, VOICE_USER_TURN_LIMIT - used - 1, 0
 
 class RSSVoicePCMSource(discord.AudioSource):
     """Convert Fish Audio WAV output into Discord's required 48 kHz, 16-bit stereo PCM."""
@@ -1529,7 +1530,7 @@ class RSSPublicVoiceSink(voice_recv.AudioSink):
                 completed = b''.join(self.frames)
             self._reset()
         if completed:
-            log.info('Finalized owner speech after %.1f seconds without voice packets.', VOICE_SILENCE_TIMEOUT)
+            log.info('Finalized session starter speech after %.1f seconds without voice packets.', VOICE_SILENCE_TIMEOUT)
             asyncio.create_task(handle_owner_voice_audio(completed))
     def write(self, user, data):
         if self.closed or not voice_session.get('active') or voice_session.get('limit_reached') or user is None or getattr(user, 'id', None) != voice_session.get('user_id'): return
@@ -1675,20 +1676,26 @@ async def handle_owner_voice_audio(pcm_bytes):
     voice_session['busy'] = True; vc = voice_session.get('voice_client')
     try:
         if not vc or not vc.is_connected(): return
-        allowed, remaining = reserve_voice_turn(voice_session.get('user_id'))
+        transcript = await groq_voice_transcribe(pcm_bytes)
+        if not transcript:
+            log.info('Voice audio reached transcription, but no words were detected.')
+            return
+        allowed, remaining, wait_seconds = reserve_voice_turn(voice_session.get('user_id'))
         if not allowed:
             voice_session['limit_reached'] = True
-            notice_text = f'Your voice chat limit has been reached. Please come back in {VOICE_LIMIT_WINDOW_HOURS} hours.'
+            wait_minutes = max(1, (wait_seconds + 59) // 60)
+            wait_hours, extra_minutes = divmod(wait_minutes, 60)
+            if wait_hours:
+                wait_text = f'{wait_hours} hours' + (f' and {extra_minutes} minutes' if extra_minutes else '')
+            else:
+                wait_text = f'{extra_minutes} minutes'
+            notice_text = f'Your voice chat limit has been reached. Please come back in about {wait_text}.'
             channel_id = voice_session.get('text_channel_id'); channel = bot.get_channel(channel_id) if channel_id else None
             if channel:
                 try: await channel.send(notice_text)
                 except discord.HTTPException: pass
             try: await play_owner_voice_audio(vc, await fish_voice_synthesize(notice_text), timeout=25)
             except Exception as limit_audio_error: log.warning('Could not speak the voice usage limit notice: %s', limit_audio_error)
-            return
-        transcript = await groq_voice_transcribe(pcm_bytes)
-        if not transcript:
-            log.info('Owner voice audio reached transcription, but no words were detected.')
             return
         log.info('Owner voice assistant received speech (%s transcript characters).', len(transcript))
         answer = await groq_voice_reply(transcript)
@@ -1771,7 +1778,7 @@ async def voice_join(interaction: discord.Interaction):
             sink = RSSPublicVoiceSink(asyncio.get_running_loop())
             voice_session.update({'guild_id': interaction.guild_id, 'channel_id': channel.id, 'voice_client': vc, 'text_channel_id': interaction.channel_id, 'user_id': interaction.user.id, 'active': True, 'busy': True, 'limit_reached': False, 'history': [], 'sink': sink})
             vc.listen(sink)
-            # Speak a short startup greeting so the owner can confirm audio output works.
+            # Speak a short startup greeting so the session starter can confirm audio output works.
             try:
                 greeting_audio = await fish_voice_synthesize('RSS League Security voice assistant is ready. I can hear you now. What do you need?')
                 await play_owner_voice_audio(vc, greeting_audio, timeout=25)
