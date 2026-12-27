@@ -1393,7 +1393,7 @@ bot = RSSBot(
 )
 
 # =====================================================
-# OWNER-ONLY LIVE VOICE ASSISTANT
+# PUBLIC LIVE VOICE ASSISTANT WITH PER-USER USAGE LIMITS
 # =====================================================
 FISH_API_KEY = (os.getenv('FISH_API_KEY') or '').strip()
 FISH_TTS_MODEL = (os.getenv('RSS_FISH_TTS_MODEL') or 's3-pro-free').strip()
@@ -1407,6 +1407,9 @@ VOICE_MIN_AUDIO_SECONDS = 0.45
 VOICE_SILENCE_FRAMES = 35  # Fallback packet-based silence threshold.
 VOICE_SILENCE_TIMEOUT = 0.7
 VOICE_RMS_THRESHOLD = 160
+VOICE_USER_TURN_LIMIT = max(1, int(os.getenv('RSS_VOICE_USER_TURN_LIMIT', '20')))
+VOICE_LIMIT_WINDOW_HOURS = max(1, int(os.getenv('RSS_VOICE_LIMIT_WINDOW_HOURS', '5')))
+VOICE_LIMIT_WINDOW_SECONDS = VOICE_LIMIT_WINDOW_HOURS * 60 * 60
 voice_http_session = None
 
 async def get_voice_http_session():
@@ -1416,8 +1419,34 @@ async def get_voice_http_session():
         connector = aiohttp.TCPConnector(limit=8, ttl_dns_cache=300, keepalive_timeout=30)
         voice_http_session = aiohttp.ClientSession(timeout=timeout, connector=connector)
     return voice_http_session
-voice_session = {'guild_id': None, 'channel_id': None, 'voice_client': None, 'text_channel_id': None, 'active': False, 'busy': False, 'history': [], 'sink': None}
+voice_session = {'guild_id': None, 'channel_id': None, 'voice_client': None, 'text_channel_id': None, 'user_id': None, 'active': False, 'busy': False, 'limit_reached': False, 'history': [], 'sink': None}
 voice_session_lock = asyncio.Lock()
+
+db.execute('''
+CREATE TABLE IF NOT EXISTS voice_usage (
+    user_id INTEGER PRIMARY KEY,
+    window_started_at REAL NOT NULL,
+    turns_used INTEGER NOT NULL DEFAULT 0
+)
+''')
+db.commit()
+
+def reserve_voice_turn(user_id):
+    now = time.time()
+    row = db.execute('SELECT window_started_at, turns_used FROM voice_usage WHERE user_id = ?', (int(user_id),)).fetchone()
+    if row is None or now - float(row['window_started_at']) >= VOICE_LIMIT_WINDOW_SECONDS:
+        db.execute('''INSERT INTO voice_usage (user_id, window_started_at, turns_used)
+                      VALUES (?, ?, 1)
+                      ON CONFLICT(user_id) DO UPDATE SET window_started_at = excluded.window_started_at, turns_used = 1''',
+                   (int(user_id), now))
+        db.commit()
+        return True, VOICE_USER_TURN_LIMIT - 1
+    used = int(row['turns_used'])
+    if used >= VOICE_USER_TURN_LIMIT:
+        return False, 0
+    db.execute('UPDATE voice_usage SET turns_used = turns_used + 1 WHERE user_id = ?', (int(user_id),))
+    db.commit()
+    return True, VOICE_USER_TURN_LIMIT - used - 1
 
 class RSSVoicePCMSource(discord.AudioSource):
     """Convert Fish Audio WAV output into Discord's required 48 kHz, 16-bit stereo PCM."""
@@ -1478,7 +1507,7 @@ class RSSVoicePCMSource(discord.AudioSource):
         self._pcm = b''
         self._offset = 0
 
-class RSSOwnerVoiceSink(voice_recv.AudioSink):
+class RSSPublicVoiceSink(voice_recv.AudioSink):
     def __init__(self, loop):
         super().__init__(); self.loop = loop; self.lock = threading.Lock()
         self.frames = []; self.speech_frames = 0; self.silence_frames = 0; self.closed = False; self.packet_logs = 0
@@ -1503,7 +1532,7 @@ class RSSOwnerVoiceSink(voice_recv.AudioSink):
             log.info('Finalized owner speech after %.1f seconds without voice packets.', VOICE_SILENCE_TIMEOUT)
             asyncio.create_task(handle_owner_voice_audio(completed))
     def write(self, user, data):
-        if self.closed or user is None or getattr(user, 'id', None) != BOT_OWNER_ID: return
+        if self.closed or not voice_session.get('active') or voice_session.get('limit_reached') or user is None or getattr(user, 'id', None) != voice_session.get('user_id'): return
         pcm = getattr(data, 'pcm', None)
         if not pcm: return
         try:
@@ -1642,10 +1671,21 @@ async def play_owner_voice_audio(vc, wav_bytes, timeout=60):
 
 
 async def handle_owner_voice_audio(pcm_bytes):
-    if not voice_session['active'] or voice_session['busy']: return
+    if not voice_session['active'] or voice_session['busy'] or voice_session.get('limit_reached'): return
     voice_session['busy'] = True; vc = voice_session.get('voice_client')
     try:
         if not vc or not vc.is_connected(): return
+        allowed, remaining = reserve_voice_turn(voice_session.get('user_id'))
+        if not allowed:
+            voice_session['limit_reached'] = True
+            notice_text = f'Your voice chat limit has been reached. Please come back in {VOICE_LIMIT_WINDOW_HOURS} hours.'
+            channel_id = voice_session.get('text_channel_id'); channel = bot.get_channel(channel_id) if channel_id else None
+            if channel:
+                try: await channel.send(notice_text)
+                except discord.HTTPException: pass
+            try: await play_owner_voice_audio(vc, await fish_voice_synthesize(notice_text), timeout=25)
+            except Exception as limit_audio_error: log.warning('Could not speak the voice usage limit notice: %s', limit_audio_error)
+            return
         transcript = await groq_voice_transcribe(pcm_bytes)
         if not transcript:
             log.info('Owner voice audio reached transcription, but no words were detected.')
@@ -1668,12 +1708,10 @@ async def handle_owner_voice_audio(pcm_bytes):
             except discord.HTTPException: pass
     finally: voice_session['busy'] = False
 
-voice_group = app_commands.Group(name='voice', description='Owner-only live voice assistant')
+voice_group = app_commands.Group(name='voice', description='RSS League Security live AI voice chat')
 
-@voice_group.command(name='join', description='Start your private live voice assistant session')
+@voice_group.command(name='join', description='Start an AI voice chat for yourself')
 async def voice_join(interaction: discord.Interaction):
-    if interaction.user.id != BOT_OWNER_ID:
-        await interaction.response.send_message('This command is restricted to the bot owner.', ephemeral=True); return
     if not GROQ_API_KEY:
         await interaction.response.send_message('The Groq key is missing. It is still needed for speech recognition and AI replies.', ephemeral=True); return
     if not FISH_API_KEY:
@@ -1688,9 +1726,7 @@ async def voice_join(interaction: discord.Interaction):
     async with voice_session_lock:
         old = voice_session.get('voice_client')
         if old and old.is_connected():
-            if voice_session.get('guild_id') == interaction.guild_id:
-                await interaction.followup.send('Your voice session is already active. Use /voice leave first to restart it.', ephemeral=True); return
-            await old.disconnect(force=True)
+            await interaction.followup.send('The voice assistant is already in use. Try again when that session has ended.', ephemeral=True); return
         vc = None
         notice = None
         sink = None
@@ -1727,12 +1763,13 @@ async def voice_join(interaction: discord.Interaction):
 
             # Notify the channel before starting the receive sink.
             notice = await interaction.channel.send(
-                "RSS League Security voice assistant is starting. It will process the bot owner's speech only; "
-                "that speech is sent to the AI provider for transcription and spoken replies. "
-                "The bot does not save audio recordings, and other speakers are ignored."
+                f"RSS League Security AI voice chat is starting for {interaction.user.mention}. "
+                "Only the person who starts the session is processed. Their speech is sent to Groq for transcription and AI replies, "
+                "and Fish Audio generates spoken replies. Audio recordings are not saved; other speakers are ignored. "
+                f"Each user gets {VOICE_USER_TURN_LIMIT} voice turns per {VOICE_LIMIT_WINDOW_HOURS} hours."
             )
-            sink = RSSOwnerVoiceSink(asyncio.get_running_loop())
-            voice_session.update({'guild_id': interaction.guild_id, 'channel_id': channel.id, 'voice_client': vc, 'text_channel_id': interaction.channel_id, 'active': True, 'busy': True, 'history': [], 'sink': sink})
+            sink = RSSPublicVoiceSink(asyncio.get_running_loop())
+            voice_session.update({'guild_id': interaction.guild_id, 'channel_id': channel.id, 'voice_client': vc, 'text_channel_id': interaction.channel_id, 'user_id': interaction.user.id, 'active': True, 'busy': True, 'limit_reached': False, 'history': [], 'sink': sink})
             vc.listen(sink)
             # Speak a short startup greeting so the owner can confirm audio output works.
             try:
@@ -1750,13 +1787,13 @@ async def voice_join(interaction: discord.Interaction):
             finally:
                 voice_session['busy'] = False
             await notice.edit(content=(
-                "RSS League Security voice assistant is active. It processes the bot owner's speech only; "
-                "that speech is sent to the AI provider for transcription and spoken replies. "
-                "The bot does not save audio recordings, and other speakers are ignored. "
-                "Use /voice leave to stop."
+                f"RSS League Security AI voice chat is active for {interaction.user.mention}. "
+                "Only the session starter is processed. Their speech is sent to Groq for transcription/AI replies "
+                "and Fish Audio for spoken output; audio recordings are not saved. Other speakers are ignored. "
+                f"Limit: {VOICE_USER_TURN_LIMIT} turns per {VOICE_LIMIT_WINDOW_HOURS} hours. Use /voice leave to stop."
             ))
         except Exception as exc:
-            voice_session.update({'guild_id': None, 'channel_id': None, 'voice_client': None, 'text_channel_id': None, 'active': False, 'busy': False, 'history': [], 'sink': None})
+            voice_session.update({'guild_id': None, 'channel_id': None, 'voice_client': None, 'text_channel_id': None, 'user_id': None, 'active': False, 'busy': False, 'limit_reached': False, 'history': [], 'sink': None})
             if sink:
                 try: sink.cleanup()
                 except Exception: pass
@@ -1768,17 +1805,17 @@ async def voice_join(interaction: discord.Interaction):
                 except discord.HTTPException: pass
             log.exception('Could not start owner voice session.')
             await interaction.followup.send(f'Could not start the voice session: {str(exc)[:220]}', ephemeral=True); return
-    await interaction.followup.send('Connected. The secure voice session is active and listening only for the bot owner. Use /voice leave to stop.', ephemeral=True)
+    await interaction.followup.send('Connected. Your AI voice chat is active. Only your speech is processed; use /voice leave to stop.', ephemeral=True)
 
-@voice_group.command(name='leave', description='Stop your live voice assistant session')
+@voice_group.command(name='leave', description='Stop the active AI voice chat')
 async def voice_leave(interaction: discord.Interaction):
-    if interaction.user.id != BOT_OWNER_ID:
-        await interaction.response.send_message('This command is restricted to the bot owner.', ephemeral=True); return
     await interaction.response.defer(ephemeral=True)
     async with voice_session_lock:
         vc = voice_session.get('voice_client')
         if not vc:
             await interaction.followup.send('There is no active voice session.', ephemeral=True); return
+        if interaction.user.id not in (voice_session.get('user_id'), BOT_OWNER_ID):
+            await interaction.followup.send('Only the person who started this voice chat or the bot owner can stop it.', ephemeral=True); return
         voice_session['active'] = False; sink = voice_session.get('sink')
         try:
             if vc.is_listening(): vc.stop_listening()
@@ -1791,8 +1828,8 @@ async def voice_leave(interaction: discord.Interaction):
         if sink:
             try: sink.cleanup()
             except Exception: pass
-        voice_session.update({'guild_id': None, 'channel_id': None, 'voice_client': None, 'text_channel_id': None, 'active': False, 'busy': False, 'history': [], 'sink': None})
-    await interaction.followup.send('Voice session stopped. The bot disconnected and stopped listening.', ephemeral=True)
+        voice_session.update({'guild_id': None, 'channel_id': None, 'voice_client': None, 'text_channel_id': None, 'user_id': None, 'active': False, 'busy': False, 'limit_reached': False, 'history': [], 'sink': None})
+    await interaction.followup.send('Voice chat stopped. The bot disconnected and stopped listening.', ephemeral=True)
 
 bot.tree.add_command(voice_group)
 
@@ -1800,7 +1837,7 @@ bot.tree.add_command(voice_group)
 async def on_voice_state_update(member, before, after):
     if bot.user and member.id == bot.user.id and before.channel and after.channel is None:
         if voice_session.get('guild_id') == before.channel.guild.id:
-            voice_session.update({'guild_id': None, 'channel_id': None, 'voice_client': None, 'text_channel_id': None, 'active': False, 'busy': False, 'history': [], 'sink': None})
+            voice_session.update({'guild_id': None, 'channel_id': None, 'voice_client': None, 'text_channel_id': None, 'user_id': None, 'active': False, 'busy': False, 'limit_reached': False, 'history': [], 'sink': None})
 
 
 
