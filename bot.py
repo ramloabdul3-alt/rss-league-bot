@@ -1564,7 +1564,8 @@ async def groq_voice_reply(transcript):
     payload = {
         'model': VOICE_CHAT_MODEL,
         'messages': messages,
-        'max_completion_tokens': 60,
+        'max_completion_tokens': 512,
+        'reasoning_effort': 'low',
         'temperature': 0.2,
     }
     session = await get_voice_http_session()
