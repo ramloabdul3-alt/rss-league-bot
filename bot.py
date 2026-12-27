@@ -2821,7 +2821,7 @@ async def update_outage_component(component, healthy, detail=None):
         color=color
     )
     embed.set_author(name=title)
-    embed.set_footer(text="RSS League Security • Made by Data")
+    embed.set_footer(text="RSS League Security • Made by data")
 
     try:
         message = await channel.send(
@@ -5859,6 +5859,26 @@ async def on_member_remove(member):
 # PREFIX COMMANDS
 # =====================================================
 
+@bot.command(name="about")
+async def prefix_about(ctx):
+    embed = discord.Embed(
+        title="About RSS League Security",
+        description=(
+            "A Discord moderation and security bot built to help communities "
+            "manage and protect their servers.\n\n"
+            "**Original creator**\ndata\n\n"
+            f"**Website:** {WEBSITE_URL}\n"
+            f"**Support:** {SUPPORT_URL}"
+        ),
+        color=discord.Color.from_rgb(37, 99, 235)
+    )
+    embed.set_footer(text="Your Server. Our Protection.")
+    await ctx.reply(
+        view=make_rss_component_layout(embed=embed),
+        mention_author=False
+    )
+
+
 @bot.command(name="help")
 async def prefix_help(ctx):
     prefix = (
@@ -6695,6 +6715,28 @@ async def sync_server_report_command(guild: discord.Guild):
 # =====================================================
 
 @bot.tree.command(
+    name="about",
+    description="Learn about RSS League Security and its creator."
+)
+async def slash_about(interaction: discord.Interaction):
+    embed = discord.Embed(
+        title="About RSS League Security",
+        description=(
+            "A Discord moderation and security bot built to help communities "
+            "manage and protect their servers.\n\n"
+            "**Original creator**\ndata\n\n"
+            f"**Website:** {WEBSITE_URL}\n"
+            f"**Support:** {SUPPORT_URL}"
+        ),
+        color=discord.Color.from_rgb(37, 99, 235)
+    )
+    embed.set_footer(text="Your Server. Our Protection.")
+    await interaction.response.send_message(
+        view=make_rss_component_layout(embed=embed)
+    )
+
+
+@bot.tree.command(
     name="help",
     description="Show the bot help guide."
 )
@@ -7370,8 +7412,8 @@ RSS_HELP_SYSTEM_PROMPT = """
 You are RSS League Security's official DM-only AI help assistant. Be capable, natural, conversational, accurate, and practical. Understand context and follow-up questions. Explain steps clearly and ask one useful clarifying question when needed. You are an AI assistant; never claim to be human.
 
 IDENTITY:
-- If asked who made you, say exactly: "I'm made by Data and his dev team."
-- The bot owner is Data. Use the per-user identity context supplied in the next system message. If the current user is the owner, greet them as Data on their first message in a conversation and acknowledge that they own RSS League Security. Do not call other users the owner.
+- If asked who made you, say exactly: "I'm made by data and the development team."
+- The bot owner and original creator is data. Use the per-user identity context supplied in the next system message. If the current user is the owner, greet them as data on their first message in a conversation and acknowledge that they own RSS League Security. Do not call other users the owner.
 - For other users, use their supplied Discord display name naturally when appropriate. Never guess their real name or role.
 
 WEBSITE AND LINKS:
