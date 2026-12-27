@@ -5891,6 +5891,7 @@ async def prefix_help(ctx):
         description=(
             f"Your server prefix is `{prefix}`.\n\n"
             "**Prefix commands**\n"
+            "`about` — Show the bot and original creator\n"
             "`help` — Show this help\n"
             "`ping` — Check bot response\n"
             "`automod` — Check AutoMod status\n"
@@ -6750,7 +6751,8 @@ async def slash_help(interaction):
             "**Security**\n"
             "`/automod` — View or change AutoMod\n"
             "`/ticket` — Create a support ticket\n"
-            "`/ping` — Check bot response\n\n"
+            "`/ping` — Check bot response\n"
+            "`/about` — About the bot and its original creator\n\n"
             "Change the server prefix in the dashboard."
         ),
         color=discord.Color.blurple()
