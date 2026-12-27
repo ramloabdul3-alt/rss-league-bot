@@ -1542,6 +1542,7 @@ async def groq_voice_transcribe(pcm_bytes):
     with wave.open(wav_buffer, 'wb') as wf:
         wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(48000); wf.writeframes(pcm_bytes)
     form = aiohttp.FormData(); form.add_field('model', VOICE_STT_MODEL)
+    form.add_field('language', 'en')
     form.add_field('file', wav_buffer.getvalue(), filename='voice-input.wav', content_type='audio/wav')
     session = await get_voice_http_session()
     async with session.post('https://api.groq.com/openai/v1/audio/transcriptions', headers={'Authorization': f'Bearer {GROQ_API_KEY}'}, data=form) as response:
@@ -1550,13 +1551,13 @@ async def groq_voice_transcribe(pcm_bytes):
 
 async def groq_voice_reply(transcript):
     system_prompt = (
-        'You are the spoken assistant inside RSS League Security. Speak in clear, simple English. '
-        'Answer only the exact question the owner asked. Do not ramble, repeat yourself, invent details, '
-        'change topic, or add greetings unless asked. Use ONE short sentence, normally 6 to 12 words, '
-        'and never more than 18 words. If the owner asks what language the bot is written in, answer: '
-        'The bot is written in Python. If you do not understand the question, say: '
-        'Sorry, I did not catch that. Please say it again. Do not guess. '
-        'No markdown, lists, emojis, sound effects, stage directions, or vocal direction tags.'
+        'You are the friendly voice assistant of the Discord bot RSS League Security, talking with its owner. '
+        'Reply in clear, simple English with ONE short sentence, never more than 18 words. '
+        'Always try to help: greetings, small talk and general questions are welcome. '
+        'The text comes from speech recognition, so ignore small mistakes and answer the most likely meaning. '
+        'If you do not have the information, say that you do not know. '
+        'Ask the owner to repeat only if the text has no meaning at all. The bot is written in Python. '
+        'No markdown, lists, emojis or stage directions.'
     )
     messages = [{'role': 'system', 'content': system_prompt}]
     messages.extend(voice_session['history'][-2:])
