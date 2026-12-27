@@ -1689,7 +1689,7 @@ async def handle_owner_voice_audio(pcm_bytes):
                 wait_text = f'{wait_hours} hours' + (f' and {extra_minutes} minutes' if extra_minutes else '')
             else:
                 wait_text = f'{extra_minutes} minutes'
-            notice_text = f'Your voice chat limit has been reached. Please come back in about {wait_text}.'
+            notice_text = f'Your voice chat limit has been reached. Please come back in about {wait_text}. Use /voice leave, then /voice join again after the wait.'
             channel_id = voice_session.get('text_channel_id'); channel = bot.get_channel(channel_id) if channel_id else None
             if channel:
                 try: await channel.send(notice_text)
