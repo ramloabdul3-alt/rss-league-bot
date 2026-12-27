@@ -1580,12 +1580,12 @@ async def groq_voice_transcribe(pcm_bytes):
 
 async def groq_voice_reply(transcript):
     system_prompt = (
-        'You are the friendly voice assistant of the Discord bot RSS League Security, talking with its owner. '
+        'You are the friendly voice assistant of the Discord bot RSS League Security, talking with the person who started the voice session. '
         'Reply in clear, simple English with ONE short sentence, never more than 18 words. '
         'Always try to help: greetings, small talk and general questions are welcome. '
         'The text comes from speech recognition, so ignore small mistakes and answer the most likely meaning. '
         'If you do not have the information, say that you do not know. '
-        'Ask the owner to repeat only if the text has no meaning at all. The bot is written in Python. '
+        'Ask the speaker to repeat only if the text has no meaning at all. The bot is written in Python. '
         'No markdown, lists, emojis or stage directions.'
     )
     messages = [{'role': 'system', 'content': system_prompt}]
