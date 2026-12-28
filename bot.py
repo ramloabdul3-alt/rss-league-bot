@@ -6091,7 +6091,11 @@ async def handle_coordinated_raid_message(message, config):
     if not config.get("anti_raid", True) or not message.content:
         return False
     member = message.author
-    if is_management(member):
+    config_for_trust = get_settings(message.guild.id)
+    trusted_bot_ids = {str(value) for value in config_for_trust.get("trusted_bot_ids", [])}
+    if member.id == message.guild.owner_id:
+        return False
+    if member.bot and str(member.id) in trusted_bot_ids:
         return False
 
     content = re.sub(r"\s+", " ", message.content.casefold()).strip()
@@ -8844,6 +8848,10 @@ def config_prefix(guild_id):
 @bot.event
 async def on_message(message):
     if message.author.bot:
+        if message.guild is not None:
+            config = get_settings(message.guild.id)
+            if await handle_coordinated_raid_message(message, config):
+                return
         return
 
     if is_globally_blacklisted(message.author.id):
