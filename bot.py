@@ -6130,7 +6130,7 @@ async def handle_coordinated_raid_message(message, config):
     fingerprint = (message.guild.id, fingerprint_content[:500])
     now = time.monotonic()
     events = coordinated_message_events[fingerprint]
-    events.append((now, member.id, message.channel.id, message.id, member.joined_at))
+    events.append((now, member.id, message.channel.id, message.id, getattr(member, "joined_at", None)))
     while events and now - events[0][0] > 12:
         events.popleft()
 
@@ -6141,7 +6141,7 @@ async def handle_coordinated_raid_message(message, config):
     # Delete the matching burst across channels, not unrelated messages.
     removed = 0
     for _, user_id, channel_id, message_id, joined_at in list(events):
-        channel = message.guild.get_channel(channel_id)
+        channel = message.guild.get_channel_or_thread(channel_id)
         if channel is None:
             continue
         try:
