@@ -1122,6 +1122,23 @@ def is_management(member):
     )
 
 
+def is_configured_staff_member(member):
+    """Protect the owner and explicitly configured staff, not every Administrator by default."""
+    if not isinstance(member, discord.Member):
+        return False
+    if member.id == member.guild.owner_id:
+        return True
+    configured = {
+        int(role_id)
+        for role_id in get_settings(member.guild.id).get("staff_role_ids", [])
+        if str(role_id).isdigit()
+    }
+    return any(
+        role.id in configured or role.name.casefold() in MANAGEMENT_ROLES
+        for role in member.roles
+    )
+
+
 def can_moderate(moderator, target):
     if not isinstance(moderator, discord.Member):
         return False
@@ -6142,8 +6159,8 @@ async def handle_coordinated_raid_message(message, config):
                 continue
             target = message.guild.get_member(user_id)
             if (
-                target is None or target.id == message.guild.owner_id
-                or is_management(target) or not me.top_role > target.top_role
+                target is None or is_configured_staff_member(target)
+                or not me.top_role > target.top_role
             ):
                 continue
             try:
@@ -6267,7 +6284,7 @@ async def on_member_join(member):
             and joined_member.id != guild.owner_id
             and joined_member.joined_at is not None
             and -5 <= (now_utc - joined_member.joined_at).total_seconds() <= window
-            and not is_management(joined_member)
+            and not is_configured_staff_member(joined_member)
             and me.top_role > joined_member.top_role
         ]
         for raid_member in recent_humans[:30]:
