@@ -399,6 +399,7 @@ DEFAULT_SETTINGS = {
     "pin_window": 60,
     "slowmode_enabled": True,
     "staff_role_ids": [],
+    "trusted_bot_ids": [],
     "ticket_category_id": None,
     "ticket_log_channel": None,
     "ticket_staff_roles": []
@@ -3118,7 +3119,7 @@ async def api_update_settings(request):
                 config["blocked_word_rules"] = clean_rules
                 config["blocked_words"] = [rule["phrase"] for rule in clean_rules]
 
-        elif key in ("automod_exempt_role_ids", "automod_exempt_channel_ids"):
+        elif key in ("automod_exempt_role_ids", "automod_exempt_channel_ids", "trusted_bot_ids"):
             if isinstance(value, list) and len(value) <= 100:
                 clean_ids = list(dict.fromkeys(str(item) for item in value if str(item).isdigit()))
                 config[key] = clean_ids
@@ -4875,7 +4876,7 @@ async def record_antinuke_event(
         while actor_events and now - actor_events[0] > 20:
             actor_events.popleft()
 
-        if len(actor_events) >= 3 and now - antinuke_containment_cooldowns[actor_key] >= 300:
+        if len(actor_events) >= 2 and now - antinuke_containment_cooldowns[actor_key] >= 300:
             me = guild.me
             actor_top_role = actor.top_role if isinstance(actor, discord.Member) else None
             can_ban_actor = bool(
@@ -4988,6 +4989,7 @@ async def process_antinuke_audit_event(
 
 raid_join_events = defaultdict(deque)
 raid_alert_cooldowns = defaultdict(float)
+coordinated_message_events = defaultdict(deque)
 reaction_events = defaultdict(deque)
 reaction_alert_cooldowns = defaultdict(float)
 
@@ -6001,8 +6003,163 @@ async def on_guild_role_update(before, after):
     )
 
 
+
+
+async def inspect_and_contain_new_bot(member):
+    """Reject newly invited bots with Administrator unless their ID is trusted."""
+    if not member.bot:
+        return False
+
+    guild = member.guild
+    config = get_settings(guild.id)
+    trusted_ids = {str(value) for value in config.get("trusted_bot_ids", [])}
+    if str(member.id) in trusted_ids or not member.guild_permissions.administrator:
+        return False
+
+    inviter = None
+    try:
+        async for entry in guild.audit_logs(
+            limit=15,
+            action=discord.AuditLogAction.bot_add
+        ):
+            target = entry.target
+            age = (discord.utils.utcnow() - entry.created_at).total_seconds()
+            if (
+                target is not None
+                and getattr(target, "id", None) == member.id
+                and entry.user is not None
+                and -5 <= age <= 180
+            ):
+                inviter = entry.user
+                break
+    except (discord.Forbidden, discord.HTTPException):
+        log.warning(
+            "Could not identify inviter for untrusted Administrator bot %s in %s.",
+            member.id, guild.name
+        )
+
+    me = guild.me
+    action = "could not be removed"
+    try:
+        if me and me.guild_permissions.ban_members and me.top_role > member.top_role:
+            await guild.ban(
+                member,
+                reason="RSS League Security: untrusted bot joined with Administrator permission"
+            )
+            action = "banned"
+        elif me and me.guild_permissions.kick_members and me.top_role > member.top_role:
+            await member.kick(
+                reason="RSS League Security: untrusted bot joined with Administrator permission"
+            )
+            action = "kicked (Ban Members permission or role hierarchy unavailable)"
+    except (discord.Forbidden, discord.HTTPException):
+        log.exception("Could not remove untrusted Administrator bot %s from %s.", member.id, guild.name)
+
+    inviter_text = f"{inviter} ({inviter.id})" if inviter else "not available (View Audit Log required)"
+    details = (
+        f"Untrusted bot: {member} ({member.id}) | Action: {action} | "
+        f"Invited by: {inviter_text} | Administrator permission detected."
+    )
+    await record_shared_audit(
+        "untrusted_admin_bot", guild.id,
+        actor_id=inviter.id if inviter else None,
+        target_id=member.id,
+        details=details
+    )
+    await send_antinuke_alert(
+        guild, "Untrusted bot with Administrator", inviter, 1, details
+    )
+    return action in {"banned", "kicked (Ban Members permission or role hierarchy unavailable)"}
+
+
+async def handle_coordinated_raid_message(message, config):
+    """Detect identical high-risk raid messages sent by multiple accounts."""
+    if not config.get("anti_raid", True) or not message.content:
+        return False
+    member = message.author
+    if is_management(member):
+        return False
+
+    content = re.sub(r"\\s+", " ", message.content.casefold()).strip()
+    if len(content) < 12:
+        return False
+    has_invite_or_link = bool(LINK_PATTERN.search(content))
+    has_mass_mentions = message.mention_everyone or (
+        len(message.mentions) + len(message.role_mentions) >= 3
+    )
+    if not (has_invite_or_link or has_mass_mentions):
+        return False
+
+    fingerprint = (message.guild.id, content[:500])
+    now = time.monotonic()
+    events = coordinated_message_events[fingerprint]
+    events.append((now, member.id, message.channel.id, message.id, member.joined_at))
+    while events and now - events[0][0] > 12:
+        events.popleft()
+
+    unique_users = {item[1] for item in events}
+    if len(unique_users) < 3:
+        return False
+
+    # Delete the matching burst across channels, not unrelated messages.
+    removed = 0
+    for _, user_id, channel_id, message_id, joined_at in list(events):
+        channel = message.guild.get_channel(channel_id)
+        if channel is None:
+            continue
+        try:
+            previous = await channel.fetch_message(message_id)
+            await previous.delete()
+            removed += 1
+        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+            pass
+
+    # Briefly timeout only recently joined participants; never mass-ban members.
+    timed_out = 0
+    now_utc = discord.utils.utcnow()
+    me = message.guild.me
+    if me and me.guild_permissions.moderate_members:
+        for _, user_id, _, _, joined_at in list(events):
+            if joined_at is None or (now_utc - joined_at).total_seconds() > 1800:
+                continue
+            target = message.guild.get_member(user_id)
+            if (
+                target is None or target.id == message.guild.owner_id
+                or is_management(target) or not me.top_role > target.top_role
+            ):
+                continue
+            try:
+                await target.timeout(
+                    timedelta(minutes=5),
+                    reason="RSS League Security: coordinated raid-message burst"
+                )
+                timed_out += 1
+            except (discord.Forbidden, discord.HTTPException):
+                pass
+
+    details = (
+        f"Coordinated raid messages detected from {len(unique_users)} accounts "
+        f"within 12 seconds. Removed {removed} matching messages; "
+        f"timed out {timed_out} recently joined participants where permitted."
+    )
+    await record_shared_audit(
+        "coordinated_raid_messages", message.guild.id,
+        target_id=member.id, details=details
+    )
+    if now - raid_alert_cooldowns[message.guild.id] >= 30:
+        raid_alert_cooldowns[message.guild.id] = now
+        await send_antinuke_alert(
+            message.guild, "Coordinated raid messages", member,
+            len(unique_users), details
+        )
+    events.clear()
+    return True
+
+
 @bot.event
 async def on_member_join(member):
+    if member.bot:
+        await inspect_and_contain_new_bot(member)
     await record_shared_user(member)
     await record_shared_server(member.guild, active=True)
     await record_shared_audit("member_joined", member.guild.id, target_id=member.id)
@@ -8608,6 +8765,9 @@ async def on_message(message):
         return
 
     config = get_settings(message.guild.id)
+
+    if await handle_coordinated_raid_message(message, config):
+        return
 
     # Server-specific custom commands: all members can use them.
     # Creation and deletion are restricted to server owners and managers.
