@@ -6125,7 +6125,9 @@ async def handle_coordinated_raid_message(message, config):
     if not (has_invite_or_link or has_mass_mentions):
         return False
 
-    fingerprint = (message.guild.id, content[:500])
+    fingerprint_content = LINK_PATTERN.sub("<link>", content)
+    fingerprint_content = re.sub(r"<@!?\\d+>|<@&\\d+>", "<mention>", fingerprint_content)
+    fingerprint = (message.guild.id, fingerprint_content[:500])
     now = time.monotonic()
     events = coordinated_message_events[fingerprint]
     events.append((now, member.id, message.channel.id, message.id, member.joined_at))
