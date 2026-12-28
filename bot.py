@@ -18,6 +18,7 @@ from discord.ext import voice_recv
 from pathlib import Path
 from collections import defaultdict, deque
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
@@ -82,6 +83,10 @@ if LEGACY_DATABASE_FILE.exists() and not DATABASE_FILE.exists():
 WEBSITE_URL = "https://rss-league-bot-1.onrender.com"
 SUPPORT_URL = "https://discord.gg/QEBmSnPQcc"
 FEEDBACK_CHANNEL_ID = 1587060195996213279
+
+# One-time shutdown notice and scheduled disconnect, using Kenya local time.
+SHUTDOWN_AT = datetime(2027, 1, 2, 0, 0, tzinfo=ZoneInfo("Africa/Nairobi"))
+SHUTDOWN_TIMEZONE = ZoneInfo("Africa/Nairobi")
 
 if not TOKEN:
     raise RuntimeError("DISCORD_TOKEN is missing.")
@@ -669,6 +674,17 @@ CREATE TABLE IF NOT EXISTS spam_strikes (
     strikes INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (guild_id, member_id)
+)
+""")
+
+# Persistent delivery tracking prevents repeat DMs after reconnects/restarts.
+db.execute("""
+CREATE TABLE IF NOT EXISTS shutdown_notice_deliveries (
+    owner_id INTEGER PRIMARY KEY,
+    server_names TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    details TEXT NOT NULL DEFAULT '',
+    attempted_at TEXT NOT NULL
 )
 """)
 
@@ -5766,6 +5782,158 @@ async def on_ready():
         await apply_profile_presence()
     except discord.HTTPException:
         log.exception("Could not apply bot presence.")
+
+    task = getattr(bot, "shutdown_announcement_task", None)
+    if task is None or task.done():
+        bot.shutdown_announcement_task = asyncio.create_task(
+            run_shutdown_announcement_and_timer()
+        )
+
+
+async def send_shutdown_notice_to_all_server_owners():
+    """DM each unique server owner once with the January 2, 2027 shutdown notice."""
+    owners = {}
+    for guild in list(bot.guilds):
+        owner_id = int(getattr(guild, "owner_id", 0) or 0)
+        if owner_id:
+            owners.setdefault(owner_id, []).append(str(guild.name)[:100])
+
+    sent = failed = skipped = 0
+    for owner_id, server_names in owners.items():
+        previous = db.execute(
+            "SELECT status FROM shutdown_notice_deliveries WHERE owner_id = ?",
+            (owner_id,)
+        ).fetchone()
+        if previous and previous["status"] in {"sent", "failed"}:
+            skipped += 1
+            continue
+
+        names = list(dict.fromkeys(server_names))
+        server_lines = "\n".join(f"• {name}" for name in names[:25])
+        if len(names) > 25:
+            server_lines += f"\n• And {len(names) - 25} more server(s)"
+        message = (
+            "# RSS LEAGUE SECURITY — OFFICIAL SHUTDOWN NOTICE\n\n"
+            "Hello Server Owner,\n\n"
+            "We're personally informing you that **RSS League Security will officially "
+            "shut down on January 2, 2027, at 00:00 (Kenya time).**\n\n"
+            "RSS League Security was built to help Discord communities through moderation, "
+            "anti-nuke protection, anti-raid detection, automoderation, server backups, "
+            "ticket systems and other security features.\n\n"
+            "Throughout this journey, we welcomed communities, built partnerships, "
+            "introduced features, fixed bugs and faced technical challenges. There were "
+            "successful moments as well as outages, broken features, database issues and "
+            "security challenges.\n\n"
+            "The project also brought increasing pressure and negativity. After careful "
+            "consideration, we've decided it's time to step away. We know there were things "
+            "we could have done better, and we're grateful to everyone who trusted the bot "
+            "and shared feedback.\n\n"
+            "**Your server(s) using RSS League Security:**\n"
+            f"{server_lines or '• Your Discord server'}\n\n"
+            "## What this means for your server\n"
+            "• On January 2, 2027, the bot will stop operating.\n"
+            "• Moderation, anti-nuke, anti-raid and automoderation will stop.\n"
+            "• Warnings, tickets, backups and other bot features will become unavailable.\n"
+            "• The dashboard and related services may also become unavailable.\n\n"
+            "## Please prepare before January 2\n"
+            "Arrange alternative moderation and security protection before the shutdown. "
+            "Do not rely on RSS League Security after the shutdown date.\n\n"
+            "Thank you for inviting RSS League Security, trusting it with your community, "
+            "reporting bugs, suggesting features and supporting the project. Every server "
+            "helped this project grow.\n\n"
+            "This project may be ending, but the experience and lessons from building it "
+            "will remain.\n\n"
+            "**Your Server. Our Protection.**\n"
+            "— RSS League Security Team"
+        )
+
+        attempted_at = discord.utils.utcnow().isoformat()
+        db.execute(
+            """
+            INSERT INTO shutdown_notice_deliveries
+                (owner_id, server_names, status, details, attempted_at)
+            VALUES (?, ?, 'pending', '', ?)
+            ON CONFLICT(owner_id) DO UPDATE SET
+                server_names = excluded.server_names,
+                status = 'pending',
+                details = '',
+                attempted_at = excluded.attempted_at
+            """,
+            (owner_id, json.dumps(names[:50]), attempted_at)
+        )
+        db.commit()
+
+        try:
+            owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
+            await owner.send(message, allowed_mentions=discord.AllowedMentions.none())
+            db.execute(
+                "UPDATE shutdown_notice_deliveries SET status = 'sent', details = ? WHERE owner_id = ?",
+                ("DM accepted by Discord", owner_id)
+            )
+            db.commit()
+            sent += 1
+        except (discord.Forbidden, discord.NotFound) as exc:
+            details = f"{type(exc).__name__}: recipient unavailable or DMs blocked"
+            db.execute(
+                "UPDATE shutdown_notice_deliveries SET status = 'failed', details = ? WHERE owner_id = ?",
+                (details, owner_id)
+            )
+            db.commit()
+            failed += 1
+            log.warning("Shutdown DM could not be delivered to owner %s: %s", owner_id, details)
+        except discord.HTTPException as exc:
+            details = f"Discord HTTP {getattr(exc, 'status', 'unknown')}"
+            db.execute(
+                "UPDATE shutdown_notice_deliveries SET status = 'failed', details = ? WHERE owner_id = ?",
+                (details, owner_id)
+            )
+            db.commit()
+            failed += 1
+            log.warning("Shutdown DM failed for owner %s: %s", owner_id, details)
+        except Exception:
+            db.execute(
+                "UPDATE shutdown_notice_deliveries SET status = 'failed', details = ? WHERE owner_id = ?",
+                ("Unexpected delivery error; see host logs", owner_id)
+            )
+            db.commit()
+            failed += 1
+            log.exception("Unexpected shutdown DM error for owner %s", owner_id)
+
+        await asyncio.sleep(1.2)
+
+    log.info(
+        "Shutdown owner DM run finished: sent=%s failed=%s already_processed=%s unique_owners=%s",
+        sent, failed, skipped, len(owners)
+    )
+
+
+async def run_shutdown_announcement_and_timer():
+    """Send the notice once, then disconnect at midnight on January 2 in Kenya."""
+    try:
+        now = datetime.now(SHUTDOWN_TIMEZONE)
+        if now >= SHUTDOWN_AT:
+            log.warning("Shutdown date has passed; disconnecting RSS League Security.")
+            await bot.close()
+            return
+
+        await send_shutdown_notice_to_all_server_owners()
+
+        while True:
+            remaining = (SHUTDOWN_AT - datetime.now(SHUTDOWN_TIMEZONE)).total_seconds()
+            if remaining <= 0:
+                break
+            await asyncio.sleep(min(60, max(1, remaining)))
+
+        log.warning("January 2, 2027 shutdown time reached; closing RSS League Security.")
+        try:
+            await bot.change_presence(status=discord.Status.invisible, activity=None)
+        except discord.HTTPException:
+            pass
+        await bot.close()
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        log.exception("Shutdown announcement/timer failed. Stop the hosting service manually on January 2.")
 
 
 async def find_bot_inviter(guild):
