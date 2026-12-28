@@ -1417,7 +1417,7 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
         <li>Allow Moderate Members for timeouts.</li>
         <li>Grant Manage Roles only if you use role-management features.</li>
        </ul>
-       <p class="permission-guide-foot">Only grant permissions needed by the features you enable. This guide does not inspect your server's live bot permissions.</p>
+       <p class="permission-guide-foot">For anti-nuke and anti-raid containment, grant View Audit Log and Ban Members. Keep the bot role above the bot accounts it may need to remove. Administrator is not required. This guide does not inspect live permissions.</p>
       </div>
       <div class="settings-row">
        <div><strong>Members</strong><p>Member count for this server</p></div>
@@ -1436,7 +1436,7 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
        <span id="overviewSpam" class="badge">—</span>
       </div>
       <div class="settings-row">
-       <div><strong>Anti-nuke alerts</strong><p>Detect suspicious server changes</p></div>
+       <div><strong>Anti-nuke protection</strong><p>Detect destructive server changes and ban an actor after repeated verified destructive actions when permissions and role hierarchy allow. Human members are not automatically banned.</p></div>
        <span id="overviewNuke" class="badge">—</span>
       </div>
      </div>
@@ -1768,7 +1768,7 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
        <input id="antiNuke" class="switch" type="checkbox">
       </div>
       <div class="settings-row">
-       <div><strong>Anti-raid alerts</strong><p>Detect unusual bursts of new members joining the server.</p></div>
+       <div><strong>Anti-raid protection</strong><p>Detect join spikes and ban newly joining bot accounts during a confirmed raid when permissions and role hierarchy allow. Human members are not mass-banned.</p></div>
        <input id="antiRaid" class="switch" type="checkbox">
       </div>
       <label class="field-label" for="raidJoinLimit">Join-raid alert threshold</label>
@@ -1811,7 +1811,7 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
       <input id="pinWindow" class="field" type="number" min="5" max="600">
       </div>
       <div class="info-note">
-       Security monitoring requires the bot to have <strong>View Audit Log</strong> permission. These protections send alerts for staff review; they do not automatically ban members or lock down the server.
+       <strong>Required permissions:</strong> View Audit Log and Ban Members. Do not grant Administrator by default. Anti-nuke enforcement requires verified audit-log attribution and 3 destructive actions within 20 seconds; anti-raid enforcement only bans newly joining bot accounts during a confirmed join spike. Human members are not mass-banned. Role hierarchy, API delays, missing permissions, and attackers with higher permissions can prevent containment; no bot can guarantee every attack will be stopped.
       </div>
       <button class="btn primary save-settings" style="margin-top:18px">Save changes</button>
       <p id="otherMessage" class="message"></p>
