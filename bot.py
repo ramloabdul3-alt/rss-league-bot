@@ -4596,10 +4596,14 @@ async def restore_saved_server_structure(guild):
     if not guild.me or not guild.me.guild_permissions.manage_roles or not guild.me.guild_permissions.manage_channels:
         return {"error": "RSS League Security needs Manage Roles and Manage Channels to restore the saved structure."}
 
-    # Restore the server identity from the same pre-incident snapshot.
+    # Restoring a server name/icon requires Manage Server, separate from
+    # the channel and role permissions checked above.
     saved_guild = snapshot.get("guild") or {}
     identity_failed = []
     edit_kwargs = {}
+    if not guild.me.guild_permissions.manage_guild:
+        identity_failed.append("server name/icon: RSS League Security needs Manage Server permission")
+
     saved_name = str(saved_guild.get("name") or "").strip()
     if saved_name and saved_name != guild.name:
         edit_kwargs["name"] = saved_name[:100]
@@ -5838,6 +5842,39 @@ async def on_guild_channel_create(channel):
                 f"A channel named `#{channel.name}` was created."
             )
         )
+
+
+@bot.event
+async def on_guild_update(before, after):
+    # Preserve the exact pre-change server identity. The periodic snapshot loop
+    # must not overwrite it with a nuked name/icon before recovery is approved.
+    before_icon_url = str(before.icon.url) if before.icon else None
+    after_icon_url = str(after.icon.url) if after.icon else None
+    if before.name == after.name and before_icon_url == after_icon_url:
+        return
+    row = db.execute(
+        "SELECT snapshot_json FROM server_snapshots WHERE guild_id = ?",
+        (after.id,)
+    ).fetchone()
+    if not row:
+        return
+    try:
+        snapshot = json.loads(row["snapshot_json"])
+        saved_guild = snapshot.setdefault("guild", {})
+        saved_guild["name"] = str(before.name)
+        saved_guild["icon_url"] = before_icon_url
+        db.execute(
+            "UPDATE server_snapshots SET guild_name = ?, snapshot_json = ?, hold_until = ? WHERE guild_id = ?",
+            (
+                str(before.name)[:100],
+                json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")),
+                (discord.utils.utcnow() + SERVER_SNAPSHOT_DELETE_HOLD).isoformat(),
+                after.id
+            )
+        )
+        db.commit()
+    except (TypeError, ValueError, json.JSONDecodeError):
+        log.exception("Could not preserve pre-change server identity for %s", after.id)
 
 
 @bot.event
