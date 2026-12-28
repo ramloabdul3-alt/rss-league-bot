@@ -4758,6 +4758,20 @@ async def restore_saved_server_structure(guild):
                     name, category=category, overwrites=overwrites,
                     bitrate=max(8000, min(guild.bitrate_limit, int(item.get("bitrate", 64000) or 64000))),
                     user_limit=max(0, min(99, int(item.get("user_limit", 0) or 0))),
+                    rtc_region=item.get("rtc_region"),
+                    reason="RSS League Security owner-approved recovery"
+                )
+            elif kind == "stage_voice":
+                channel = await guild.create_stage_channel(
+                    name, category=category, overwrites=overwrites,
+                    bitrate=max(8000, min(guild.bitrate_limit, int(item.get("bitrate", 64000) or 64000))),
+                    reason="RSS League Security owner-approved recovery"
+                )
+            elif kind == "forum":
+                channel = await guild.create_forum(
+                    name, category=category, overwrites=overwrites,
+                    topic=item.get("topic"),
+                    slowmode_delay=max(0, min(21600, int(item.get("slowmode_delay", 0) or 0))),
                     reason="RSS League Security owner-approved recovery"
                 )
             else:
@@ -4766,6 +4780,34 @@ async def restore_saved_server_structure(guild):
             channel_map[str(item.get("id"))] = channel
             created_channels += 1
         except (discord.Forbidden, discord.HTTPException, TypeError, ValueError):
+            failed += 1
+    # Reapply the saved positions after every missing channel/category exists.
+    # Discord positions are guild-wide and are normalized by the API, so report
+    # failures instead of silently claiming an exact layout.
+    position_map = {}
+    for item in snapshot.get("channels", []):
+        channel = channel_map.get(str(item.get("id")))
+        if channel is not None:
+            try:
+                position_map[channel] = max(0, int(item.get("position", 0)))
+            except (TypeError, ValueError):
+                pass
+    if position_map:
+        try:
+            await guild.edit_channel_positions(positions=position_map, reason="RSS League Security restore saved channel layout")
+        except (discord.Forbidden, discord.HTTPException, TypeError, ValueError):
+            failed += 1
+
+    # Reapply category placement for text/voice/forum/stage channels.
+    for item in snapshot.get("channels", []):
+        channel = channel_map.get(str(item.get("id")))
+        if channel is None or item.get("type") == "category":
+            continue
+        category = channel_map.get(str(item.get("category_id")))
+        try:
+            if category is not None and getattr(channel, "category_id", None) != category.id:
+                await channel.edit(category=category, reason="RSS League Security restore saved category placement")
+        except (discord.Forbidden, discord.HTTPException):
             failed += 1
     return {"roles": created_roles, "channels": created_channels, "failed": failed, "skipped": skipped}
 
