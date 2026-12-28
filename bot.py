@@ -4438,6 +4438,7 @@ async def notify_owner(guild, title, description):
 # Values are monotonic timestamps.
 antinuke_events = defaultdict(deque)
 antinuke_actor_events = defaultdict(deque)
+antinuke_ban_victims = defaultdict(deque)
 antinuke_containment_cooldowns = defaultdict(float)
 
 # Prevent repeated alerts for the same actor/action.
@@ -4849,6 +4850,50 @@ async def send_raid_recovery_offer(guild, actor_id, cleanup):
         log.info("Could not DM recovery offer to owner of %s", guild.name)
 
 
+
+async def restore_members_banned_by_attacker(guild, actor_id):
+    """Unban members attributed to a confirmed malicious bot and DM a rejoin invite."""
+    key = (guild.id, actor_id)
+    victims = antinuke_ban_victims.get(key)
+    if not victims:
+        return {"unbanned": 0, "dm_sent": 0, "failed": 0}
+    now = time.monotonic()
+    victim_ids = []
+    seen = set()
+    while victims:
+        timestamp, user_id = victims.popleft()
+        if now - timestamp <= 60 and user_id not in seen:
+            seen.add(user_id)
+            victim_ids.append(user_id)
+    invite = None
+    if guild.me and guild.me.guild_permissions.create_instant_invite:
+        for channel in guild.text_channels:
+            perms = channel.permissions_for(guild.me)
+            if perms.view_channel and perms.create_instant_invite:
+                try:
+                    invite = await channel.create_invite(max_age=86400, max_uses=0, unique=True, reason="Recovery invite after malicious bot mass-ban")
+                    break
+                except (discord.Forbidden, discord.HTTPException):
+                    continue
+    result = {"unbanned": 0, "dm_sent": 0, "failed": 0}
+    for user_id in victim_ids[:100]:
+        try:
+            user = await bot.fetch_user(user_id)
+            await guild.unban(user, reason="RSS League Security recovery: ban attributed to contained malicious bot")
+            result["unbanned"] += 1
+            if invite:
+                try:
+                    await user.send(f"You were unbanned from {guild.name} after RSS League Security contained a malicious bot. Rejoin here: {invite.url}")
+                    result["dm_sent"] += 1
+                except (discord.Forbidden, discord.HTTPException):
+                    pass
+        except discord.NotFound:
+            continue
+        except (discord.Forbidden, discord.HTTPException):
+            result["failed"] += 1
+    await record_shared_audit("anti_nuke_member_recovery", guild.id, actor_id=actor_id, details=f"Unbanned {result['unbanned']}; DMs {result['dm_sent']}; failures {result['failed']}")
+    return result
+
 async def record_antinuke_event(
     guild,
     action_name,
@@ -4857,7 +4902,8 @@ async def record_antinuke_event(
     threshold=ANTINUKE_THRESHOLD,
     immediate=False,
     feature_key="anti_nuke",
-    window=ANTINUKE_WINDOW
+    window=ANTINUKE_WINDOW,
+    target_id=None
 ):
     config = get_settings(guild.id)
 
@@ -4898,6 +4944,11 @@ async def record_antinuke_event(
         actor_events.append(now)
         while actor_events and now - actor_events[0] > 20:
             actor_events.popleft()
+        if action_name == "Member bans" and target_id:
+            victims = antinuke_ban_victims[actor_key]
+            victims.append((now, int(target_id)))
+            while victims and now - victims[0][0] > 60:
+                victims.popleft()
 
         if len(actor_events) >= 2 and now - antinuke_containment_cooldowns[actor_key] >= 300:
             me = guild.me
@@ -4915,13 +4966,16 @@ async def record_antinuke_event(
                     )
                     antinuke_containment_cooldowns[actor_key] = now
                     cleanup = await cleanup_actor_created_resources(guild, actor_id)
+                    recovery = await restore_members_banned_by_attacker(guild, actor_id)
                     await record_shared_audit(
                         "anti_nuke_containment", guild.id, actor_id=actor_id,
                         details=f"Confirmed destructive bot banned; removed {cleanup['channels']} created channels and {cleanup['roles']} created roles; cleanup failures: {cleanup['failed']}."
                     )
                     details += (
                         f" | CONTAINMENT: bot banned; removed {cleanup['channels']} channels "
-                        f"and {cleanup['roles']} roles created by that bot."
+                        f"and {cleanup['roles']} roles created by that bot; "
+                        f"unbanned {recovery['unbanned']} victims; "
+                        f"DMs sent to {recovery['dm_sent']} victims."
                     )
                     await send_raid_recovery_offer(guild, actor_id, cleanup)
                 except discord.Forbidden:
@@ -5000,6 +5054,7 @@ async def process_antinuke_audit_event(
         actor,
         details,
         threshold=threshold,
+        target_id=target_id,
         immediate=immediate,
         feature_key=feature_key,
         window=window
