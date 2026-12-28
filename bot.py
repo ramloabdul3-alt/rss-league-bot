@@ -501,7 +501,7 @@ TICKET_CATEGORY_NAMES = {
 ANTINUKE_WINDOW = 15
 ANTINUKE_THRESHOLD = 3
 ANTINUKE_ALERT_COOLDOWN = 60
-AUDIT_LOOKUP_DELAY = 1.5
+AUDIT_LOOKUP_DELAY = 0.35
 AUDIT_MAX_AGE = 20
 
 # Dangerous permissions being newly granted.
@@ -4864,7 +4864,7 @@ async def record_antinuke_event(
     # Count verified destructive actions across action types for this actor.
     # Only audit-log-attributed actors can reach this enforcement path.
     destructive_actions = {
-        "Channel deletion", "Role deletion",
+        "Channel creation", "Channel deletion", "Role deletion", "Member bans",
         "Dangerous role permission change",
         "Dangerous channel permission change",
     }
@@ -4944,13 +4944,15 @@ async def process_antinuke_audit_event(
     the event to the responsible account where possible.
     """
 
-    await asyncio.sleep(AUDIT_LOOKUP_DELAY)
-
-    entry = await find_audit_entry(
-        guild,
-        audit_action,
-        target_id
-    )
+    entry = None
+    # Discord audit entries can appear slightly after the gateway event.
+    # Check quickly first, then retry briefly instead of blocking every event
+    # behind one long fixed delay.
+    for attempt in range(3):
+        await asyncio.sleep(AUDIT_LOOKUP_DELAY)
+        entry = await find_audit_entry(guild, audit_action, target_id)
+        if entry is not None:
+            break
 
     actor = entry.user if entry else None
 
@@ -5835,11 +5837,7 @@ async def on_guild_remove(guild):
 
 @bot.event
 async def on_guild_channel_create(channel):
-    # Do not overwrite the last known-good snapshot with newly created items.
-    # The scheduled snapshot loop handles normal changes after the deletion hold.
-    if isinstance(channel, (discord.TextChannel, discord.CategoryChannel)):
-        await automatic_server_setup(channel.guild)
-
+    # Start audit attribution immediately; setup work must not delay detection.
     if isinstance(channel, discord.abc.GuildChannel):
         asyncio.create_task(
             process_antinuke_audit_event(
@@ -5850,6 +5848,11 @@ async def on_guild_channel_create(channel):
                 f"A channel named `#{channel.name}` was created."
             )
         )
+
+    # Do not overwrite the last known-good snapshot with newly created items.
+    # Run routine setup in the background so it cannot block security checks.
+    if isinstance(channel, (discord.TextChannel, discord.CategoryChannel)):
+        asyncio.create_task(automatic_server_setup(channel.guild))
 
 
 @bot.event
@@ -5929,8 +5932,8 @@ async def on_guild_channel_update(before, after):
 async def on_guild_channel_delete(channel):
     guild = channel.guild
     hold_server_snapshot_after_deletion(guild)
-    await automatic_server_setup(guild)
 
+    # Schedule security attribution before any non-critical server setup.
     asyncio.create_task(
         process_antinuke_audit_event(
             guild,
@@ -5940,6 +5943,7 @@ async def on_guild_channel_delete(channel):
             f"The channel `#{channel.name}` was deleted."
         )
     )
+    asyncio.create_task(automatic_server_setup(guild))
 
 
 @bot.event
