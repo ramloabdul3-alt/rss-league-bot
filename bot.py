@@ -8766,36 +8766,43 @@ async def list_custom_commands(ctx):
 @bot.command(name="trustbot")
 @commands.guild_only()
 @commands.has_guild_permissions(manage_guild=True)
-async def trust_server_bot(ctx, member: discord.Member):
-    """Allow a known bot to retain Administrator permission in this server."""
-    if not member.bot:
-        await ctx.reply("That account is not a bot.")
+async def trust_server_bot(ctx, bot_id: str):
+    """Trust a bot ID before inviting it to this server."""
+    match = re.fullmatch(r"(?:<@!?(\\d{17,20})>|(\\d{17,20}))", bot_id.strip())
+    target_id = (match.group(1) or match.group(2)) if match else None
+    if not target_id:
+        await ctx.reply("Provide the bot ID or a bot mention. Example: !trustbot 123456789012345678.")
         return
     config = get_settings(ctx.guild.id)
     trusted = {str(value) for value in config.get("trusted_bot_ids", [])}
-    trusted.add(str(member.id))
+    trusted.add(target_id)
     config["trusted_bot_ids"] = sorted(trusted)
     save_settings()
     await ctx.reply(
-        f"Trusted **{member}** (`{member.id}`) for this server. "
-        "RSS League Security will not automatically remove it for Administrator permission."
+        f"Trusted bot ID {target_id} for this server. "
+        "RSS League Security will not automatically remove it for elevated permissions."
     )
 
 
 @bot.command(name="untrustbot")
 @commands.guild_only()
 @commands.has_guild_permissions(manage_guild=True)
-async def untrust_server_bot(ctx, member: discord.Member):
-    """Remove a bot from this server's trusted-bot list."""
+async def untrust_server_bot(ctx, bot_id: str):
+    """Remove a bot ID from this server's trusted-bot list."""
+    match = re.fullmatch(r"(?:<@!?(\\d{17,20})>|(\\d{17,20}))", bot_id.strip())
+    target_id = (match.group(1) or match.group(2)) if match else None
+    if not target_id:
+        await ctx.reply("Provide a valid bot ID or bot mention.")
+        return
     config = get_settings(ctx.guild.id)
     trusted = {str(value) for value in config.get("trusted_bot_ids", [])}
-    if str(member.id) not in trusted:
-        await ctx.reply("That bot is not on this server's trusted list.")
+    if target_id not in trusted:
+        await ctx.reply("That bot ID is not on this server's trusted list.")
         return
-    trusted.discard(str(member.id))
+    trusted.discard(target_id)
     config["trusted_bot_ids"] = sorted(trusted)
     save_settings()
-    await ctx.reply(f"Removed **{member}** from this server's trusted-bot list.")
+    await ctx.reply(f"Removed bot ID {target_id} from this server's trusted-bot list.")
 
 
 def config_prefix(guild_id):
