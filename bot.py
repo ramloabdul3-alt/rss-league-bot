@@ -6012,7 +6012,7 @@ async def on_guild_role_update(before, after):
 
 
 async def inspect_and_contain_new_bot(member):
-    """Reject newly invited bots with Administrator unless their ID is trusted."""
+    """Reject newly invited bots with high-risk permissions unless trusted."""
     if not member.bot:
         return False
 
@@ -6048,7 +6048,7 @@ async def inspect_and_contain_new_bot(member):
                 break
     except (discord.Forbidden, discord.HTTPException):
         log.warning(
-            "Could not identify inviter for untrusted Administrator bot %s in %s.",
+            "Could not identify inviter for untrusted high-risk bot %s in %s.",
             member.id, guild.name
         )
 
@@ -6058,12 +6058,12 @@ async def inspect_and_contain_new_bot(member):
         if me and me.guild_permissions.ban_members and me.top_role > member.top_role:
             await guild.ban(
                 member,
-                reason="RSS League Security: untrusted bot joined with Administrator permission"
+                reason="RSS League Security: untrusted bot joined with high-risk server permissions"
             )
             action = "banned"
         elif me and me.guild_permissions.kick_members and me.top_role > member.top_role:
             await member.kick(
-                reason="RSS League Security: untrusted bot joined with Administrator permission"
+                reason="RSS League Security: untrusted bot joined with high-risk server permissions"
             )
             action = "kicked (Ban Members permission or role hierarchy unavailable)"
     except (discord.Forbidden, discord.HTTPException):
@@ -6072,7 +6072,7 @@ async def inspect_and_contain_new_bot(member):
     inviter_text = f"{inviter} ({inviter.id})" if inviter else "not available (View Audit Log required)"
     details = (
         f"Untrusted bot: {member} ({member.id}) | Action: {action} | "
-        f"Invited by: {inviter_text} | Administrator permission detected."
+        f"Invited by: {inviter_text} | High-risk server permissions detected."
     )
     await record_shared_audit(
         "untrusted_admin_bot", guild.id,
@@ -6172,11 +6172,19 @@ async def handle_coordinated_raid_message(message, config):
 
 @bot.event
 async def on_member_update(before, after):
-    if (
-        after.bot
-        and not before.guild_permissions.administrator
-        and after.guild_permissions.administrator
-    ):
+    high_risk_permissions = (
+        "administrator", "manage_guild", "manage_roles", "manage_channels",
+        "manage_webhooks", "ban_members", "kick_members"
+    )
+    before_high_risk = any(
+        getattr(before.guild_permissions, permission, False)
+        for permission in high_risk_permissions
+    )
+    after_high_risk = any(
+        getattr(after.guild_permissions, permission, False)
+        for permission in high_risk_permissions
+    )
+    if after.bot and not before_high_risk and after_high_risk:
         await inspect_and_contain_new_bot(after)
 
 
