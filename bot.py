@@ -4869,7 +4869,13 @@ async def record_antinuke_event(
         "Dangerous role permission change",
         "Dangerous channel permission change",
     }
-    if actor and getattr(actor, "bot", False) and action_name in destructive_actions and actor_id != guild.owner_id:
+    trusted_bot_ids = {str(value) for value in config.get("trusted_bot_ids", [])}
+    if (
+        actor and getattr(actor, "bot", False)
+        and action_name in destructive_actions
+        and actor_id != guild.owner_id
+        and str(actor_id) not in trusted_bot_ids
+    ):
         actor_key = (guild.id, actor_id)
         actor_events = antinuke_actor_events[actor_key]
         actor_events.append(now)
@@ -4888,7 +4894,7 @@ async def record_antinuke_event(
                     hold_server_snapshot_after_deletion(guild)
                     await guild.ban(
                         actor,
-                        reason="RSS League Security anti-nuke: verified bot performed 3 destructive actions within 20 seconds"
+                        reason="RSS League Security anti-nuke: untrusted bot performed 2 destructive actions within 20 seconds"
                     )
                     antinuke_containment_cooldowns[actor_key] = now
                     cleanup = await cleanup_actor_created_resources(guild, actor_id)
@@ -6013,7 +6019,15 @@ async def inspect_and_contain_new_bot(member):
     guild = member.guild
     config = get_settings(guild.id)
     trusted_ids = {str(value) for value in config.get("trusted_bot_ids", [])}
-    if str(member.id) in trusted_ids or not member.guild_permissions.administrator:
+    high_risk_permissions = (
+        "administrator", "manage_guild", "manage_roles", "manage_channels",
+        "manage_webhooks", "ban_members", "kick_members"
+    )
+    has_high_risk_permissions = any(
+        getattr(member.guild_permissions, permission, False)
+        for permission in high_risk_permissions
+    )
+    if str(member.id) in trusted_ids or not has_high_risk_permissions:
         return False
 
     inviter = None
@@ -6067,7 +6081,7 @@ async def inspect_and_contain_new_bot(member):
         details=details
     )
     await send_antinuke_alert(
-        guild, "Untrusted bot with Administrator", inviter, 1, details
+        guild, "Untrusted bot with elevated permissions", inviter, 1, details
     )
     return action in {"banned", "kicked (Ban Members permission or role hierarchy unavailable)"}
 
@@ -6154,6 +6168,16 @@ async def handle_coordinated_raid_message(message, config):
         )
     events.clear()
     return True
+
+
+@bot.event
+async def on_member_update(before, after):
+    if (
+        after.bot
+        and not before.guild_permissions.administrator
+        and after.guild_permissions.administrator
+    ):
+        await inspect_and_contain_new_bot(after)
 
 
 @bot.event
