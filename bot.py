@@ -4969,7 +4969,8 @@ async def record_antinuke_event(
                     recovery = await restore_members_banned_by_attacker(guild, actor_id)
                     await record_shared_audit(
                         "anti_nuke_containment", guild.id, actor_id=actor_id,
-                        details=f"Confirmed destructive bot banned; removed {cleanup['channels']} created channels and {cleanup['roles']} created roles; cleanup failures: {cleanup['failed']}."
+                        details=(f"Confirmed destructive bot banned; removed {cleanup['channels']} created channels and {cleanup['roles']} created roles; cleanup failures: {cleanup['failed']}; "
+                                 f"unbanned {recovery['unbanned']} victims; DMs sent {recovery['dm_sent']}; recovery failures {recovery['failed']}." )
                     )
                     details += (
                         f" | CONTAINMENT: bot banned; removed {cleanup['channels']} channels "
