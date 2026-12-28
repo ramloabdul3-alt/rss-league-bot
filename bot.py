@@ -8768,7 +8768,7 @@ async def list_custom_commands(ctx):
 @commands.has_guild_permissions(manage_guild=True)
 async def trust_server_bot(ctx, bot_id: str):
     """Trust a bot ID before inviting it to this server."""
-    match = re.fullmatch(r"(?:<@!?(\\d{17,20})>|(\\d{17,20}))", bot_id.strip())
+    match = re.fullmatch(r"(?:<@!?(\d{17,20})>|(\d{17,20}))", bot_id.strip())
     target_id = (match.group(1) or match.group(2)) if match else None
     if not target_id:
         await ctx.reply("Provide the bot ID or a bot mention. Example: !trustbot 123456789012345678.")
@@ -8789,7 +8789,7 @@ async def trust_server_bot(ctx, bot_id: str):
 @commands.has_guild_permissions(manage_guild=True)
 async def untrust_server_bot(ctx, bot_id: str):
     """Remove a bot ID from this server's trusted-bot list."""
-    match = re.fullmatch(r"(?:<@!?(\\d{17,20})>|(\\d{17,20}))", bot_id.strip())
+    match = re.fullmatch(r"(?:<@!?(\d{17,20})>|(\d{17,20}))", bot_id.strip())
     target_id = (match.group(1) or match.group(2)) if match else None
     if not target_id:
         await ctx.reply("Provide a valid bot ID or bot mention.")
