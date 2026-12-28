@@ -389,11 +389,11 @@ DEFAULT_SETTINGS = {
     "anti_reaction_spam": True,
     "anti_thread_spam": True,
     "anti_excessive_pinning": True,
-    "raid_join_limit": 8,
+    "raid_join_limit": 5,
     "reaction_limit": 12,
     "thread_limit": 4,
     "pin_limit": 5,
-    "raid_window": 20,
+    "raid_window": 10,
     "reaction_window": 10,
     "thread_window": 15,
     "pin_window": 60,
@@ -6198,10 +6198,10 @@ async def on_member_join(member):
     now = time.monotonic()
     events = raid_join_events[guild.id]
     events.append(now)
-    window = config.get("raid_window", 20)
+    window = min(10, max(5, int(config.get("raid_window", 10))))
     while events and now - events[0] > window:
         events.popleft()
-    threshold = config.get("raid_join_limit", 8)
+    threshold = min(5, max(3, int(config.get("raid_join_limit", 5))))
     if len(events) < threshold:
         return
 
@@ -6244,7 +6244,31 @@ async def on_member_join(member):
     else:
         raid_details += " Missing Ban Members permission; automatic containment unavailable."
 
-    raid_details += " Human members were not automatically banned."
+    # Quarantine only non-staff humans who joined in this confirmed burst.
+    timed_out_humans = 0
+    me = guild.me
+    if me and me.guild_permissions.moderate_members:
+        now_utc = discord.utils.utcnow()
+        recent_humans = [
+            joined_member for joined_member in guild.members
+            if not joined_member.bot
+            and joined_member.id != guild.owner_id
+            and joined_member.joined_at is not None
+            and -5 <= (now_utc - joined_member.joined_at).total_seconds() <= window
+            and not is_management(joined_member)
+            and me.top_role > joined_member.top_role
+        ]
+        for raid_member in recent_humans[:30]:
+            try:
+                await raid_member.timeout(
+                    timedelta(minutes=2),
+                    reason="RSS League Security: temporary quarantine during confirmed join raid"
+                )
+                timed_out_humans += 1
+            except (discord.Forbidden, discord.HTTPException):
+                log.warning("Could not quarantine raid joiner %s in %s.", raid_member.id, guild.name)
+
+    raid_details += f" Temporarily quarantined {timed_out_humans} recent human joiner(s); no human members were banned."
     await record_shared_audit("anti_raid_alert", guild.id, target_id=member.id, details=raid_details)
 
     # Cool down notifications only; containment above still runs on each join
