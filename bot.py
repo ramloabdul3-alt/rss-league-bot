@@ -4516,6 +4516,8 @@ async def notify_owner(guild, title, description):
 # Each key is (guild_id, actor_id, action).
 # Values are monotonic timestamps.
 antinuke_events = defaultdict(deque)
+antinuke_actor_events = defaultdict(deque)
+antinuke_containment_cooldowns = defaultdict(float)
 
 # Prevent repeated alerts for the same actor/action.
 antinuke_cooldowns = defaultdict(float)
@@ -4609,8 +4611,8 @@ async def send_antinuke_alert(
         f"**Details:** {details}\n\n"
         "Please review the server audit log and confirm whether "
         "this activity was authorized.\n\n"
-        "RSS League Security has not automatically banned or punished "
-        "anyone.\n\n"
+        "Automatic containment is limited to verified destructive activity. "
+        "Human members are not automatically banned by anti-nuke detection.\n\n"
         "A saved server-structure snapshot is protected from overwrite after "
         "channel or role deletions. A server owner or manager can download it "
         "with /server-backup."
@@ -4628,32 +4630,8 @@ async def send_antinuke_alert(
         description
     )
 
-    # Also notify configured staff roles in the moderation log channel.
-    config = get_settings(guild.id)
-    channel_id = config.get("modlog_channel")
-    channel = (
-        guild.get_channel(int(channel_id))
-        if str(channel_id).isdigit()
-        else None
-    )
-
-    if isinstance(channel, discord.TextChannel) and can_use_log_channel(channel):
-        role_mentions = []
-
-        for role_id in config.get("staff_role_ids", []):
-            role = guild.get_role(int(role_id))
-
-            if role:
-                role_mentions.append(role.mention)
-
-        if role_mentions:
-            try:
-                await channel.send(
-                    " ".join(role_mentions[:10]),
-                    allowed_mentions=discord.AllowedMentions(roles=True)
-                )
-            except discord.HTTPException:
-                pass
+    # Security alerts never ping staff roles. The owner receives a private
+    # notification and the modlog receives the incident details without pings.
 
 
 async def record_antinuke_event(
@@ -4685,6 +4663,47 @@ async def record_antinuke_event(
 
     while events and now - events[0] > window:
         events.popleft()
+
+    # Count verified destructive actions across action types for this actor.
+    # Only audit-log-attributed actors can reach this enforcement path.
+    destructive_actions = {
+        "Channel deletion", "Role deletion",
+        "Dangerous role permission change",
+        "Dangerous channel permission change",
+    }
+    if actor and action_name in destructive_actions and actor_id != guild.owner_id:
+        actor_key = (guild.id, actor_id)
+        actor_events = antinuke_actor_events[actor_key]
+        actor_events.append(now)
+        while actor_events and now - actor_events[0] > 20:
+            actor_events.popleft()
+
+        if len(actor_events) >= 3 and now - antinuke_containment_cooldowns[actor_key] >= 300:
+            me = guild.me
+            actor_top_role = actor.top_role if isinstance(actor, discord.Member) else None
+            can_ban_actor = (
+                me and me.guild_permissions.ban_members
+                and (
+                    not actor_top_role
+                    or me.top_role > actor_top_role
+                )
+            )
+            if can_ban_actor:
+                try:
+                    await guild.ban(
+                        actor,
+                        reason="RSS League Security anti-nuke: 3 verified destructive actions within 20 seconds"
+                    )
+                    antinuke_containment_cooldowns[actor_key] = now
+                    await record_shared_audit(
+                        "anti_nuke_containment", guild.id, actor_id=actor_id,
+                        details="Actor banned after 3 verified destructive audit-log actions within 20 seconds."
+                    )
+                    details += " | CONTAINMENT: actor banned after repeated verified destructive actions."
+                except discord.Forbidden:
+                    log.warning("Could not ban destructive actor in %s: check Ban Members and role hierarchy.", guild.name)
+                except discord.HTTPException:
+                    log.exception("Could not ban destructive actor in %s.", guild.name)
 
     if not immediate and len(events) < threshold:
         return
@@ -5751,17 +5770,33 @@ async def on_member_join(member):
     if len(events) < threshold or now - raid_alert_cooldowns[guild.id] < 60:
         return
     raid_alert_cooldowns[guild.id] = now
-    raid_details = (
-        f"{len(events)} accounts joined within {window} seconds. "
-        "No members were automatically punished."
-    )
-    await record_shared_audit(
-        "anti_raid_alert", guild.id, target_id=member.id,
-        details=raid_details
-    )
-    await alert_security_activity(
-        guild, "Possible join raid", member, len(events), raid_details
-    )
+    raid_details = f"{len(events)} accounts joined within {window} seconds."
+    # Contain bot accounts joining while the join-spike threshold is active.
+    # Never mass-ban human members based on join velocity alone.
+    if member.bot and member.id != guild.owner_id:
+        me = guild.me
+        if me and me.guild_permissions.ban_members and me.top_role > member.top_role:
+            try:
+                await guild.ban(
+                    member,
+                    reason="RSS League Security anti-raid: bot account joined during a confirmed join spike"
+                )
+                raid_details += " A joining bot account was banned."
+                await record_shared_audit(
+                    "anti_raid_containment", guild.id, actor_id=member.id,
+                    target_id=member.id,
+                    details="Bot account banned during a confirmed join spike."
+                )
+            except discord.Forbidden:
+                raid_details += " Could not ban the joining bot: permission or role hierarchy."
+            except discord.HTTPException:
+                log.exception("Could not ban joining bot during raid in %s.", guild.name)
+                raid_details += " Automatic containment failed; check permissions."
+    else:
+        raid_details += " Human members were not automatically banned."
+
+    await record_shared_audit("anti_raid_alert", guild.id, target_id=member.id, details=raid_details)
+    await alert_security_activity(guild, "Join raid detected", member, len(events), raid_details)
 
 
 @bot.event
