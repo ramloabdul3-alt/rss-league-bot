@@ -4634,6 +4634,212 @@ async def send_antinuke_alert(
     # notification and the modlog receives the incident details without pings.
 
 
+async def cleanup_actor_created_resources(guild, actor_id, max_age_seconds=120):
+    """
+    Remove only channels and roles whose recent Discord audit-log create entry
+    identifies the confirmed attacking bot as the creator.
+    """
+    if not guild.me or not guild.me.guild_permissions.manage_channels or not guild.me.guild_permissions.manage_roles:
+        return {"channels": 0, "roles": 0, "failed": 0}
+
+    cutoff = discord.utils.utcnow()
+    created_channels = []
+    created_roles = []
+    try:
+        async for entry in guild.audit_logs(limit=100, action=discord.AuditLogAction.channel_create):
+            age = (cutoff - entry.created_at).total_seconds()
+            if entry.user and entry.user.id == actor_id and -2 <= age <= max_age_seconds and entry.target:
+                channel = guild.get_channel(entry.target.id)
+                if channel:
+                    created_channels.append(channel)
+        async for entry in guild.audit_logs(limit=100, action=discord.AuditLogAction.role_create):
+            age = (cutoff - entry.created_at).total_seconds()
+            if entry.user and entry.user.id == actor_id and -2 <= age <= max_age_seconds and entry.target:
+                role = guild.get_role(entry.target.id)
+                if role and not role.is_default() and not role.managed:
+                    created_roles.append(role)
+    except (discord.Forbidden, discord.HTTPException):
+        log.exception("Could not inspect creation audit logs for cleanup in %s", guild.name)
+        return {"channels": 0, "roles": 0, "failed": 1}
+
+    removed_channels = removed_roles = failed = 0
+    for channel in created_channels:
+        try:
+            await channel.delete(reason="RSS League Security: cleanup of resources created by confirmed raid bot")
+            removed_channels += 1
+        except (discord.Forbidden, discord.HTTPException):
+            failed += 1
+    for role in created_roles:
+        try:
+            await role.delete(reason="RSS League Security: cleanup of role created by confirmed raid bot")
+            removed_roles += 1
+        except (discord.Forbidden, discord.HTTPException):
+            failed += 1
+    return {"channels": removed_channels, "roles": removed_roles, "failed": failed}
+
+
+async def restore_saved_server_structure(guild):
+    row = db.execute(
+        "SELECT snapshot_json FROM server_snapshots WHERE guild_id = ?",
+        (guild.id,)
+    ).fetchone()
+    if not row:
+        return None
+    try:
+        snapshot = json.loads(row["snapshot_json"])
+    except (TypeError, json.JSONDecodeError):
+        return None
+    if int((snapshot.get("guild") or {}).get("id") or 0) != guild.id:
+        return None
+    if not guild.me or not guild.me.guild_permissions.manage_roles or not guild.me.guild_permissions.manage_channels:
+        return {"error": "RSS League Security needs Manage Roles and Manage Channels to restore the saved structure."}
+
+    role_map = {}
+    created_roles = created_channels = failed = skipped = 0
+    for item in snapshot.get("roles", []):
+        if item.get("managed"):
+            continue
+        name = str(item.get("name") or "Restored role")[:100]
+        existing = discord.utils.get(guild.roles, name=name)
+        if existing:
+            role_map[str(item.get("id"))] = existing
+            continue
+        try:
+            role = await guild.create_role(
+                name=name,
+                permissions=discord.Permissions(int(item.get("permissions", 0))),
+                colour=discord.Colour(int(item.get("colour", 0))),
+                hoist=bool(item.get("hoist", False)),
+                mentionable=bool(item.get("mentionable", False)),
+                reason="RSS League Security owner-approved recovery"
+            )
+            role_map[str(item.get("id"))] = role
+            created_roles += 1
+        except (discord.Forbidden, discord.HTTPException, TypeError, ValueError):
+            failed += 1
+
+    ordered = sorted(
+        snapshot.get("channels", []),
+        key=lambda item: (0 if item.get("type") == "category" else 1, int(item.get("position", 0)))
+    )
+    channel_map = {}
+    for item in ordered:
+        name = str(item.get("name") or "restored-channel")[:100]
+        kind = str(item.get("type") or "")
+        existing = next((c for c in guild.channels if c.name == name and str(c.type) == kind), None)
+        if existing:
+            channel_map[str(item.get("id"))] = existing
+            continue
+        overwrites = {}
+        for entry in item.get("overwrites", []):
+            if entry.get("target_type") != "role":
+                continue
+            role = role_map.get(str(entry.get("target_id")))
+            if role:
+                try:
+                    allow = discord.Permissions(int(entry.get("allow", 0)))
+                    deny = discord.Permissions(int(entry.get("deny", 0)))
+                    overwrites[role] = discord.PermissionOverwrite.from_pair(allow, deny)
+                except (TypeError, ValueError):
+                    pass
+        category = channel_map.get(str(item.get("category_id")))
+        try:
+            if kind == "category":
+                channel = await guild.create_category(name, overwrites=overwrites, reason="RSS League Security owner-approved recovery")
+            elif kind in ("text", "news"):
+                channel = await guild.create_text_channel(
+                    name, category=category, overwrites=overwrites,
+                    topic=item.get("topic"), nsfw=bool(item.get("nsfw", False)),
+                    slowmode_delay=max(0, min(21600, int(item.get("slowmode_delay", 0) or 0))),
+                    reason="RSS League Security owner-approved recovery"
+                )
+            elif kind == "voice":
+                channel = await guild.create_voice_channel(
+                    name, category=category, overwrites=overwrites,
+                    bitrate=max(8000, min(guild.bitrate_limit, int(item.get("bitrate", 64000) or 64000))),
+                    user_limit=max(0, min(99, int(item.get("user_limit", 0) or 0))),
+                    reason="RSS League Security owner-approved recovery"
+                )
+            else:
+                skipped += 1
+                continue
+            channel_map[str(item.get("id"))] = channel
+            created_channels += 1
+        except (discord.Forbidden, discord.HTTPException, TypeError, ValueError):
+            failed += 1
+    return {"roles": created_roles, "channels": created_channels, "failed": failed, "skipped": skipped}
+
+
+class RaidRecoveryView(discord.ui.View):
+    def __init__(self, guild_id):
+        super().__init__(timeout=86400)
+        self.guild_id = int(guild_id)
+
+    @discord.ui.button(label="Restore Server", style=discord.ButtonStyle.success)
+    async def restore_button(self, interaction, button):
+        if interaction.user.id != int(interaction.guild.owner_id) if interaction.guild else True:
+            # The recovery offer is delivered by DM; verify the exact saved owner ID.
+            row = db.execute("SELECT owner_id FROM servers WHERE guild_id = ?", (self.guild_id,)).fetchone()
+            if not row or interaction.user.id != int(row["owner_id"] or 0):
+                await interaction.response.send_message("Only this server's owner can approve recovery.", ephemeral=True)
+                return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        guild = bot.get_guild(self.guild_id)
+        if guild is None:
+            await interaction.followup.send("The bot is no longer in that server.", ephemeral=True)
+            return
+        result = await restore_saved_server_structure(guild)
+        if not result:
+            await interaction.followup.send("No valid saved server snapshot was found.", ephemeral=True)
+        elif result.get("error"):
+            await interaction.followup.send(result["error"], ephemeral=True)
+        else:
+            await interaction.followup.send(
+                f"Recovery finished. Recreated {result['channels']} channels and {result['roles']} roles. "
+                f"Failed: {result['failed']}; skipped: {result['skipped']}. Existing items were kept.",
+                ephemeral=True
+            )
+            try:
+                await interaction.user.send(
+                    f"RSS League Security recovery report for **{guild.name}**: "
+                    f"{result['channels']} channels and {result['roles']} roles recreated; "
+                    f"{result['failed']} failed and {result['skipped']} skipped."
+                )
+            except discord.HTTPException:
+                pass
+
+    @discord.ui.button(label="Not Now", style=discord.ButtonStyle.secondary)
+    async def dismiss_button(self, interaction, button):
+        await interaction.response.send_message("Recovery was not started. Your saved snapshot remains available.", ephemeral=True)
+
+
+async def send_raid_recovery_offer(guild, actor_id, cleanup):
+    owner = guild.get_member(guild.owner_id)
+    if owner is None:
+        try:
+            owner = await guild.fetch_member(guild.owner_id)
+        except discord.HTTPException:
+            owner = None
+    if owner is None:
+        return
+    embed = discord.Embed(
+        title="RSS League Security — Server Recovery",
+        description=(
+            f"A malicious bot account was contained in **{guild.name}**.\\n"
+            f"Confirmed junk removed: **{cleanup['channels']} channels** and **{cleanup['roles']} roles**.\\n"
+            f"Cleanup failures: **{cleanup['failed']}**.\\n\\n"
+            "Would you like RSS League Security to recreate missing supported channels and roles "
+            "from the saved server snapshot? Existing items will be kept. Messages and all server "
+            "settings cannot be restored."
+        ),
+        color=discord.Color.orange()
+    )
+    try:
+        await owner.send(view=make_rss_component_layout(embed=embed, legacy_view=RaidRecoveryView(guild.id)))
+    except discord.HTTPException:
+        log.info("Could not DM recovery offer to owner of %s", guild.name)
+
+
 async def record_antinuke_event(
     guild,
     action_name,
@@ -4671,7 +4877,7 @@ async def record_antinuke_event(
         "Dangerous role permission change",
         "Dangerous channel permission change",
     }
-    if actor and action_name in destructive_actions and actor_id != guild.owner_id:
+    if actor and getattr(actor, "bot", False) and action_name in destructive_actions and actor_id != guild.owner_id:
         actor_key = (guild.id, actor_id)
         actor_events = antinuke_actor_events[actor_key]
         actor_events.append(now)
@@ -4681,29 +4887,32 @@ async def record_antinuke_event(
         if len(actor_events) >= 3 and now - antinuke_containment_cooldowns[actor_key] >= 300:
             me = guild.me
             actor_top_role = actor.top_role if isinstance(actor, discord.Member) else None
-            can_ban_actor = (
+            can_ban_actor = bool(
                 me and me.guild_permissions.ban_members
-                and (
-                    not actor_top_role
-                    or me.top_role > actor_top_role
-                )
+                and (not actor_top_role or me.top_role > actor_top_role)
             )
             if can_ban_actor:
                 try:
+                    hold_server_snapshot_after_deletion(guild)
                     await guild.ban(
                         actor,
-                        reason="RSS League Security anti-nuke: 3 verified destructive actions within 20 seconds"
+                        reason="RSS League Security anti-nuke: verified bot performed 3 destructive actions within 20 seconds"
                     )
                     antinuke_containment_cooldowns[actor_key] = now
+                    cleanup = await cleanup_actor_created_resources(guild, actor_id)
                     await record_shared_audit(
                         "anti_nuke_containment", guild.id, actor_id=actor_id,
-                        details="Actor banned after 3 verified destructive audit-log actions within 20 seconds."
+                        details=f"Confirmed destructive bot banned; removed {cleanup['channels']} created channels and {cleanup['roles']} created roles; cleanup failures: {cleanup['failed']}."
                     )
-                    details += " | CONTAINMENT: actor banned after repeated verified destructive actions."
+                    details += (
+                        f" | CONTAINMENT: bot banned; removed {cleanup['channels']} channels "
+                        f"and {cleanup['roles']} roles created by that bot."
+                    )
+                    await send_raid_recovery_offer(guild, actor_id, cleanup)
                 except discord.Forbidden:
-                    log.warning("Could not ban destructive actor in %s: check Ban Members and role hierarchy.", guild.name)
+                    log.warning("Could not ban destructive bot in %s: check Ban Members and role hierarchy.", guild.name)
                 except discord.HTTPException:
-                    log.exception("Could not ban destructive actor in %s.", guild.name)
+                    log.exception("Could not contain destructive bot in %s.", guild.name)
 
     if not immediate and len(events) < threshold:
         return
@@ -5635,7 +5844,8 @@ async def on_guild_remove(guild):
 
 @bot.event
 async def on_guild_channel_create(channel):
-    save_server_snapshot(channel.guild)
+    # Do not overwrite the last known-good snapshot with newly created items.
+    # The scheduled snapshot loop handles normal changes after the deletion hold.
     if isinstance(channel, (discord.TextChannel, discord.CategoryChannel)):
         await automatic_server_setup(channel.guild)
 
@@ -5694,7 +5904,7 @@ async def on_guild_channel_delete(channel):
 
 @bot.event
 async def on_guild_role_create(role):
-    save_server_snapshot(role.guild)
+    # Keep the previous clean snapshot until the scheduled snapshot refresh.
     asyncio.create_task(
         process_antinuke_audit_event(
             role.guild,
