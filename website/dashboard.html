@@ -4,22 +4,22 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101114">
-<meta name="description" content="RSS League Security dashboard for Discord server protection and moderation.">
+<meta name="description" content="RSS League Security is a Discord security and moderation bot with a web dashboard, created by data.">
 <meta name="application-name" content="RSS League Security">
 <meta name="author" content="data">
-<meta name="robots" content="noindex,nofollow">
-<link rel="canonical" href="https://rss-league-bot-1.onrender.com/dashboard.html">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://rss-league-bot-1.onrender.com/">
 <link rel="icon" type="image/svg+xml" href="https://rss-league-bot-1.onrender.com/rss-league-logo.svg">
 <link rel="apple-touch-icon" href="https://rss-league-bot-1.onrender.com/rss-league-logo.svg">
 <meta property="og:image" content="https://rss-league-bot-1.onrender.com/rss-league-logo.svg">
 <meta name="twitter:image" content="https://rss-league-bot-1.onrender.com/rss-league-logo.svg">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="RSS League Security">
-<meta property="og:title" content="RSS League Security — Dashboard">
+<meta property="og:title" content="RSS League Security — Discord Server Protection">
 <meta property="og:description" content="Protect and manage your Discord community with RSS League Security, a Discord moderation and security bot with a web dashboard, created by data.">
-<meta property="og:url" content="https://rss-league-bot-1.onrender.com/dashboard.html">
+<meta property="og:url" content="https://rss-league-bot-1.onrender.com/">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="RSS League Security — Dashboard">
+<meta name="twitter:title" content="RSS League Security">
 <meta name="twitter:description" content="Discord moderation and security tools with a web dashboard. Created by data.">
 <script type="application/ld+json">
 {
@@ -66,7 +66,7 @@
   ]
 }
 </script>
-<title>RSS League Security — Dashboard</title>
+<title>RSS League Security — Discord Server Protection</title>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
 <style>
@@ -1208,160 +1208,73 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 @media(max-width:900px){.settings-layout{grid-template-columns:1fr}.settings-sidebar{position:static}.custom-command-layout{grid-template-columns:1fr}}
 @media(max-width:760px){.settings-sidebar nav{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-page>.panel{padding:17px}}
 @media(max-width:480px){.custom-command-editor,.custom-command-guide{padding:14px}.custom-command-usage{align-items:flex-start;flex-direction:column}.custom-command-row{align-items:flex-start;flex-direction:column;width:100%}.custom-command-row-actions{width:100%}}
-
-/* PUBLIC PRODUCT HOMEPAGE */
-:root{--bg:#070d1a;--panel:#0e192c;--panel2:#14233b;--panel3:#1a2d49;--border:#263b5b;--text:#f5f8ff;--muted:#a5b4ca;--green:#60a5fa;--green-dark:#2563eb;--blue:#2563eb}
-body{background:radial-gradient(ellipse at 50% -15%,#18345d 0%,#0a1426 42%,#070d1a 78%);color:var(--text)}
-.navbar{height:76px;padding:0 max(5%,calc((100% - 1240px)/2));background:rgba(7,13,26,.88);border-bottom:1px solid #263b5b;backdrop-filter:blur(18px)}
-.brand{font-size:22px;letter-spacing:1.2px}.brand span{color:#60a5fa}
-.nav-right{gap:16px}.nav-cta{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border-radius:9px;padding:10px 16px;background:#2563eb;color:white;font-size:13px;font-weight:800;border:1px solid #5790ff}
-.menu-button{background:#14233b;border:1px solid #30496d;color:#fff;border-radius:9px;padding:9px 12px}
-.public-home{display:block}.public-home a{text-decoration:none}
-.home-wrap{width:min(1160px,90%);margin:0 auto}
-.home-hero{position:relative;min-height:650px;display:grid;grid-template-columns:1.02fr .98fr;align-items:center;gap:54px;padding:72px 0 82px}
-.hero-kicker{display:inline-flex;align-items:center;gap:9px;border:1px solid #31527d;background:#11233d;border-radius:999px;padding:9px 13px;color:#a9c9ff;font-size:11px;font-weight:850;letter-spacing:1.2px;text-transform:uppercase}
-.hero-kicker i{width:7px;height:7px;border-radius:50%;background:#60a5fa;box-shadow:0 0 14px #60a5fa}
-.home-hero h1{font-size:clamp(43px,6.1vw,76px);line-height:1.03;letter-spacing:-3.8px;font-weight:900;margin:25px 0 20px;max-width:700px}
-.home-hero h1 span{display:block;color:#60a5fa}
-.hero-copy{font-size:17px;line-height:1.8;color:#aebdd2;max-width:590px}
-.hero-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:30px}
-.hero-primary,.hero-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 21px;border-radius:10px;font-size:14px;font-weight:800}
-.hero-primary{background:linear-gradient(135deg,#347cf2,#1e58c8);color:white;box-shadow:0 12px 32px #1d5bc744}
-.hero-secondary{border:1px solid #3b5275;background:#0d1a2e;color:#e4edff}
-.hero-note{margin-top:19px;color:#8193ad;font-size:11px}
-.hero-visual{position:relative;min-width:0;padding:22px;border:1px solid #2b4265;border-radius:22px;background:linear-gradient(145deg,#132642,#0b1425 70%);box-shadow:0 35px 90px #0008;overflow:hidden}
-.hero-visual:before{content:"";position:absolute;width:260px;height:260px;right:-100px;top:-120px;border-radius:50%;background:#2563eb33;filter:blur(8px)}
-.visual-top{display:flex;align-items:center;justify-content:space-between;padding:2px 2px 17px;border-bottom:1px solid #2b3e5b;color:#aabbd3;font-size:11px;font-weight:800;letter-spacing:1px}
-.visual-status{display:flex;align-items:center;gap:7px;color:#91d7b5;font-size:10px;letter-spacing:.5px}.visual-status i{width:7px;height:7px;border-radius:50%;background:#55d69a}
-.visual-server{display:flex;align-items:center;gap:12px;padding:20px 0 17px}
-.visual-shield{width:43px;height:43px;display:grid;place-items:center;border-radius:13px;background:#1d4f9b;color:#a8ccff;font-size:21px}
-.visual-server strong{display:block;font-size:14px}.visual-server span{display:block;color:#8498b5;font-size:11px;margin-top:4px}
-.visual-alert{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid #2c527b;background:#102642;border-radius:12px;margin:10px 0}
-.visual-alert-icon{width:29px;height:29px;display:grid;place-items:center;flex:0 0 29px;border-radius:9px;background:#1c4c87;color:#a9ceff;font-weight:900}
-.visual-alert strong{font-size:12px;display:block}.visual-alert p{font-size:10px;color:#9aacc5;margin-top:4px;line-height:1.5}
-.visual-row{display:flex;justify-content:space-between;align-items:center;padding:13px 2px;border-bottom:1px solid #21334d;font-size:11px;color:#a8b8ce}
-.visual-row b{color:#a5e4c1;font-size:10px}
-.visual-bottom{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:16px}
-.visual-stat{padding:12px 9px;border:1px solid #273d5c;border-radius:10px;background:#0d1a2c}
-.visual-stat strong{display:block;font-size:17px;color:#eaf2ff}.visual-stat span{display:block;font-size:9px;color:#8296b2;margin-top:4px}
-.home-proof{border-top:1px solid #1e304b;border-bottom:1px solid #1e304b;background:#0a1424}
-.proof-inner{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:25px 0}
-.proof-item{text-align:center}.proof-item strong{display:block;font-size:14px;color:#e7efff}.proof-item span{display:block;margin-top:5px;font-size:11px;color:#8fa2bd}
-.home-section{padding:92px 0}
-.section-eyebrow{font-size:10px;font-weight:900;letter-spacing:1.7px;color:#70aaff;text-transform:uppercase;margin-bottom:13px}
-.home-section h2{font-size:clamp(30px,4vw,47px);letter-spacing:-1.8px;line-height:1.12;max-width:700px;margin-bottom:14px}
-.section-lead{font-size:15px;color:#9eafc7;line-height:1.8;max-width:670px}
-.feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin-top:34px}
-.feature-card{min-height:205px;padding:23px;border:1px solid #263b5a;border-radius:15px;background:linear-gradient(145deg,#12223a,#0d1728);transition:transform .2s,border-color .2s}
-.feature-card:hover{transform:translateY(-4px);border-color:#4c83d0}
-.feature-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#173967;color:#a9ceff;font-size:19px;margin-bottom:19px}
-.feature-card h3{font-size:16px;margin-bottom:8px}.feature-card p{font-size:12px;line-height:1.7;color:#9eafc7}
-.recovery-band{display:grid;grid-template-columns:1fr .85fr;gap:38px;align-items:center;padding:36px;border:1px solid #2a4770;border-radius:19px;background:linear-gradient(120deg,#10294b,#0d192d)}
-.recovery-steps{display:grid;gap:10px}.recovery-step{display:flex;gap:12px;align-items:center;padding:13px;border:1px solid #2a4263;border-radius:11px;background:#0b1729}
-.recovery-step span{width:26px;height:26px;display:grid;place-items:center;border-radius:8px;background:#1d4d8c;color:#b5d5ff;font-size:11px;font-weight:900}
-.recovery-step strong{font-size:11px}.recovery-step small{display:block;color:#8fa4c0;font-size:10px;margin-top:3px}
-.home-cta{margin:25px 0 80px;padding:48px 25px;text-align:center;border:1px solid #2a4770;border-radius:20px;background:radial-gradient(ellipse at 50% 0,#1b4272,#0d1a2e 72%)}
-.home-cta h2{font-size:clamp(29px,4vw,43px);letter-spacing:-1.5px;margin-bottom:10px}.home-cta p{font-size:13px;color:#a4b6cf;margin-bottom:22px}
-.home-footer{border-top:1px solid #20324c;padding:27px 0 35px;color:#8295af;font-size:11px}
-.home-footer-inner{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}.home-footer strong{color:#e6efff;letter-spacing:.7px}.home-footer-links{display:flex;gap:17px;flex-wrap:wrap}
-#loginScreen{background:var(--bg)}
-.login-screen{min-height:calc(100vh - 76px);padding:35px 20px}
-.login-card,.login-intro{background:#0e192c;border-color:#263b5b}
-@media(max-width:850px){.home-hero{grid-template-columns:1fr;gap:35px;padding:60px 0}.home-hero h1{font-size:clamp(43px,10vw,66px)}.hero-visual{max-width:620px}.feature-grid{grid-template-columns:repeat(2,1fr)}.recovery-band{grid-template-columns:1fr}}
-@media(max-width:560px){.navbar{height:66px;padding:0 5%}.brand{font-size:18px}.nav-right{gap:8px}.nav-cta{padding:9px 11px;font-size:11px}.home-wrap{width:88%}.home-hero{min-height:0;padding:48px 0 55px;gap:29px}.home-hero h1{font-size:45px;letter-spacing:-2.5px}.hero-copy{font-size:14px}.hero-actions{align-items:stretch}.hero-primary,.hero-secondary{flex:1;min-width:135px;font-size:12px;padding:0 13px}.hero-visual{padding:15px;border-radius:16px}.visual-bottom{gap:6px}.visual-stat{padding:10px 7px}.visual-stat strong{font-size:15px}.proof-inner{gap:8px;padding:19px 0}.proof-item strong{font-size:11px}.proof-item span{font-size:9px}.home-section{padding:65px 0}.feature-grid{grid-template-columns:1fr;gap:11px}.feature-card{min-height:0;padding:19px}.recovery-band{padding:22px 17px;gap:23px}.home-cta{padding:36px 18px;margin-bottom:55px}.home-footer-inner{align-items:flex-start;flex-direction:column}}
-@media(prefers-reduced-motion:reduce){.feature-card{transition:none}}
-.holiday-banner,.newyear-countdown,#christmasSnowfall{display:none!important}
-
-/* RaidProtect-inspired motion language, original RSS League artwork */
-.rp-home{--rp-bg:#070512;--rp-panel:#171321;--rp-panel2:#211a2e;--rp-ink:#f8f6fb;--rp-muted:#b5adbf;--rp-accent:#6f9cff;--rp-border:#30253c;background:var(--rp-bg);color:var(--rp-ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
-.rp-home a{text-decoration:none}.rp-home button{font:inherit}
-.rp-hero{min-height:690px;display:flex;align-items:center;overflow:hidden;background:radial-gradient(ellipse at 72% 44%,#20234a 0%,#100d20 37%,#070512 72%)}
-.rp-hero-inner{width:min(1160px,90%);margin:auto;display:grid;grid-template-columns:.9fr 1.1fr;align-items:center;gap:55px;padding:85px 0}
-.rp-eyebrow{font-size:10px;font-weight:850;letter-spacing:1.8px;color:#91b4ff;margin-bottom:20px}
-.rp-eyebrow span{display:inline-block;width:7px;height:7px;border-radius:50%;background:#70a5ff;margin-right:8px;box-shadow:0 0 12px #70a5ff}
-.rp-hero h1{font-size:clamp(48px,6.3vw,82px);line-height:.99;letter-spacing:-4.5px;font-weight:850;margin:0 0 23px}
-.rp-hero h1 em,.rp-results h2 em,.rp-feature-copy h2 em,.rp-recovery h2 em,.rp-dashboard h2 em,.rp-final h2 em{font-style:normal;color:#8caaff}
-.rp-lead{max-width:470px;color:var(--rp-muted);font-size:16px;line-height:1.8}
-.rp-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:29px}
-.rp-button{min-height:51px;padding:0 21px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:20px;font-size:13px;font-weight:800;border:1px solid transparent;cursor:pointer}
-.rp-button b{font-size:17px}.rp-button-main{background:#7298ed;color:#0b1020;box-shadow:0 9px 28px #557fe744}.rp-button-main:hover{background:#9bb7ff;transform:translateY(-2px)}.rp-button-ghost{border-color:#51445e;color:#f4eff8;background:#171222}.rp-button-ghost:hover{border-color:#8caaff}
-.rp-small-note{font-size:11px;color:#8c8298;margin-top:19px}
-.rp-hero-art{position:relative;min-width:0;perspective:1200px}
-.rp-chat-window{position:relative;z-index:1;max-width:560px;margin:auto;border:1px solid #42364e;border-radius:17px;overflow:hidden;background:#201b29;box-shadow:0 35px 90px #0009;transform:rotateY(-7deg) rotateX(2deg);animation:rpFloat 7s ease-in-out infinite}
-.rp-chat-top{height:53px;display:flex;align-items:center;gap:13px;padding:0 17px;background:#292231;border-bottom:1px solid #403448;font-size:11px;color:#e7e1ed}.rp-chat-top>span:last-child{margin-left:auto;color:#9d91a9;font-size:9px;letter-spacing:1px}
-.rp-window-dots{display:flex;gap:5px}.rp-window-dots i{width:7px;height:7px;border-radius:50%;background:#75667f}.rp-chat-body{padding:22px 19px 17px;min-height:340px}.rp-chat-date{text-align:center;font-size:9px;letter-spacing:2px;color:#857b91;margin-bottom:22px}
-.rp-chat-line{display:flex;gap:11px;align-items:flex-start;margin:17px 0}.rp-avatar,.rp-face{flex:0 0 auto;display:grid;place-items:center;border-radius:50%;font-weight:850}.rp-avatar{width:34px;height:34px;font-size:12px}.rp-avatar-blue{background:#34589a;color:white}.rp-avatar-grey{background:#55515d;color:white}.rp-chat-line b{font-size:11px}.rp-chat-line small{font-size:8px;background:#526eac;color:white;padding:3px 5px;border-radius:4px;margin-left:5px}.rp-chat-line p{font-size:11px;color:#d0c8d6;margin-top:5px}.rp-chat-line time{display:block;font-size:9px;color:#81788a;margin-top:5px}.rp-alert-card{margin:20px 0 18px 44px;padding:15px 16px;border:1px solid #4a4b79;border-left:3px solid #8caaff;border-radius:8px;background:#29253a;animation:rpAlertPulse 5s ease-in-out infinite}.rp-alert-head{display:flex;justify-content:space-between;color:#a9bdff;font-size:8px;letter-spacing:1.3px;margin-bottom:12px}.rp-alert-head b{color:#d6c7ff}.rp-alert-card strong{font-size:13px}.rp-alert-card p{font-size:10px;color:#b7adbf;margin-top:6px;line-height:1.6}.rp-alert-footer{display:flex;justify-content:space-between;border-top:1px solid #494056;margin-top:12px;padding-top:9px;color:#a79ab4;font-size:9px}.rp-chat-input{height:42px;margin:0 17px 17px;border:1px solid #443a4d;border-radius:8px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#82798a;font-size:10px}.rp-chat-input b{font-size:16px;color:#b7acbf}
-.rp-float-tag{position:absolute;z-index:2;padding:11px 15px;border:1px solid #51436a;border-radius:9px;background:#201a30;box-shadow:0 12px 30px #0007;font-size:10px;color:#e8e1f0;animation:rpTagFloat 5s ease-in-out infinite}.rp-float-one{top:9%;right:-2%}.rp-float-one i{display:inline-block;width:7px;height:7px;background:#6ad3a2;border-radius:50%;margin-right:7px}.rp-float-two{bottom:6%;left:-4%;animation-delay:-2s}
-.rp-marquee{overflow:hidden;border-top:1px solid #30263a;border-bottom:1px solid #30263a;background:#110d1b;padding:17px 0}.rp-marquee-track{display:flex;align-items:center;gap:28px;width:max-content;animation:rpMarquee 32s linear infinite}.rp-marquee-track span{font-size:10px;letter-spacing:1.5px;font-weight:850;color:#c5bbd0;white-space:nowrap}.rp-marquee-track b{font-size:13px;color:#829ff0}
-.rp-results{width:min(1100px,88%);margin:0 auto;padding:100px 0 72px;display:grid;grid-template-columns:1fr .7fr;gap:45px;align-items:end}.rp-results h2,.rp-feature-copy h2,.rp-recovery h2,.rp-dashboard h2,.rp-final h2{font-size:clamp(34px,4.5vw,55px);line-height:1.08;letter-spacing:-2.5px}.rp-results>p,.rp-feature-copy>p:not(.rp-eyebrow),.rp-recovery-inner>p:not(.rp-eyebrow),.rp-dashboard-copy>p:not(.rp-eyebrow){font-size:14px;line-height:1.85;color:var(--rp-muted);max-width:440px}
-.rp-features{width:min(1120px,88%);margin:auto}.rp-feature-row{min-height:490px;display:grid;grid-template-columns:.9fr 1.1fr;gap:65px;align-items:center;padding:55px 0 85px;border-top:1px solid #282132}.rp-feature-row.rp-reverse{grid-template-columns:1.1fr .9fr}.rp-reverse .rp-feature-copy{grid-column:2;grid-row:1}.rp-reverse .rp-demo{grid-column:1;grid-row:1}.rp-feature-copy h2{margin-bottom:17px}.rp-feature-copy a{display:inline-flex;gap:13px;align-items:center;margin-top:23px;color:#a8bdff;font-size:12px;font-weight:800}.rp-feature-copy a b{font-size:17px}
-.rp-demo{min-height:340px;border:1px solid #41354d;border-radius:14px;background:linear-gradient(145deg,#201a2a,#15111d);box-shadow:0 25px 65px #0005;overflow:hidden;position:relative}.rp-demo-title{height:53px;padding:0 18px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #3a3043;color:#eee7f2;font-size:11px;font-weight:800}.rp-demo-title small{font-size:8px;letter-spacing:1px;color:#968ba1}
-.rp-message{display:flex;gap:11px;padding:18px 19px 8px;align-items:flex-start}.rp-face{width:31px;height:31px;font-size:11px}.face-one{background:#547bb5}.face-two{background:#a55a75}.face-three{background:#6e5d9d}.face-four{background:#537e78}.rp-message b{font-size:10px}.rp-message time{font-size:9px;color:#877d91;font-weight:400;margin-left:7px}.rp-message p{font-size:10px;color:#c6bdce;margin-top:5px}.rp-spam{animation:rpSpamIn 6s ease-in-out infinite}.rp-mod-action{display:flex;gap:10px;align-items:center;margin:17px 19px;padding:13px;border-radius:8px;background:#242b37;border:1px solid #3b526d;animation:rpActionPulse 6s ease-in-out infinite}.rp-mod-action>span{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#315b54;color:#9be0bf}.rp-mod-action b{display:block;font-size:10px}.rp-mod-action small{display:block;font-size:9px;color:#9babbc;margin-top:4px}.rp-mod-action label{margin-left:auto;font-size:8px;letter-spacing:1px;color:#9be0bf}
-.rp-demo-foot{position:absolute;bottom:0;left:0;right:0;padding:10px 15px;border-top:1px solid #332a3d;color:#796f84;font-size:8px}
-.rp-join-event{display:flex;gap:10px;align-items:center;padding:20px 17px;border-bottom:1px solid #342a3c}.rp-join-event .rp-face{width:35px;height:35px}.rp-join-event b{display:block;font-size:10px}.rp-join-event small{display:block;color:#978ca1;font-size:9px;margin-top:4px}.rp-review,.rp-ok{margin-left:auto;font-size:8px;letter-spacing:.8px;color:#e9c17c;background:#473b2c;padding:6px 8px;border-radius:5px}.rp-ok{color:#91dbb4;background:#254237}
-.rp-security-meter{margin:19px;padding:14px;background:#211c2b;border:1px solid #40354a;border-radius:8px}.rp-security-meter>div{display:flex;justify-content:space-between;font-size:9px;color:#bdb3c7}.rp-security-meter b{color:#a6c0ff}.rp-security-meter>i{height:5px;display:block;background:#3c3547;border-radius:9px;margin-top:12px;overflow:hidden}.rp-security-meter>i span{display:block;height:100%;width:72%;background:#7c9ff1;border-radius:9px;animation:rpMeter 4s ease-in-out infinite}
-.rp-tree{padding:18px 22px 5px;font-size:10px;color:#d3cbd9}.rp-tree-row{padding:9px 0;font-weight:800}.rp-tree-row b{color:#90aef7;margin-right:9px}.rp-tree-child{padding:6px 0 6px 24px;color:#a69bad}.rp-tree-child:before{content:"#";color:#7e91bd;margin-right:8px}.rp-restore-state{display:flex;gap:10px;align-items:center;margin:15px 18px;padding:12px;background:#1b302b;border:1px solid #345c4c;border-radius:8px}.rp-restore-state>span{width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:#315f4b;color:#a8e2c1}.rp-restore-state b{display:block;font-size:10px}.rp-restore-state small{display:block;font-size:9px;color:#9db5a9;margin-top:3px}
-.rp-recovery{padding:85px max(6%,calc((100% - 1120px)/2));background:linear-gradient(110deg,#151125,#0c0a17);border-top:1px solid #2a2234;border-bottom:1px solid #2a2234;display:grid;grid-template-columns:1fr 1fr;gap:50px;align-items:center;overflow:hidden}.rp-recovery-inner>p:not(.rp-eyebrow){margin:19px 0 26px}.rp-recovery-art{height:340px;position:relative;display:grid;place-items:center}.rp-orbit{position:absolute;border:1px solid #4d4770;border-radius:50%;transform:rotate(-25deg)}.rp-orbit-a{width:300px;height:170px;animation:rpOrbit 18s linear infinite}.rp-orbit-b{width:300px;height:170px;transform:rotate(55deg);animation:rpOrbit 24s linear infinite reverse}.rp-core-shield{width:100px;height:100px;border-radius:28px;display:grid;place-items:center;background:linear-gradient(145deg,#7298ed,#3b4d9b);color:#fff;font-size:42px;font-weight:900;box-shadow:0 0 75px #5979d866;animation:rpCorePulse 4s ease-in-out infinite}.rp-orbit-label{position:absolute;font-size:8px;letter-spacing:1.2px;color:#a9a0b7;background:#181326;padding:7px 9px;border:1px solid #3d3450;border-radius:5px}.rp-label-a{top:11%;left:20%}.rp-label-b{right:9%;top:49%}.rp-label-c{bottom:12%;left:28%}
-.rp-dashboard{width:min(1120px,88%);margin:0 auto;padding:105px 0;display:grid;grid-template-columns:.8fr 1.2fr;gap:55px;align-items:center}.rp-dashboard-copy>p:not(.rp-eyebrow){margin:18px 0 25px}.rp-dashboard-preview{display:grid;grid-template-columns:120px 1fr;min-height:290px;border:1px solid #40364b;border-radius:12px;overflow:hidden;background:#1b1723;box-shadow:0 28px 65px #0007;transform:perspective(1000px) rotateY(-5deg)}.rp-side{background:#14111b;border-right:1px solid #342a3c;padding:18px 12px;display:flex;flex-direction:column;gap:18px;font-size:9px;color:#9d93a8}.rp-side b{font-size:16px;color:#9db8ff;margin-bottom:10px}.rp-side span:first-of-type{color:#e5deeb}.rp-dash-main{padding:20px}.rp-dash-top{display:flex;justify-content:space-between;font-size:12px;font-weight:800}.rp-dash-top small{font-size:8px;color:#9caed4;letter-spacing:1px}.rp-dash-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0}.rp-dash-cards div{padding:13px;border:1px solid #3a3045;border-radius:7px;background:#211c2a}.rp-dash-cards small{display:block;font-size:8px;color:#9c91a8}.rp-dash-cards b{display:block;font-size:10px;margin-top:7px}.rp-dash-line{height:7px;width:80%;background:#332b3d;border-radius:6px;margin:12px 0}.rp-dash-line.short{width:53%}.rp-dash-setting{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid #342a3c;font-size:9px;color:#c9c0d0}.rp-dash-setting b{font-size:8px;color:#9ed5b6}
-.rp-final{text-align:center;padding:65px 20px 90px;background:radial-gradient(ellipse at 50% 100%,#24224a,#070512 70%)}.rp-final .rp-eyebrow{margin-bottom:16px}.rp-final h2{margin:0 auto 15px}.rp-final>p:not(.rp-eyebrow){color:var(--rp-muted);font-size:13px;margin-bottom:23px}.rp-final .rp-button{margin:auto}
-.rp-footer{border-top:1px solid #2a2234;padding:27px max(6%,calc((100% - 1120px)/2));display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;background:#080612}.rp-footer>div b{display:block;font-size:11px;letter-spacing:1px}.rp-footer>div span{display:block;font-size:9px;color:#8f849c;margin-top:5px}.rp-footer nav{display:flex;gap:17px;flex-wrap:wrap}.rp-footer nav a,.rp-footer small{font-size:9px;color:#9b91a6}
-.has-rp-motion .rp-reveal{opacity:0;transform:translateY(30px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}.has-rp-motion .rp-reveal.rp-visible{opacity:1;transform:translateY(0)}
-@keyframes rpFloat{0%,100%{transform:rotateY(-7deg) rotateX(2deg) translateY(0)}50%{transform:rotateY(-4deg) rotateX(1deg) translateY(-12px)}}
-@keyframes rpTagFloat{0%,100%{translate:0 0}50%{translate:0 -9px}}
-@keyframes rpMarquee{to{transform:translateX(-50%)}}
-@keyframes rpAlertPulse{0%,70%,100%{border-left-color:#8caaff;box-shadow:0 0 0 #789cff00}82%{border-left-color:#b7c9ff;box-shadow:0 0 25px #789cff22}}
-@keyframes rpSpamIn{0%,15%,80%,100%{opacity:1;transform:translateX(0)}40%,65%{opacity:.35;transform:translateX(7px)}}
-@keyframes rpActionPulse{0%,25%,100%{border-color:#3b526d}50%,72%{border-color:#72a4d7;box-shadow:0 0 18px #5e91c522}}
-@keyframes rpMeter{0%,100%{width:30%}50%{width:78%}}
-@keyframes rpOrbit{to{rotate:360deg}}
-@keyframes rpCorePulse{0%,100%{box-shadow:0 0 45px #5979d844;scale:1}50%{box-shadow:0 0 85px #5979d899;scale:1.05}}
-@media(max-width:850px){.rp-hero-inner{grid-template-columns:1fr;gap:48px;padding:75px 0}.rp-hero-copy{text-align:center}.rp-lead{margin:auto}.rp-actions{justify-content:center}.rp-small-note{text-align:center}.rp-hero-art{width:min(590px,100%);margin:auto}.rp-results{grid-template-columns:1fr;gap:15px}.rp-feature-row,.rp-feature-row.rp-reverse{grid-template-columns:1fr;gap:28px;padding:58px 0}.rp-reverse .rp-feature-copy,.rp-reverse .rp-demo{grid-column:auto;grid-row:auto}.rp-reverse .rp-feature-copy{order:0}.rp-reverse .rp-demo{order:1}.rp-recovery{grid-template-columns:1fr;padding-top:70px;padding-bottom:70px}.rp-recovery-art{height:270px}.rp-dashboard{grid-template-columns:1fr;gap:32px}}
-@media(max-width:560px){.rp-hero{min-height:0}.rp-hero-inner{width:88%;padding:58px 0 50px;gap:39px}.rp-hero h1{font-size:48px;letter-spacing:-2.8px}.rp-lead{font-size:14px}.rp-chat-window{transform:none;border-radius:12px}.rp-chat-body{padding:16px 12px;min-height:300px}.rp-alert-card{margin-left:42px;padding:12px}.rp-float-one{right:-1%;top:4%}.rp-float-two{left:-2%;bottom:2%}.rp-results{padding:72px 0 48px}.rp-results h2,.rp-feature-copy h2,.rp-recovery h2,.rp-dashboard h2,.rp-final h2{font-size:36px;letter-spacing:-1.7px}.rp-features,.rp-dashboard{width:88%}.rp-feature-row,.rp-feature-row.rp-reverse{padding:48px 0}.rp-demo{min-height:320px}.rp-recovery{padding-left:6%;padding-right:6%}.rp-recovery-art{height:240px}.rp-orbit-a,.rp-orbit-b{width:245px;height:145px}.rp-core-shield{width:82px;height:82px}.rp-dashboard-preview{grid-template-columns:90px 1fr;min-height:265px;transform:none}.rp-side{padding:14px 9px;gap:15px;font-size:8px}.rp-dash-main{padding:14px 11px}.rp-dash-cards{gap:6px}.rp-dash-cards div{padding:9px}.rp-footer{align-items:flex-start;flex-direction:column;padding:25px 6%}}
-@media(prefers-reduced-motion:reduce){.rp-home *, .rp-home *:before,.rp-home *:after{animation:none!important;scroll-behavior:auto!important;transition:none!important}.has-rp-motion .rp-reveal{opacity:1;transform:none}}
-
-
-body.dashboard-page{background:var(--bg)}
-body.dashboard-page .dashboard-nav{background:var(--panel);backdrop-filter:blur(14px)}
-.dashboard-home-link{font-size:13px;font-weight:700;color:var(--muted);text-decoration:none;padding:9px 12px;border:1px solid var(--border);border-radius:8px}
-.dashboard-home-link:hover{color:var(--text);border-color:var(--green)}
-body.dashboard-page .login-screen{min-height:calc(100vh - 70px)}
-body.dashboard-page .login-layout{width:min(1050px,100%)}
-@media(max-width:600px){.dashboard-home-link{font-size:12px;padding:8px}.dashboard-nav .brand{font-size:16px}}
-
 </style>
 </head>
 
-
-<body class="dashboard-page">
+<body>
 <div class="progress" id="scrollProgress"></div>
-<nav class="navbar dashboard-nav">
- <a class="brand" href="/" aria-label="RSS League Security homepage">RSS <span>LEAGUE</span></a>
+
+<nav class="navbar">
+ <div class="brand">RSS <span>LEAGUE</span></div>
  <div class="nav-right">
-  <a class="dashboard-home-link" id="navHomeLink" href="/">Public homepage</a>
+  <select id="languageSelect" class="field" style="width:auto;margin:0;padding:8px">
+   <option value="en">English</option>
+   <option value="fr">Français</option>
+   <option value="so">Soomaali</option>
+   <option value="sw">Kiswahili</option>
+  </select>
   <span id="navUsername" class="nav-username"></span>
   <img id="navAvatar" class="user-avatar hidden" alt="Discord avatar">
-  <button id="menuButton" class="menu-button" type="button" aria-label="Open account menu">☰</button>
+  <button id="menuButton" class="menu-button" aria-label="Open menu">☰</button>
  </div>
 </nav>
-<div class="drawer-overlay" id="drawerOverlay"></div>
-<aside class="drawer" id="drawer" aria-label="Account menu">
- <button id="closeDrawer" class="menu-button" type="button">Close ×</button>
- <p class="muted" style="margin-top:24px">RSS LEAGUE SECURITY</p>
- <a class="drawer-link" href="/">Public homepage</a>
- <a class="drawer-link" href="https://discord.gg/QEBmSnPQcc" target="_blank" rel="noopener">Support server</a>
- <a class="drawer-link" href="/security-transparency.html">Security &amp; Transparency</a>
- <label class="field-label" for="languageSelect">Language preference</label>
- <select id="languageSelect" class="field">
-  <option value="en">English</option><option value="fr">Français</option><option value="so">Soomaali</option><option value="sw">Kiswahili</option>
- </select>
- <div class="theme-options">
-  <button id="darkTheme" class="btn secondary small" type="button">Dark</button>
-  <button id="lightTheme" class="btn secondary small" type="button">Light</button>
+
+<div class="holiday-banner" role="status" aria-label="Christmas greeting">
+ <span class="holiday-sparkle" aria-hidden="true">✦</span>
+ <strong>Season’s Greetings!</strong>
+ <span>Wishing you a peaceful Christmas from RSS League Security.</span>
+ <span class="holiday-sparkle" aria-hidden="true">✦</span>
+</div>
+<div id="christmasSnowfall" class="snowfall" aria-hidden="true"></div>
+
+<section class="newyear-countdown" id="newYearCountdown" aria-label="Countdown to New Year 2027">
+ <div class="newyear-copy"><strong>COUNTDOWN TO 2027</strong><span>New year begins at midnight · UK time</span></div>
+ <div class="newyear-timer" id="newYearTimer" aria-live="off">
+  <div class="newyear-unit"><strong id="newYearDays">00</strong><span>Days</span></div><span class="newyear-separator" aria-hidden="true">:</span>
+  <div class="newyear-unit"><strong id="newYearHours">00</strong><span>Hours</span></div><span class="newyear-separator" aria-hidden="true">:</span>
+  <div class="newyear-unit"><strong id="newYearMinutes">00</strong><span>Minutes</span></div><span class="newyear-separator" aria-hidden="true">:</span>
+  <div class="newyear-unit"><strong id="newYearSeconds">00</strong><span>Seconds</span></div>
  </div>
- <button id="drawerLogout" class="drawer-link hidden" type="button">Sign out</button>
+</section>
+
+
+<div id="drawerOverlay" class="drawer-overlay"></div>
+
+<aside id="drawer" class="drawer">
+ <div class="topbar">
+  <strong>RSS League Menu</strong>
+  <button id="closeDrawer" class="btn secondary small">Close</button>
+ </div>
+
+ <p class="muted" style="margin-top:20px">NAVIGATION</p>
+ <a class="drawer-link" href="#dashboard">Dashboard</a>
+ <a class="drawer-link" href="#serverSection">Your servers</a>
+ <a class="drawer-link" href="#supportSection">Support Centre</a>
+ <button id="drawerLogout" class="drawer-link hidden">Logout</button>
+
+ <p class="muted" style="margin-top:20px">APPEARANCE</p>
+ <div class="theme-options">
+  <button id="darkTheme" class="btn secondary">Dark</button>
+  <button id="lightTheme" class="btn secondary">Light</button>
+ </div>
+
+ <p class="muted" style="margin-top:20px">SUPPORT &amp; INFORMATION</p>
+ <a class="drawer-link" href="https://discord.gg/QEBmSnPQcc" target="_blank" rel="noopener">Support Server</a>
+ <a class="drawer-link" href="/security-transparency.html">Security &amp; Transparency</a>
  <p class="message">RSS League Security · Made by data</p>
 </aside>
-<section id="loginScreen" class="login-screen hidden">
+
+<section id="loginScreen" class="login-screen">
  <div class="login-layout">
   <div class="login-intro">
    <div class="login-wordmark">RSS <span>LEAGUE</span></div>
@@ -3750,7 +3663,6 @@ $("drawerLogout").onclick=logout;
 
 /* BUTTONS */
 $("retryBtn").onclick=startDashboard;
-// The public homepage is a separate page. Dashboard actions stay on this route.
 $("refreshServersBtn").onclick=loadServers;
 $("refreshTicketsBtn").onclick=loadSupportTickets;
 $("saveProfileBtn").onclick=saveProfile;
@@ -3766,6 +3678,77 @@ window.addEventListener("scroll",()=>{
 
  $("scrollProgress").style.width=progress+"%";
 },{passive:true});
+
+/* CHRISTMAS DECORATIONS — active December 24 through 26 */
+(function setupChristmasTheme(){
+ const now=new Date();
+ const isChristmasWindow=now.getMonth()===11&&now.getDate()>=24&&now.getDate()<=26;
+ if(!isChristmasWindow)return;
+ document.body.classList.add("christmas-season");
+ const layer=document.getElementById("christmasSnowfall");
+ if(!layer||window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ const count=window.innerWidth<600?18:32;
+ for(let i=0;i<count;i++){
+  const flake=document.createElement("span");
+  flake.className="snowflake";
+  flake.textContent=i%5===0?"✦":"❄";
+  flake.style.left=(Math.random()*100)+"%";
+  flake.style.fontSize=(8+Math.random()*10)+"px";
+  flake.style.setProperty("--drift",((Math.random()-.5)*110)+"px");
+  flake.style.animationDuration=(9+Math.random()*13)+"s";
+  flake.style.animationDelay=(-Math.random()*20)+"s";
+  layer.appendChild(flake);
+ }
+})(); 
+
+
+/* NEW YEAR COUNTDOWN — midnight in the UK (GMT) */
+(function setupNewYearCountdown(){
+ const target=Date.UTC(2027,0,1,0,0,0);
+ const banner=document.getElementById("newYearCountdown");
+ if(!banner)return;
+ const timer=document.getElementById("newYearTimer");
+ const pad=value=>String(value).padStart(2,"0");
+ function update(){
+  const remaining=target-Date.now();
+  if(remaining<=0){
+   timer.innerHTML='<div class="newyear-finished">Happy New Year 2027</div>';
+   if(!banner.dataset.celebrated){
+    banner.dataset.celebrated="true";
+    banner.classList.add("newyear-banner-hit");
+    if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+     const layer=document.createElement("div");
+     layer.className="newyear-celebration";
+     layer.setAttribute("aria-hidden","true");
+     const symbols=["✦","✧","★","✺","❋"];
+     for(let i=0;i<64;i++){
+      const bit=document.createElement("span");
+      bit.className="burst";
+      bit.textContent=symbols[i%symbols.length];
+      bit.style.setProperty("--x",Math.random()*100+"%");
+      bit.style.setProperty("--y",(55+Math.random()*40)+"%");
+      bit.style.setProperty("--size",(10+Math.random()*18)+"px");
+      bit.style.animationDelay=(Math.random()*.7)+"s";
+      layer.appendChild(bit);
+     }
+     document.body.appendChild(layer);
+     window.setTimeout(()=>layer.remove(),4200);
+    }
+   }
+   return;
+  }
+  const days=Math.floor(remaining/86400000);
+  const hours=Math.floor((remaining%86400000)/3600000);
+  const minutes=Math.floor((remaining%3600000)/60000);
+  const seconds=Math.floor((remaining%60000)/1000);
+  document.getElementById("newYearDays").textContent=pad(days);
+  document.getElementById("newYearHours").textContent=pad(hours);
+  document.getElementById("newYearMinutes").textContent=pad(minutes);
+  document.getElementById("newYearSeconds").textContent=pad(seconds);
+ }
+ update();
+ if(target>Date.now())window.setInterval(update,1000);
+})();
 
 /* CLOUDFLARE TURNSTILE LOGIN */
 const loginForm=document.getElementById("loginForm");
