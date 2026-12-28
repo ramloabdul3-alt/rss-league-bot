@@ -6080,7 +6080,7 @@ async def handle_coordinated_raid_message(message, config):
     if is_management(member):
         return False
 
-    content = re.sub(r"\\s+", " ", message.content.casefold()).strip()
+    content = re.sub(r"\s+", " ", message.content.casefold()).strip()
     if len(content) < 12:
         return False
     has_invite_or_link = bool(LINK_PATTERN.search(content))
@@ -8736,6 +8736,42 @@ async def list_custom_commands(ctx):
         "**Custom commands in this server**\n" + "\n".join(lines),
         allowed_mentions=discord.AllowedMentions.none()
     )
+
+
+
+@bot.command(name="trustbot")
+@commands.guild_only()
+@commands.has_guild_permissions(manage_guild=True)
+async def trust_server_bot(ctx, member: discord.Member):
+    """Allow a known bot to retain Administrator permission in this server."""
+    if not member.bot:
+        await ctx.reply("That account is not a bot.")
+        return
+    config = get_settings(ctx.guild.id)
+    trusted = {str(value) for value in config.get("trusted_bot_ids", [])}
+    trusted.add(str(member.id))
+    config["trusted_bot_ids"] = sorted(trusted)
+    save_settings()
+    await ctx.reply(
+        f"Trusted **{member}** (`{member.id}`) for this server. "
+        "RSS League Security will not automatically remove it for Administrator permission."
+    )
+
+
+@bot.command(name="untrustbot")
+@commands.guild_only()
+@commands.has_guild_permissions(manage_guild=True)
+async def untrust_server_bot(ctx, member: discord.Member):
+    """Remove a bot from this server's trusted-bot list."""
+    config = get_settings(ctx.guild.id)
+    trusted = {str(value) for value in config.get("trusted_bot_ids", [])}
+    if str(member.id) not in trusted:
+        await ctx.reply("That bot is not on this server's trusted list.")
+        return
+    trusted.discard(str(member.id))
+    config["trusted_bot_ids"] = sorted(trusted)
+    save_settings()
+    await ctx.reply(f"Removed **{member}** from this server's trusted-bot list.")
 
 
 def config_prefix(guild_id):
