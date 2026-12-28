@@ -2950,6 +2950,7 @@ async def api_restore_server_backup(request):
         "created_channels": result["channels"],
         "skipped": result["skipped"],
         "failed": result["failed"],
+        "identity_failed": result.get("identity_failed", []),
         "message": (
             "Restore finished. Missing supported roles, channels and categories were recreated; "
             "saved layout positions were reapplied where Discord permitted. Existing items were kept."
@@ -4779,7 +4780,8 @@ class RaidRecoveryView(discord.ui.View):
         else:
             await interaction.followup.send(
                 f"Recovery finished. Recreated {result['channels']} channels and {result['roles']} roles. "
-                f"Failed: {result['failed']}; skipped: {result['skipped']}. Existing items were kept.",
+                f"Failed: {result['failed']}; skipped: {result['skipped']}. Existing items were kept. "
+                + (f"Server identity issue: {'; '.join(result.get('identity_failed', []))}" if result.get("identity_failed") else ""),
                 ephemeral=True
             )
             try:
@@ -4787,6 +4789,7 @@ class RaidRecoveryView(discord.ui.View):
                     f"RSS League Security recovery report for **{guild.name}**: "
                     f"{result['channels']} channels and {result['roles']} roles recreated; "
                     f"{result['failed']} failed and {result['skipped']} skipped."
+                    + (f" Server identity issue: {'; '.join(result.get('identity_failed', []))}" if result.get("identity_failed") else "")
                 )
             except discord.HTTPException:
                 pass
