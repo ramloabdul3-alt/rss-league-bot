@@ -6126,7 +6126,7 @@ async def handle_coordinated_raid_message(message, config):
         return False
 
     fingerprint_content = LINK_PATTERN.sub("<link>", content)
-    fingerprint_content = re.sub(r"<@!?\\d+>|<@&\\d+>", "<mention>", fingerprint_content)
+    fingerprint_content = re.sub(r"<@!?\d+>|<@&\d+>", "<mention>", fingerprint_content)
     fingerprint = (message.guild.id, fingerprint_content[:500])
     now = time.monotonic()
     events = coordinated_message_events[fingerprint]
