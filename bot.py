@@ -4603,37 +4603,42 @@ async def restore_saved_server_structure(guild):
     identity_failed = []
     edit_kwargs = {}
     if not guild.me.guild_permissions.manage_guild:
-        identity_failed.append("server name/icon: RSS League Security needs Manage Server permission")
-
-    saved_name = str(saved_guild.get("name") or "").strip()
-    if saved_name and saved_name != guild.name:
-        edit_kwargs["name"] = saved_name[:100]
-    saved_icon_url = saved_guild.get("icon_url")
-    try:
-        if saved_icon_url:
-            timeout = aiohttp.ClientTimeout(total=20)
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.get(saved_icon_url, allow_redirects=False) as response:
-                    if response.status != 200:
-                        raise ValueError(f"Saved icon could not be fetched (HTTP {response.status})")
-                    content_type = (response.headers.get("Content-Type") or "").split(";", 1)[0].lower()
-                    if content_type not in {"image/png", "image/jpeg", "image/webp", "image/gif"}:
-                        raise ValueError("Saved icon URL did not return a supported image")
-                    icon_bytes = await response.content.read(8 * 1024 * 1024 + 1)
-                    if not icon_bytes or len(icon_bytes) > 8 * 1024 * 1024:
-                        raise ValueError("Saved icon is empty or exceeds the recovery size limit")
-                    edit_kwargs["icon"] = icon_bytes
-        elif "icon_url" in saved_guild and guild.icon is not None:
-            # The snapshot recorded that the server had no custom icon.
-            edit_kwargs["icon"] = None
-    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
-        identity_failed.append(f"icon: {str(exc)[:160]}")
-
-    if edit_kwargs:
+        identity_failed.append("server name/icon: enable Manage Server for RSS League Security")
+    else:
+        saved_name = str(saved_guild.get("name") or "").strip()
+        if saved_name and saved_name != guild.name:
+            edit_kwargs["name"] = saved_name[:100]
+        saved_icon_data = saved_guild.get("icon_data")
+        saved_icon_url = saved_guild.get("icon_url")
         try:
-            await guild.edit(**edit_kwargs, reason="RSS League Security restore saved server identity")
-        except (discord.Forbidden, discord.HTTPException, TypeError, ValueError) as exc:
-            identity_failed.append(f"server identity: {str(exc)[:160]}")
+            if saved_icon_data:
+                icon_bytes = base64.b64decode(saved_icon_data, validate=True)
+                if not icon_bytes or len(icon_bytes) > 8 * 1024 * 1024:
+                    raise ValueError("Saved icon data is empty or exceeds the recovery size limit")
+                edit_kwargs["icon"] = icon_bytes
+            elif saved_icon_url:
+                timeout = aiohttp.ClientTimeout(total=20)
+                async with aiohttp.ClientSession(timeout=timeout) as session:
+                    async with session.get(saved_icon_url, allow_redirects=False) as response:
+                        if response.status != 200:
+                            raise ValueError(f"Saved icon could not be fetched (HTTP {response.status})")
+                        content_type = (response.headers.get("Content-Type") or "").split(";", 1)[0].lower()
+                        if content_type not in {"image/png", "image/jpeg", "image/webp", "image/gif"}:
+                            raise ValueError("Saved icon URL did not return a supported image")
+                        icon_bytes = await response.content.read(8 * 1024 * 1024 + 1)
+                        if not icon_bytes or len(icon_bytes) > 8 * 1024 * 1024:
+                            raise ValueError("Saved icon is empty or exceeds the recovery size limit")
+                        edit_kwargs["icon"] = icon_bytes
+            elif "icon_url" in saved_guild and guild.icon is not None:
+                edit_kwargs["icon"] = None
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
+            identity_failed.append(f"icon: {str(exc)[:160]}")
+
+        if edit_kwargs:
+            try:
+                await guild.edit(**edit_kwargs, reason="RSS League Security restore saved server identity")
+            except (discord.Forbidden, discord.HTTPException, TypeError, ValueError) as exc:
+                identity_failed.append(f"server identity: {str(exc)[:160]}")
 
     role_map = {}
     created_roles = created_channels = failed = skipped = 0
@@ -5864,8 +5869,24 @@ async def on_guild_update(before, after):
     try:
         snapshot = json.loads(row["snapshot_json"])
         saved_guild = snapshot.setdefault("guild", {})
+        # If this update is the bot restoring the already-saved identity, do not
+        # replace the good snapshot with the temporary attacked identity.
+        if (
+            str(after.name) == str(saved_guild.get("name") or "")
+            and after_icon_url == saved_guild.get("icon_url")
+        ):
+            return
         saved_guild["name"] = str(before.name)
         saved_guild["icon_url"] = before_icon_url
+        if before.icon:
+            try:
+                icon_bytes = await before.icon.read()
+                if icon_bytes and len(icon_bytes) <= 8 * 1024 * 1024:
+                    saved_guild["icon_data"] = base64.b64encode(icon_bytes).decode("ascii")
+            except (discord.HTTPException, discord.NotFound, discord.Forbidden):
+                log.exception("Could not cache previous server icon bytes for %s", after.id)
+        else:
+            saved_guild["icon_data"] = None
         db.execute(
             "UPDATE server_snapshots SET guild_name = ?, snapshot_json = ?, hold_until = ? WHERE guild_id = ?",
             (
