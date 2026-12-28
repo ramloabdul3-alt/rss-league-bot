@@ -5767,36 +5767,56 @@ async def on_member_join(member):
     while events and now - events[0] > window:
         events.popleft()
     threshold = config.get("raid_join_limit", 8)
-    if len(events) < threshold or now - raid_alert_cooldowns[guild.id] < 60:
+    if len(events) < threshold:
         return
-    raid_alert_cooldowns[guild.id] = now
+
     raid_details = f"{len(events)} accounts joined within {window} seconds."
-    # Contain bot accounts joining while the join-spike threshold is active.
-    # Never mass-ban human members based on join velocity alone.
-    if member.bot and member.id != guild.owner_id:
-        me = guild.me
-        if me and me.guild_permissions.ban_members and me.top_role > member.top_role:
+    # Once the join threshold is reached, inspect recently joined bot accounts
+    # from the same window so early arrivals are not missed.
+    me = guild.me
+    if me and me.guild_permissions.ban_members:
+        now_utc = discord.utils.utcnow()
+        recent_bot_members = [
+            joined_member for joined_member in guild.members
+            if joined_member.bot
+            and joined_member.id != guild.owner_id
+            and joined_member.joined_at is not None
+            and -5 <= (now_utc - joined_member.joined_at).total_seconds() <= window
+            and me.top_role > joined_member.top_role
+        ]
+        banned_ids = []
+        for raid_bot in recent_bot_members[:20]:
             try:
                 await guild.ban(
-                    member,
+                    raid_bot,
                     reason="RSS League Security anti-raid: bot account joined during a confirmed join spike"
                 )
-                raid_details += " A joining bot account was banned."
+                banned_ids.append(raid_bot.id)
                 await record_shared_audit(
-                    "anti_raid_containment", guild.id, actor_id=member.id,
-                    target_id=member.id,
-                    details="Bot account banned during a confirmed join spike."
+                    "anti_raid_containment", guild.id, actor_id=raid_bot.id,
+                    target_id=raid_bot.id,
+                    details="Recently joined bot account banned after join-raid threshold was reached."
                 )
             except discord.Forbidden:
-                raid_details += " Could not ban the joining bot: permission or role hierarchy."
+                log.warning("Could not ban joining raid bot %s in %s: permission or role hierarchy.", raid_bot.id, guild.name)
             except discord.HTTPException:
-                log.exception("Could not ban joining bot during raid in %s.", guild.name)
-                raid_details += " Automatic containment failed; check permissions."
-    else:
-        raid_details += " Human members were not automatically banned."
+                log.exception("Could not ban joining raid bot %s in %s.", raid_bot.id, guild.name)
 
+        if banned_ids:
+            raid_details += f" Banned {len(banned_ids)} recently joined bot account(s)."
+        else:
+            raid_details += " No eligible recently joined bot accounts could be banned."
+    else:
+        raid_details += " Missing Ban Members permission; automatic containment unavailable."
+
+    raid_details += " Human members were not automatically banned."
     await record_shared_audit("anti_raid_alert", guild.id, target_id=member.id, details=raid_details)
-    await alert_security_activity(guild, "Join raid detected", member, len(events), raid_details)
+
+    # Cool down notifications only; containment above still runs on each join
+    # after the threshold is reached.
+    if now - raid_alert_cooldowns[guild.id] >= 60:
+        raid_alert_cooldowns[guild.id] = now
+        await alert_security_activity(guild, "Join raid detected", member, len(events), raid_details)
 
 
 @bot.event
