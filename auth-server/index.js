@@ -847,6 +847,21 @@ async function getBotGuilds() {
 // DISCORD LOGIN
 // ==========================================
 
+// Build the bot invite from the same Discord application ID used by dashboard OAuth.
+app.get("/auth/bot/invite", (req, res) => {
+  if (!CLIENT_ID || !/^\d{15,25}$/.test(String(CLIENT_ID))) {
+    return res.status(503).send("Discord bot invitation is not configured.");
+  }
+
+  const params = new URLSearchParams({
+    client_id: CLIENT_ID,
+    permissions: "8",
+    scope: "bot applications.commands"
+  });
+
+  return res.redirect(302, `https://discord.com/oauth2/authorize?${params.toString()}`);
+});
+
 // Turnstile-protected Discord login. The public site key is on the website;
 // the private secret is read only from the auth service environment.
 app.get("/auth/discord", (req, res) => {
