@@ -1208,6 +1208,70 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 @media(max-width:900px){.settings-layout{grid-template-columns:1fr}.settings-sidebar{position:static}.custom-command-layout{grid-template-columns:1fr}}
 @media(max-width:760px){.settings-sidebar nav{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-page>.panel{padding:17px}}
 @media(max-width:480px){.custom-command-editor,.custom-command-guide{padding:14px}.custom-command-usage{align-items:flex-start;flex-direction:column}.custom-command-row{align-items:flex-start;flex-direction:column;width:100%}.custom-command-row-actions{width:100%}}
+
+/* PUBLIC PRODUCT HOMEPAGE */
+:root{--bg:#070d1a;--panel:#0e192c;--panel2:#14233b;--panel3:#1a2d49;--border:#263b5b;--text:#f5f8ff;--muted:#a5b4ca;--green:#60a5fa;--green-dark:#2563eb;--blue:#2563eb}
+body{background:radial-gradient(ellipse at 50% -15%,#18345d 0%,#0a1426 42%,#070d1a 78%);color:var(--text)}
+.navbar{height:76px;padding:0 max(5%,calc((100% - 1240px)/2));background:rgba(7,13,26,.88);border-bottom:1px solid #263b5b;backdrop-filter:blur(18px)}
+.brand{font-size:22px;letter-spacing:1.2px}.brand span{color:#60a5fa}
+.nav-right{gap:16px}.nav-cta{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border-radius:9px;padding:10px 16px;background:#2563eb;color:white;font-size:13px;font-weight:800;border:1px solid #5790ff}
+.menu-button{background:#14233b;border:1px solid #30496d;color:#fff;border-radius:9px;padding:9px 12px}
+.public-home{display:block}.public-home a{text-decoration:none}
+.home-wrap{width:min(1160px,90%);margin:0 auto}
+.home-hero{position:relative;min-height:650px;display:grid;grid-template-columns:1.02fr .98fr;align-items:center;gap:54px;padding:72px 0 82px}
+.hero-kicker{display:inline-flex;align-items:center;gap:9px;border:1px solid #31527d;background:#11233d;border-radius:999px;padding:9px 13px;color:#a9c9ff;font-size:11px;font-weight:850;letter-spacing:1.2px;text-transform:uppercase}
+.hero-kicker i{width:7px;height:7px;border-radius:50%;background:#60a5fa;box-shadow:0 0 14px #60a5fa}
+.home-hero h1{font-size:clamp(43px,6.1vw,76px);line-height:1.03;letter-spacing:-3.8px;font-weight:900;margin:25px 0 20px;max-width:700px}
+.home-hero h1 span{display:block;color:#60a5fa}
+.hero-copy{font-size:17px;line-height:1.8;color:#aebdd2;max-width:590px}
+.hero-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:30px}
+.hero-primary,.hero-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 21px;border-radius:10px;font-size:14px;font-weight:800}
+.hero-primary{background:linear-gradient(135deg,#347cf2,#1e58c8);color:white;box-shadow:0 12px 32px #1d5bc744}
+.hero-secondary{border:1px solid #3b5275;background:#0d1a2e;color:#e4edff}
+.hero-note{margin-top:19px;color:#8193ad;font-size:11px}
+.hero-visual{position:relative;min-width:0;padding:22px;border:1px solid #2b4265;border-radius:22px;background:linear-gradient(145deg,#132642,#0b1425 70%);box-shadow:0 35px 90px #0008;overflow:hidden}
+.hero-visual:before{content:"";position:absolute;width:260px;height:260px;right:-100px;top:-120px;border-radius:50%;background:#2563eb33;filter:blur(8px)}
+.visual-top{display:flex;align-items:center;justify-content:space-between;padding:2px 2px 17px;border-bottom:1px solid #2b3e5b;color:#aabbd3;font-size:11px;font-weight:800;letter-spacing:1px}
+.visual-status{display:flex;align-items:center;gap:7px;color:#91d7b5;font-size:10px;letter-spacing:.5px}.visual-status i{width:7px;height:7px;border-radius:50%;background:#55d69a}
+.visual-server{display:flex;align-items:center;gap:12px;padding:20px 0 17px}
+.visual-shield{width:43px;height:43px;display:grid;place-items:center;border-radius:13px;background:#1d4f9b;color:#a8ccff;font-size:21px}
+.visual-server strong{display:block;font-size:14px}.visual-server span{display:block;color:#8498b5;font-size:11px;margin-top:4px}
+.visual-alert{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid #2c527b;background:#102642;border-radius:12px;margin:10px 0}
+.visual-alert-icon{width:29px;height:29px;display:grid;place-items:center;flex:0 0 29px;border-radius:9px;background:#1c4c87;color:#a9ceff;font-weight:900}
+.visual-alert strong{font-size:12px;display:block}.visual-alert p{font-size:10px;color:#9aacc5;margin-top:4px;line-height:1.5}
+.visual-row{display:flex;justify-content:space-between;align-items:center;padding:13px 2px;border-bottom:1px solid #21334d;font-size:11px;color:#a8b8ce}
+.visual-row b{color:#a5e4c1;font-size:10px}
+.visual-bottom{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:16px}
+.visual-stat{padding:12px 9px;border:1px solid #273d5c;border-radius:10px;background:#0d1a2c}
+.visual-stat strong{display:block;font-size:17px;color:#eaf2ff}.visual-stat span{display:block;font-size:9px;color:#8296b2;margin-top:4px}
+.home-proof{border-top:1px solid #1e304b;border-bottom:1px solid #1e304b;background:#0a1424}
+.proof-inner{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:25px 0}
+.proof-item{text-align:center}.proof-item strong{display:block;font-size:14px;color:#e7efff}.proof-item span{display:block;margin-top:5px;font-size:11px;color:#8fa2bd}
+.home-section{padding:92px 0}
+.section-eyebrow{font-size:10px;font-weight:900;letter-spacing:1.7px;color:#70aaff;text-transform:uppercase;margin-bottom:13px}
+.home-section h2{font-size:clamp(30px,4vw,47px);letter-spacing:-1.8px;line-height:1.12;max-width:700px;margin-bottom:14px}
+.section-lead{font-size:15px;color:#9eafc7;line-height:1.8;max-width:670px}
+.feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin-top:34px}
+.feature-card{min-height:205px;padding:23px;border:1px solid #263b5a;border-radius:15px;background:linear-gradient(145deg,#12223a,#0d1728);transition:transform .2s,border-color .2s}
+.feature-card:hover{transform:translateY(-4px);border-color:#4c83d0}
+.feature-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#173967;color:#a9ceff;font-size:19px;margin-bottom:19px}
+.feature-card h3{font-size:16px;margin-bottom:8px}.feature-card p{font-size:12px;line-height:1.7;color:#9eafc7}
+.recovery-band{display:grid;grid-template-columns:1fr .85fr;gap:38px;align-items:center;padding:36px;border:1px solid #2a4770;border-radius:19px;background:linear-gradient(120deg,#10294b,#0d192d)}
+.recovery-steps{display:grid;gap:10px}.recovery-step{display:flex;gap:12px;align-items:center;padding:13px;border:1px solid #2a4263;border-radius:11px;background:#0b1729}
+.recovery-step span{width:26px;height:26px;display:grid;place-items:center;border-radius:8px;background:#1d4d8c;color:#b5d5ff;font-size:11px;font-weight:900}
+.recovery-step strong{font-size:11px}.recovery-step small{display:block;color:#8fa4c0;font-size:10px;margin-top:3px}
+.home-cta{margin:25px 0 80px;padding:48px 25px;text-align:center;border:1px solid #2a4770;border-radius:20px;background:radial-gradient(ellipse at 50% 0,#1b4272,#0d1a2e 72%)}
+.home-cta h2{font-size:clamp(29px,4vw,43px);letter-spacing:-1.5px;margin-bottom:10px}.home-cta p{font-size:13px;color:#a4b6cf;margin-bottom:22px}
+.home-footer{border-top:1px solid #20324c;padding:27px 0 35px;color:#8295af;font-size:11px}
+.home-footer-inner{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}.home-footer strong{color:#e6efff;letter-spacing:.7px}.home-footer-links{display:flex;gap:17px;flex-wrap:wrap}
+#loginScreen{background:var(--bg)}
+.login-screen{min-height:calc(100vh - 76px);padding:35px 20px}
+.login-card,.login-intro{background:#0e192c;border-color:#263b5b}
+@media(max-width:850px){.home-hero{grid-template-columns:1fr;gap:35px;padding:60px 0}.home-hero h1{font-size:clamp(43px,10vw,66px)}.hero-visual{max-width:620px}.feature-grid{grid-template-columns:repeat(2,1fr)}.recovery-band{grid-template-columns:1fr}}
+@media(max-width:560px){.navbar{height:66px;padding:0 5%}.brand{font-size:18px}.nav-right{gap:8px}.nav-cta{padding:9px 11px;font-size:11px}.home-wrap{width:88%}.home-hero{min-height:0;padding:48px 0 55px;gap:29px}.home-hero h1{font-size:45px;letter-spacing:-2.5px}.hero-copy{font-size:14px}.hero-actions{align-items:stretch}.hero-primary,.hero-secondary{flex:1;min-width:135px;font-size:12px;padding:0 13px}.hero-visual{padding:15px;border-radius:16px}.visual-bottom{gap:6px}.visual-stat{padding:10px 7px}.visual-stat strong{font-size:15px}.proof-inner{gap:8px;padding:19px 0}.proof-item strong{font-size:11px}.proof-item span{font-size:9px}.home-section{padding:65px 0}.feature-grid{grid-template-columns:1fr;gap:11px}.feature-card{min-height:0;padding:19px}.recovery-band{padding:22px 17px;gap:23px}.home-cta{padding:36px 18px;margin-bottom:55px}.home-footer-inner{align-items:flex-start;flex-direction:column}}
+@media(prefers-reduced-motion:reduce){.feature-card{transition:none}}
+.holiday-banner,.newyear-countdown,#christmasSnowfall{display:none!important}
+
 </style>
 </head>
 
@@ -1217,6 +1281,8 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 <nav class="navbar">
  <div class="brand">RSS <span>LEAGUE</span></div>
  <div class="nav-right">
+  <a class="nav-cta" href="#publicHome" id="navHomeLink">Home</a>
+  <button class="nav-cta" type="button" id="navDashboardButton">Dashboard</button>
   <select id="languageSelect" class="field" style="width:auto;margin:0;padding:8px">
    <option value="en">English</option>
    <option value="fr">Français</option>
@@ -1257,7 +1323,8 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
  </div>
 
  <p class="muted" style="margin-top:20px">NAVIGATION</p>
- <a class="drawer-link" href="#dashboard">Dashboard</a>
+ <a class="drawer-link" href="#publicHome" id="drawerHomeLink">Home</a>
+ <button class="drawer-link" type="button" id="drawerDashboardButton">Dashboard / Sign in</button>
  <a class="drawer-link" href="#serverSection">Your servers</a>
  <a class="drawer-link" href="#supportSection">Support Centre</a>
  <button id="drawerLogout" class="drawer-link hidden">Logout</button>
@@ -1273,6 +1340,79 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
  <a class="drawer-link" href="/security-transparency.html">Security &amp; Transparency</a>
  <p class="message">RSS League Security · Made by data</p>
 </aside>
+
+
+<section id="publicHome" class="public-home">
+ <div class="home-wrap">
+  <section class="home-hero">
+   <div>
+    <div class="hero-kicker"><i></i> Discord security, built for communities</div>
+    <h1>Your server.<span>Our protection.</span></h1>
+    <p class="hero-copy">Keep your Discord community safer with intelligent moderation, anti-raid protection, security monitoring and server recovery tools — all managed from one place.</p>
+    <div class="hero-actions">
+     <button class="hero-primary" type="button" id="heroDashboardButton">Open security dashboard</button>
+     <a class="hero-secondary" href="https://discord.gg/QEBmSnPQcc" target="_blank" rel="noopener">Visit support server ↗</a>
+    </div>
+    <p class="hero-note">Built for gaming communities, esports teams and growing servers.</p>
+   </div>
+   <div class="hero-visual" aria-label="Illustration of the RSS League Security monitoring dashboard">
+    <div class="visual-top"><span>RSS SECURITY OVERVIEW</span><span class="visual-status"><i></i> PROTECTION ACTIVE</span></div>
+    <div class="visual-server"><div class="visual-shield">⬡</div><div><strong>Community protection</strong><span>Security systems overview</span></div></div>
+    <div class="visual-alert"><div class="visual-alert-icon">✓</div><div><strong>Automated moderation</strong><p>Message filters and spam protection are configured for your server.</p></div></div>
+    <div class="visual-row"><span>Anti-spam monitoring</span><b>ENABLED</b></div>
+    <div class="visual-row"><span>Anti-nuke safeguards</span><b>MONITORING</b></div>
+    <div class="visual-row"><span>Server backup snapshots</span><b>AVAILABLE</b></div>
+    <div class="visual-bottom"><div class="visual-stat"><strong>24/7</strong><span>Monitoring</span></div><div class="visual-stat"><strong>Multi-layer</strong><span>Protection</span></div><div class="visual-stat"><strong>One place</strong><span>To manage</span></div></div>
+   </div>
+  </section>
+ </div>
+ <section class="home-proof"><div class="home-wrap proof-inner">
+  <div class="proof-item"><strong>Security-first design</strong><span>Protection features built around Discord communities</span></div>
+  <div class="proof-item"><strong>Centralised control</strong><span>Manage server settings from the web dashboard</span></div>
+  <div class="proof-item"><strong>Recovery tools</strong><span>Saved structure snapshots for supported recovery</span></div>
+ </div></section>
+ <div class="home-wrap">
+  <section class="home-section" id="homeFeatures">
+   <p class="section-eyebrow">Protection that works together</p>
+   <h2>More control. Fewer security blind spots.</h2>
+   <p class="section-lead">Bring everyday moderation and server security into one system, with tools designed to help your staff respond consistently.</p>
+   <div class="feature-grid">
+    <article class="feature-card"><div class="feature-icon">⌁</div><h3>Anti-nuke protection</h3><p>Monitor destructive bot activity through Discord audit logs and support response workflows when suspicious activity is detected.</p></article>
+    <article class="feature-card"><div class="feature-icon">◈</div><h3>Anti-raid safeguards</h3><p>Help contain suspicious bot joins and reduce disruption during coordinated server attacks.</p></article>
+    <article class="feature-card"><div class="feature-icon">≋</div><h3>Smart AutoMod</h3><p>Configure blocked phrases, link filtering, mention limits and message protection for your community.</p></article>
+    <article class="feature-card"><div class="feature-icon">⛨</div><h3>Spam protection</h3><p>Detect repeated messages and flooding, with configurable safeguards and automatic slowmode support.</p></article>
+    <article class="feature-card"><div class="feature-icon">▤</div><h3>Server backup</h3><p>Keep saved snapshots of supported roles and channels to help restore missing server structure.</p></article>
+    <article class="feature-card"><div class="feature-icon">⌘</div><h3>Moderation dashboard</h3><p>Manage server settings, moderation tools, tickets, staff roles and message templates from one workspace.</p></article>
+   </div>
+  </section>
+  <section class="home-section" id="homeRecovery">
+   <div class="recovery-band">
+    <div><p class="section-eyebrow">Prepared for disruption</p><h2>When a server is hit, recovery matters.</h2><p class="section-lead">RSS League Security can use saved snapshots to recreate supported missing channels and roles. Recovery depends on available snapshots, bot permissions and Discord API limits.</p></div>
+    <div class="recovery-steps">
+     <div class="recovery-step"><span>01</span><div><strong>Save server structure</strong><small>Keep snapshots of supported server resources.</small></div></div>
+     <div class="recovery-step"><span>02</span><div><strong>Detect destructive activity</strong><small>Use security monitoring and audit-log signals.</small></div></div>
+     <div class="recovery-step"><span>03</span><div><strong>Review recovery options</strong><small>Restore supported structure with the required permissions.</small></div></div>
+    </div>
+   </div>
+  </section>
+  <section class="home-section" id="homeDashboard">
+   <p class="section-eyebrow">One control centre</p><h2>Your server tools, in one dashboard.</h2>
+   <p class="section-lead">Choose a server, review its protection settings and manage the tools your team uses every day.</p>
+   <div class="feature-grid">
+    <article class="feature-card"><div class="feature-icon">◎</div><h3>Server overview</h3><p>See your server configuration and protection status at a glance.</p></article>
+    <article class="feature-card"><div class="feature-icon">⚙</div><h3>Custom configuration</h3><p>Adjust filters, prefixes, channels, staff roles and ticket settings per server.</p></article>
+    <article class="feature-card"><div class="feature-icon">▣</div><h3>Community tools</h3><p>Build reusable messages, configure custom commands and manage support workflows.</p></article>
+   </div>
+  </section>
+  <section class="home-cta">
+   <p class="section-eyebrow">Take control of your server</p>
+   <h2>Give your community a stronger layer of protection.</h2>
+   <p>Open the dashboard to configure RSS League Security for your Discord server.</p>
+   <button class="hero-primary" type="button" id="bottomDashboardButton">Open dashboard</button>
+  </section>
+ </div>
+ <footer class="home-footer"><div class="home-wrap home-footer-inner"><strong>RSS LEAGUE SECURITY</strong><div class="home-footer-links"><a href="https://discord.gg/QEBmSnPQcc" target="_blank" rel="noopener">Support</a><a href="/security-transparency.html">Security &amp; Transparency</a><a href="https://www.youtube.com/@rss-league-bot73" target="_blank" rel="noopener">YouTube</a></div><span>© 2026 RSS League Security · Made by data</span></div></footer>
+</section>
 
 <section id="loginScreen" class="login-screen">
  <div class="login-layout">
@@ -2019,6 +2159,7 @@ function guildIcon(server){
 }
 
 function showLogin(message){
+ $("publicHome").classList.add("hidden");
  $("dashboard").classList.add("hidden");
  $("loginScreen").classList.remove("hidden");
  $("loginMessage").textContent=message;
@@ -3663,6 +3804,15 @@ $("drawerLogout").onclick=logout;
 
 /* BUTTONS */
 $("retryBtn").onclick=startDashboard;
+function openDashboardLogin(){
+ closeDrawer();
+ showLogin("Please log in with Discord to manage your servers.");
+ document.getElementById("loginScreen").scrollIntoView({behavior:"smooth",block:"start"});
+}
+["navDashboardButton","drawerDashboardButton","heroDashboardButton","bottomDashboardButton"].forEach(id=>{
+ const button=document.getElementById(id);
+ if(button)button.addEventListener("click",openDashboardLogin);
+});
 $("refreshServersBtn").onclick=loadServers;
 $("refreshTicketsBtn").onclick=loadSupportTickets;
 $("saveProfileBtn").onclick=saveProfile;
