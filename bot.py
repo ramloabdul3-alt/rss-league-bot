@@ -905,6 +905,9 @@ def build_server_snapshot(guild):
         "guild": {
             "id": int(guild.id),
             "name": str(guild.name),
+            # Keep the previous CDN asset URL so the original icon can be fetched
+            # after the live server icon has been changed.
+            "icon_url": str(guild.icon.url) if guild.icon else None,
             "owner_id": int(guild.owner_id),
             "description": getattr(guild, "description", None),
             "verification_level": enum_value(getattr(guild, "verification_level", None)),
@@ -4593,8 +4596,43 @@ async def restore_saved_server_structure(guild):
     if not guild.me or not guild.me.guild_permissions.manage_roles or not guild.me.guild_permissions.manage_channels:
         return {"error": "RSS League Security needs Manage Roles and Manage Channels to restore the saved structure."}
 
+    # Restore the server identity from the same pre-incident snapshot.
+    saved_guild = snapshot.get("guild") or {}
+    identity_failed = []
+    edit_kwargs = {}
+    saved_name = str(saved_guild.get("name") or "").strip()
+    if saved_name and saved_name != guild.name:
+        edit_kwargs["name"] = saved_name[:100]
+    saved_icon_url = saved_guild.get("icon_url")
+    try:
+        if saved_icon_url:
+            timeout = aiohttp.ClientTimeout(total=20)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.get(saved_icon_url, allow_redirects=False) as response:
+                    if response.status != 200:
+                        raise ValueError(f"Saved icon could not be fetched (HTTP {response.status})")
+                    content_type = (response.headers.get("Content-Type") or "").split(";", 1)[0].lower()
+                    if content_type not in {"image/png", "image/jpeg", "image/webp", "image/gif"}:
+                        raise ValueError("Saved icon URL did not return a supported image")
+                    icon_bytes = await response.content.read(8 * 1024 * 1024 + 1)
+                    if not icon_bytes or len(icon_bytes) > 8 * 1024 * 1024:
+                        raise ValueError("Saved icon is empty or exceeds the recovery size limit")
+                    edit_kwargs["icon"] = icon_bytes
+        elif "icon_url" in saved_guild and guild.icon is not None:
+            # The snapshot recorded that the server had no custom icon.
+            edit_kwargs["icon"] = None
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
+        identity_failed.append(f"icon: {str(exc)[:160]}")
+
+    if edit_kwargs:
+        try:
+            await guild.edit(**edit_kwargs, reason="RSS League Security restore saved server identity")
+        except (discord.Forbidden, discord.HTTPException, TypeError, ValueError) as exc:
+            identity_failed.append(f"server identity: {str(exc)[:160]}")
+
     role_map = {}
     created_roles = created_channels = failed = skipped = 0
+    failed += len(identity_failed)
     for item in snapshot.get("roles", []):
         if item.get("managed"):
             continue
@@ -4708,7 +4746,7 @@ async def restore_saved_server_structure(guild):
                 await channel.edit(category=category, reason="RSS League Security restore saved category placement")
         except (discord.Forbidden, discord.HTTPException):
             failed += 1
-    return {"roles": created_roles, "channels": created_channels, "failed": failed, "skipped": skipped}
+    return {"roles": created_roles, "channels": created_channels, "failed": failed, "skipped": skipped, "identity_failed": identity_failed}
 
 
 class RaidRecoveryView(discord.ui.View):
