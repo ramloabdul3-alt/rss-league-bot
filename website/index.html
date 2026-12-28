@@ -228,12 +228,12 @@ img{display:block;max-width:100%}
     <h2 class="section-title">Detect it.<br>Contain it.<br><em>Rebuild what you can.</em></h2>
     <p class="section-intro">A destructive incident needs a clear response. This animated example shows the intended sequence when anti-nuke protection is enabled and the bot still has the required Discord permissions.</p>
     <div class="response-flow" id="responseFlow" aria-live="polite">
-     <div class="flow-step active"><span class="flow-no">01</span><div><strong>Destructive activity detected</strong><small>Audit events are checked for suspicious changes.</small></div><span class="flow-state">DETECTED</span></div>
-     <div class="flow-step"><span class="flow-no">02</span><div><strong>Offending account sanctioned</strong><small>Ban or containment action, where permissions allow.</small></div><span class="flow-state">QUEUED</span></div>
-     <div class="flow-step"><span class="flow-no">03</span><div><strong>Staff are notified</strong><small>The incident is recorded for server staff.</small></div><span class="flow-state">QUEUED</span></div>
-     <div class="flow-step"><span class="flow-no">04</span><div><strong>Saved structure is restored</strong><small>Supported missing channels, categories and roles are rebuilt from a snapshot.</small></div><span class="flow-state">QUEUED</span></div>
+     <div class="flow-step active"><span class="flow-no">01</span><div><strong>Nuke activity detected</strong><small>Audit events are checked for destructive server changes.</small></div><span class="flow-state">DETECTED</span></div>
+     <div class="flow-step"><span class="flow-no">02</span><div><strong>Attacking bot or account banned</strong><small>The actor is banned when it can be identified and Discord permissions allow it.</small></div><span class="flow-state">QUEUED</span></div>
+     <div class="flow-step"><span class="flow-no">03</span><div><strong>Further destructive changes contained</strong><small>Follow-up actions are blocked where possible, and staff are alerted.</small></div><span class="flow-state">QUEUED</span></div>
+     <div class="flow-step"><span class="flow-no">04</span><div><strong>Saved server structure restored</strong><small>Missing channels, categories and roles in the snapshot are rebuilt.</small></div><span class="flow-state">QUEUED</span></div>
     </div>
-    <div class="flow-controls"><p class="flow-disclaimer">Illustrative flow, not a guarantee. Results depend on role hierarchy, Discord permissions, audit-log access and the contents of the available backup.</p><button class="replay-button" id="replayResponse" type="button">REPLAY SEQUENCE ↻</button></div>
+    <div class="flow-controls"><p class="flow-disclaimer">Illustrative flow, not a guarantee. Results depend on role hierarchy, Discord permissions, audit-log access and snapshot contents. Deleted messages, ownership and unsaved resources cannot be restored.</p><button class="replay-button" id="replayResponse" type="button">REPLAY SEQUENCE ↻</button></div>
    </div>
   </div>
  </section>
@@ -289,7 +289,7 @@ img{display:block;max-width:100%}
  }
 
  const steps=[...document.querySelectorAll(".flow-step")];
- const states=["DETECTED","SANCTIONED","STAFF ALERTED","RESTORED"];
+ const states=["DETECTED","BANNED","CONTAINED","RESTORED"];
  let current=0,timer=null;
  function activate(index){
   current=index%steps.length;
