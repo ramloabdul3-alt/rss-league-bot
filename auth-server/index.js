@@ -1022,7 +1022,7 @@ app.get("/auth/discord/callback", async (req, res) => {
           );
         }
 
-        res.redirect(WEBSITE_URL);
+        res.redirect(`${WEBSITE_URL}/dashboard.html`);
       });
     });
 
