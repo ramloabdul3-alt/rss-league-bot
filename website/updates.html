@@ -28,6 +28,20 @@ footer{max-width:900px;margin:50px auto 25px;padding:0 22px;color:var(--muted);f
 <h1>Release notes</h1>
 <p class="intro">Feature announcements, improvements and important changes to RSS League Security.</p>
 <article>
+<div class="meta">29 December 2026 · Server profiles</div>
+<h2>Server type selection</h2>
+<p>RSS League Security now starts by asking each server owner what kind of community they run. The owner receives a private Discord DM and chooses one of three profiles.</p>
+<h3>Available profiles</h3>
+<ul>
+<li><strong>League:</strong> publishes league team registration, team-manager permissions, player signing and release, offers, demands and rosters.</li>
+<li><strong>Club:</strong> publishes a separate club workflow for squad creation, squad membership and player-trial announcements. League signing commands are hidden.</li>
+<li><strong>Support Server:</strong> keeps the normal security and support features while hiding league and club management commands.</li>
+</ul>
+<h3>Change the profile</h3>
+<p>The server owner can DM the bot <strong>change server type</strong> at any time and select a new profile. The bot then republishes the matching server-specific slash commands.</p>
+<div class="note">The selected profile is stored separately for each Discord server. Product-specific slash commands are published only to servers using the matching profile.</div>
+</article>
+<article>
 <div class="meta">29 December 2026 · Feature rollout</div>
 <h2>Team Sign — team and roster management</h2>
 <p>Team Sign introduces team registration and player roster tools for Discord communities. Server owners and server managers configure the feature; team managers can manage the teams assigned to them.</p>
