@@ -5970,16 +5970,18 @@ async def send_shutdown_notice_to_all_server_owners():
 
 
 async def run_shutdown_announcement_and_timer():
-    """Send the shutdown notice to owners but leave the bot running."""
+    """Send shutdown notices, then close the bot after every owner was processed."""
     try:
         await send_shutdown_notice_to_all_server_owners()
-        log.info(
-            "Shutdown notices processed. Bot will remain online until the host is stopped manually."
-        )
     except asyncio.CancelledError:
         raise
     except Exception:
-        log.exception("Shutdown announcement failed. The bot will remain online.")
+        log.exception("Shutdown announcement run ended with an unexpected error.")
+    finally:
+        # All owners have either received a DM or had a delivery failure recorded.
+        # Close the Discord client so the bot goes offline after the notice run.
+        log.warning("Shutdown notice run finished. Closing RSS League Security.")
+        await bot.close()
 
 
 async def find_bot_inviter(guild):
