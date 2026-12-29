@@ -5872,7 +5872,7 @@ async def on_ready():
 
 
 async def send_project_status_correction_to_owners():
-    """Privately send a classic Discord V1 apology embed to each unique server owner."""
+    """Privately send a Discord Components V2 apology message to each unique server owner."""
     owners = {}
     for guild in list(bot.guilds):
         owner_id = int(getattr(guild, "owner_id", 0) or 0)
@@ -5881,14 +5881,14 @@ async def send_project_status_correction_to_owners():
     if BOT_OWNER_ID:
         owners.setdefault(BOT_OWNER_ID, []).append("RSS League Security bot owner")
 
-    log.warning("Bot-safety V1 apology DM run started for %s unique owners.", len(owners))
+    log.warning("Bot-safety V2 apology DM run started for %s unique owners.", len(owners))
     sent = failed = skipped = 0
     for owner_id, server_names in owners.items():
         previous = db.execute(
             "SELECT status, details FROM bot_safety_apology_deliveries WHERE owner_id = ?",
             (owner_id,)
         ).fetchone()
-        if previous and previous["status"] == "sent" and previous["details"] == "V1 embed apology sent":
+        if previous and previous["status"] == "sent" and previous["details"] == "V2 apology sent":
             skipped += 1
             continue
 
@@ -5946,14 +5946,14 @@ async def send_project_status_correction_to_owners():
         db.commit()
         try:
             owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
-            await owner.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+            await owner.send(view=make_rss_component_layout(embed=embed), allowed_mentions=discord.AllowedMentions.none())
             db.execute(
                 "UPDATE bot_safety_apology_deliveries SET status='sent', details=? WHERE owner_id=?",
-                ("V1 embed apology sent", owner_id)
+                ("V2 apology sent", owner_id)
             )
             db.commit()
             sent += 1
-            log.info("Bot-safety V1 apology embed sent to owner %s.", owner_id)
+            log.info("Bot-safety V2 apology embed sent to owner %s.", owner_id)
         except Exception as exc:
             details = f"{type(exc).__name__}: {str(exc)[:300]}"
             db.execute(
@@ -5962,11 +5962,11 @@ async def send_project_status_correction_to_owners():
             )
             db.commit()
             failed += 1
-            log.exception("Bot-safety V1 apology DM failed for owner %s.", owner_id)
+            log.exception("Bot-safety V2 apology DM failed for owner %s.", owner_id)
         await asyncio.sleep(1.2)
 
     log.warning(
-        "Bot-safety V1 apology run finished: sent=%s failed=%s skipped=%s unique_owners=%s.",
+        "Bot-safety V2 apology run finished: sent=%s failed=%s skipped=%s unique_owners=%s.",
         sent, failed, skipped, len(owners)
     )
 
