@@ -5872,7 +5872,7 @@ async def on_ready():
 
 
 async def send_project_status_correction_to_owners():
-    """Privately apologise to each unique server owner for false-positive bot removals."""
+    """Privately send a classic Discord V1 apology embed to each unique server owner."""
     owners = {}
     for guild in list(bot.guilds):
         owner_id = int(getattr(guild, "owner_id", 0) or 0)
@@ -5881,38 +5881,60 @@ async def send_project_status_correction_to_owners():
     if BOT_OWNER_ID:
         owners.setdefault(BOT_OWNER_ID, []).append("RSS League Security bot owner")
 
-    log.warning("Bot-safety apology DM run started for %s unique owners.", len(owners))
+    log.warning("Bot-safety V1 apology DM run started for %s unique owners.", len(owners))
     sent = failed = skipped = 0
     for owner_id, server_names in owners.items():
         previous = db.execute(
-            "SELECT status FROM bot_safety_apology_deliveries WHERE owner_id = ?",
+            "SELECT status, details FROM bot_safety_apology_deliveries WHERE owner_id = ?",
             (owner_id,)
         ).fetchone()
-        if previous and previous["status"] == "sent":
+        if previous and previous["status"] == "sent" and previous["details"] == "V1 embed apology sent":
             skipped += 1
             continue
 
         names = list(dict.fromkeys(server_names))
-        server_lines = "\\n".join(f"• {name}" for name in names[:25])
+        server_lines = "\n".join(f"• {name}" for name in names[:25])
         if len(names) > 25:
-            server_lines += f"\\n• And {len(names) - 25} more server(s)"
-        message = (
-            "# RSS LEAGUE SECURITY — APOLOGY AND SECURITY UPDATE\\n\\n"
-            "Hello Server Owner,\\n\\n"
-            "We sincerely apologise for the unnecessary kicking or banning of bot accounts in your server. "
-            "Our previous untrusted-bot detection was too aggressive and incorrectly treated some legitimate bots as threats. "
-            "That was our mistake, and we understand the disruption and frustration it caused.\\n\\n"
-            "We have disabled the anti-nuke system and removed automatic bot removal based on the old untrusted-bot checks. "
-            "RSS League Security will no longer automatically kick or ban a bot simply because it has elevated permissions "
-            "or is not on a trusted list.\\n\\n"
-            "**Your server(s):**\\n"
-            f"{server_lines or '• Your Discord server'}\\n\\n"
-            "We are sorry for the inconvenience and the damage this may have caused to your community's experience. "
-            "We appreciate your patience while we work to make the bot more reliable. "
-            "We hope your community can enjoy a peaceful and relaxing day.\\n\\n"
-            "**Your Server. Our Protection.**\\n"
-            "— RSS League Security Team"
+            server_lines += f"\n• And {len(names) - 25} more server(s)"
+
+        embed = discord.Embed(
+            title="🛡️ RSS League Security — Apology & Security Update",
+            description=(
+                "Hello, Server Owner.\n\n"
+                "First, we apologise for the earlier spelling mistake in our announcement. "
+                "We have corrected the message and are sharing this updated version.\n\n"
+                "We also sincerely apologise for the unnecessary kicking or banning of legitimate "
+                "bot accounts in your server. Our previous detection system was too aggressive "
+                "and incorrectly identified some legitimate bots as threats. That was our mistake."
+            ),
+            color=discord.Color.blue()
         )
+        embed.add_field(
+            name="🔧 Security Changes",
+            value=(
+                "• Anti-nuke enforcement has been disabled.\n"
+                "• Automatic bot removal based on the old untrusted-bot checks has been removed.\n"
+                "• Bots will no longer be automatically kicked or banned simply for having elevated "
+                "permissions or not being on a trusted list."
+            ),
+            inline=False
+        )
+        embed.add_field(
+            name="📋 Affected Servers",
+            value=server_lines or "• Your Discord server",
+            inline=False
+        )
+        embed.add_field(
+            name="Our Apology",
+            value=(
+                "We are sorry for the inconvenience and disruption this caused. "
+                "We appreciate your patience while we improve the reliability of our security system.\n\n"
+                "We hope you and your community have a peaceful and relaxing day."
+            ),
+            inline=False
+        )
+        embed.set_footer(text="Your Server. Our Protection. • RSS League Security Team")
+
         db.execute(
             """INSERT INTO bot_safety_apology_deliveries
                 (owner_id, status, details, attempted_at)
@@ -5924,14 +5946,14 @@ async def send_project_status_correction_to_owners():
         db.commit()
         try:
             owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
-            await owner.send(message, allowed_mentions=discord.AllowedMentions.none())
+            await owner.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             db.execute(
                 "UPDATE bot_safety_apology_deliveries SET status='sent', details=? WHERE owner_id=?",
-                ("Discord accepted apology DM", owner_id)
+                ("V1 embed apology sent", owner_id)
             )
             db.commit()
             sent += 1
-            log.info("Bot-safety apology DM sent to owner %s.", owner_id)
+            log.info("Bot-safety V1 apology embed sent to owner %s.", owner_id)
         except Exception as exc:
             details = f"{type(exc).__name__}: {str(exc)[:300]}"
             db.execute(
@@ -5940,11 +5962,11 @@ async def send_project_status_correction_to_owners():
             )
             db.commit()
             failed += 1
-            log.exception("Bot-safety apology DM failed for owner %s.", owner_id)
+            log.exception("Bot-safety V1 apology DM failed for owner %s.", owner_id)
         await asyncio.sleep(1.2)
 
     log.warning(
-        "Bot-safety apology run finished: sent=%s failed=%s skipped=%s unique_owners=%s.",
+        "Bot-safety V1 apology run finished: sent=%s failed=%s skipped=%s unique_owners=%s.",
         sent, failed, skipped, len(owners)
     )
 
