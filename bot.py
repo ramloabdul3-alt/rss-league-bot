@@ -5893,7 +5893,7 @@ PRODUCT_COMMAND_NAMES = (
     "setup-team-sign", "team", "team-manager-add", "team-manager-remove",
     "sign", "release", "offer", "demand", "roster", "panel", "cmds", "club"
 )
-LEAGUE_COMMAND_NAMES = PRODUCT_COMMAND_NAMES[:-1]
+LEAGUE_COMMAND_NAMES = (\n    'setup-team-sign', 'team', 'team-manager-add', 'team-manager-remove',\n    'sign', 'release', 'offer', 'demand', 'roster', 'panel', 'cmds'\n)
 CLUB_COMMAND_NAMES = ("club", "club-setup", "club-squad-create", "club-squad-add", "club-squad-remove", "club-squad-list", "club-trial")
 
 
