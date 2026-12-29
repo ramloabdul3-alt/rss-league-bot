@@ -5894,7 +5894,7 @@ PRODUCT_COMMAND_NAMES = (
     "sign", "release", "offer", "demand", "roster", "panel", "cmds", "club"
 )
 LEAGUE_COMMAND_NAMES = PRODUCT_COMMAND_NAMES[:-1]
-CLUB_COMMAND_NAMES = ("club",)
+CLUB_COMMAND_NAMES = ("club", "club-setup", "club-squad-create", "club-squad-add", "club-squad-remove", "club-squad-list", "club-trial")
 
 
 def get_guild_product_type(guild_id):
@@ -6491,6 +6491,43 @@ async def club_trial(ctx, squad: str, details: str):
     except discord.HTTPException:
         await ctx.send("I couldn't publish the trial notice. Check my channel permissions.", ephemeral=bool(ctx.interaction)); return
     await ctx.send(f"Trial notice published in {channel.mention}.", ephemeral=bool(ctx.interaction))
+
+
+# Explicit top-level aliases keep every club action available as a slash command.
+@bot.hybrid_command(name="club-setup", description="Configure club announcements and manager role.")
+@commands.guild_only()
+async def club_setup_alias(ctx, announcement_channel: discord.TextChannel, manager_role: discord.Role):
+    await club_setup.callback(ctx, announcement_channel, manager_role)
+
+
+@bot.hybrid_command(name="club-squad-create", description="Create a club squad.")
+@commands.guild_only()
+async def club_squad_create_alias(ctx, name: str):
+    await club_squad_create.callback(ctx, name)
+
+
+@bot.hybrid_command(name="club-squad-add", description="Add a player to a club squad.")
+@commands.guild_only()
+async def club_squad_add_alias(ctx, squad: str, player: discord.Member):
+    await club_squad_add.callback(ctx, squad, player)
+
+
+@bot.hybrid_command(name="club-squad-remove", description="Remove a player from a club squad.")
+@commands.guild_only()
+async def club_squad_remove_alias(ctx, squad: str, player: discord.Member):
+    await club_squad_remove.callback(ctx, squad, player)
+
+
+@bot.hybrid_command(name="club-squad-list", description="List club squads.")
+@commands.guild_only()
+async def club_squad_list_alias(ctx):
+    await club_squad_list.callback(ctx)
+
+
+@bot.hybrid_command(name="club-trial", description="Publish a club trial announcement.")
+@commands.guild_only()
+async def club_trial_alias(ctx, squad: str, details: str):
+    await club_trial.callback(ctx, squad, details)
 
 
 async def send_team_sign_update_to_owners():
@@ -10374,7 +10411,7 @@ async def on_message(message):
             if invoked_name in set(LEAGUE_COMMAND_NAMES) and selected_type != "league":
                 await message.channel.send("This command is hidden unless this server is configured as a League. The server owner can DM me: change server type.")
                 return
-            if invoked_name == "club" and selected_type != "club":
+            if invoked_name in set(CLUB_COMMAND_NAMES) and selected_type != "club":
                 await message.channel.send("Club commands are hidden unless this server is configured as a Club. The server owner can DM me: change server type.")
                 return
             custom = db.execute(
