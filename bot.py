@@ -378,6 +378,7 @@ DEFAULT_SETTINGS = {
     "automod_exempt_role_ids": [],
     "automod_exempt_channel_ids": [],
     "allowed_link_channels": [],
+    "allowed_link_domains": [],
     "modlog_channel": None,
     "report_channel_id": None,
     "report_mode": "slash",
@@ -426,11 +427,21 @@ LINK_PATTERN = re.compile(
 )
 
 MEDIA_LINK_HOSTS = (
-    "tenor.com", "giphy.com",
-    "media.discordapp.net", "cdn.discordapp.com"
+    "tenor.com", "media.tenor.com", "giphy.com", "media.giphy.com",
+    "media.discordapp.net", "cdn.discordapp.com",
+    "images-ext-1.discordapp.net", "images-ext-2.discordapp.net"
 )
 
-def contains_blocked_link(content):
+
+def is_allowed_link_domain(host, domains):
+    host = (host or "").lower().removeprefix("www.").rstrip(".")
+    for domain in domains if isinstance(domains, (list, tuple, set)) else []:
+        clean = str(domain or "").lower().strip().removeprefix("https://").removeprefix("http://").removeprefix("www.").split("/")[0].split(":")[0].rstrip(".")
+        if clean and (host == clean or host.endswith("." + clean)):
+            return True
+    return False
+
+def contains_blocked_link(content, allowed_domains=None):
     for match in LINK_PATTERN.finditer(content or ""):
         candidate = match.group(0).rstrip(".,!?;:)]}>")
         parsed = urlsplit(
@@ -441,17 +452,13 @@ def contains_blocked_link(content):
         if not host:
             continue
 
-        # Discord Nitro gift URLs are legitimate gift-redemption links, not
-        # ordinary promotional/invite links. Never remove them as link spam.
-        if host == "discord.gift":
-            continue
-        if host == "discord.com" and parsed.path.lower().startswith("/gifts/"):
-            continue
-
+        # GIF picker media can be proxied through Discord image CDN hosts.
         if any(host == domain or host.endswith("." + domain)
                for domain in MEDIA_LINK_HOSTS):
             continue
-        if parsed.path.lower().endswith(".gif"):
+        if is_allowed_link_domain(host, allowed_domains or []):
+            continue
+        if parsed.path.lower().endswith((".gif", ".gifv")):
             continue
         return True
     return False
@@ -3225,6 +3232,18 @@ async def api_update_settings(request):
             elif key == "ticket_category_id":
                 if isinstance(channel, discord.CategoryChannel):
                     config[key] = item_id
+
+        elif key == "allowed_link_domains":
+            if isinstance(value, list) and len(value) <= 100:
+                clean_domains = []
+                seen_domains = set()
+                for item in value:
+                    domain = str(item or "").strip().lower()
+                    domain = re.sub(r"^https?://", "", domain).removeprefix("www.").split("/")[0].split(":")[0].rstrip(".")
+                    if domain and len(domain) <= 253 and re.fullmatch(r"[a-z0-9][a-z0-9.-]*[a-z0-9]", domain) and domain not in seen_domains:
+                        clean_domains.append(domain)
+                        seen_domains.add(domain)
+                config["allowed_link_domains"] = clean_domains
 
         elif key in (
             "allowed_link_channels",
@@ -8037,41 +8056,27 @@ async def warn_for_automod(message, reason, custom_message=None, matched_word=No
         response = response[:1800]
     else:
         response = "Your message was removed because it contains a word or phrase that is not allowed in this server."
-    notice = (
-        f"## RSS League Security • AutoMod\\n"
-        f"{message.author.mention}, your message was removed.\\n\\n"
-        f"**Reason:** {reason}\\n"
-        f"**Channel:** {message.channel.mention}\\n"
-        f"{response}"
+    notice_embed = discord.Embed(
+        title="Message blocked",
+        description=f"{message.author.mention}, AutoMod removed a message that did not meet the server rules.",
+        colour=discord.Colour.from_rgb(242, 200, 121)
     )
+    notice_embed.add_field(name="REASON", value=reason[:1024], inline=True)
+    notice_embed.add_field(name="CHANNEL", value=message.channel.mention, inline=True)
+    notice_embed.add_field(name="SERVER RULE", value=response[:1024], inline=False)
+    notice_embed.set_author(name="RSS LEAGUE SECURITY  /  AUTOMOD")
+    notice_embed.set_footer(text="Configured by server management")
     try:
-        await message.channel.send(
-            view=RSSComponentLayout(
-                content=notice,
-                embed=discord.Embed(
-                    colour=discord.Colour.from_rgb(242, 200, 121)
-                )
-            ),
-            delete_after=12,
-            allowed_mentions=discord.AllowedMentions.none()
-        )
+        await message.channel.send(view=RSSComponentLayout(embed=notice_embed), delete_after=12, allowed_mentions=discord.AllowedMentions.none())
     except discord.HTTPException:
         log.debug("Could not post AutoMod notice in %s", message.channel.id)
     try:
-        await message.author.send(
-            view=RSSComponentLayout(
-                content=(
-                    f"## RSS League Security • AutoMod\\n"
-                    f"Your message in **{message.guild.name}** was removed.\\n\\n"
-                    f"**Reason:** {reason}\\n{response}"
-                ),
-                embed=discord.Embed(
-                    colour=discord.Colour.from_rgb(242, 200, 121)
-                )
-            )
-        )
-    except discord.HTTPException:
-        pass
+        dm_embed = discord.Embed(title="Your message was removed", description=f"Your message in **{message.guild.name}** was removed by AutoMod.", colour=discord.Colour.from_rgb(242, 200, 121))
+        dm_embed.add_field(name="REASON", value=reason[:1024], inline=False)
+        dm_embed.add_field(name="SERVER RULE", value=response[:1024], inline=False)
+        dm_embed.set_author(name="RSS LEAGUE SECURITY  /  AUTOMOD")
+        dm_embed.set_footer(text=f"Channel: #{message.channel.name}")
+        await message.author.send(view=RSSComponentLayout(embed=dm_embed))
     await send_modlog(message.guild, "AutoMod Action",
         f"Member: {message.author.mention}\nChannel: {message.channel.mention}\nRule: {matched_word or reason}\nAction: Message deleted")
 
@@ -9192,7 +9197,7 @@ async def on_message(message):
             blocked_link = (
                 config.get("block_links", True)
                 and str(message.channel.id) not in allowed
-                and contains_blocked_link(message.content or "")
+                and contains_blocked_link(message.content or "", config.get("allowed_link_domains", []))
             )
             blocked_rule = find_blocked_phrase(
                 message.content or "",
