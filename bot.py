@@ -5818,6 +5818,381 @@ async def owner_command_error(ctx, error):
         pass
 
 
+
+
+# =====================================================
+# TEAM SIGN — TEAM / ROSTER MANAGEMENT
+# =====================================================
+
+db.executescript("""
+CREATE TABLE IF NOT EXISTS team_sign_config (
+    guild_id INTEGER PRIMARY KEY, sign_channel_id INTEGER,
+    default_manager_role_id INTEGER, roster_limit INTEGER NOT NULL DEFAULT 25,
+    enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS league_teams (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id INTEGER NOT NULL,
+    name TEXT NOT NULL, name_key TEXT NOT NULL, created_by INTEGER NOT NULL,
+    created_at TEXT NOT NULL, UNIQUE(guild_id, name_key)
+);
+CREATE TABLE IF NOT EXISTS league_team_manager_roles (
+    team_id INTEGER NOT NULL, role_id INTEGER NOT NULL, added_by INTEGER NOT NULL,
+    added_at TEXT NOT NULL, PRIMARY KEY(team_id, role_id),
+    FOREIGN KEY(team_id) REFERENCES league_teams(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS league_team_roster (
+    team_id INTEGER NOT NULL, player_id INTEGER NOT NULL, signed_by INTEGER NOT NULL,
+    signed_at TEXT NOT NULL, PRIMARY KEY(team_id, player_id),
+    FOREIGN KEY(team_id) REFERENCES league_teams(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS league_team_transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id INTEGER NOT NULL,
+    team_id INTEGER, player_id INTEGER NOT NULL, actor_id INTEGER NOT NULL,
+    transaction_type TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'completed',
+    details TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS team_sign_update_deliveries (
+    owner_id INTEGER PRIMARY KEY, status TEXT NOT NULL DEFAULT 'pending',
+    details TEXT NOT NULL DEFAULT '', attempted_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_league_roster_team ON league_team_roster(team_id);
+CREATE INDEX IF NOT EXISTS idx_league_transactions_guild ON league_team_transactions(guild_id, created_at DESC);
+""")
+db.commit()
+
+
+def team_sign_config_for(guild_id):
+    return db.execute("SELECT * FROM team_sign_config WHERE guild_id = ?", (int(guild_id),)).fetchone()
+
+
+def team_sign_find_team(guild_id, team_name):
+    key = " ".join(str(team_name or "").strip().casefold().split())
+    if not key:
+        return None
+    return db.execute(
+        "SELECT * FROM league_teams WHERE guild_id = ? AND name_key = ?",
+        (int(guild_id), key)
+    ).fetchone()
+
+
+def team_sign_server_manager(member):
+    return bool(member and (
+        member.id == member.guild.owner_id or
+        member.guild_permissions.administrator or
+        member.guild_permissions.manage_guild
+    ))
+
+
+def team_sign_team_manager(member, team_id):
+    if team_sign_server_manager(member):
+        return True
+    role_ids = {
+        int(row["role_id"]) for row in db.execute(
+            "SELECT role_id FROM league_team_manager_roles WHERE team_id = ?", (int(team_id),)
+        ).fetchall()
+    }
+    return any(role.id in role_ids for role in getattr(member, "roles", []))
+
+
+def team_sign_embed(title, description, colour=None):
+    embed = discord.Embed(
+        title=title, description=description,
+        colour=colour or discord.Colour.from_rgb(37, 99, 235),
+        timestamp=discord.utils.utcnow()
+    )
+    embed.set_footer(text="RSS League Security • Team Management")
+    return embed
+
+
+async def team_sign_announce(guild, embed):
+    config = team_sign_config_for(guild.id)
+    channel = guild.get_channel(int(config["sign_channel_id"])) if config and config["sign_channel_id"] else None
+    if not isinstance(channel, discord.TextChannel):
+        return False
+    if not channel.permissions_for(guild.me).send_messages:
+        return False
+    try:
+        await channel.send(
+            view=make_rss_component_layout(embed=embed),
+            allowed_mentions=discord.AllowedMentions.none()
+        )
+        return True
+    except discord.HTTPException:
+        log.exception("Team signing announcement failed in guild %s", guild.id)
+        return False
+
+
+@bot.hybrid_command(name="setup-team-sign", description="Configure team signing for this server.")
+@commands.guild_only()
+@commands.has_guild_permissions(manage_guild=True)
+@app_commands.describe(sign_channel="Channel for signing announcements", manager_role="Default team-manager role", roster_limit="Maximum players per team")
+async def setup_team_sign(ctx, sign_channel: discord.TextChannel, manager_role: discord.Role, roster_limit: app_commands.Range[int, 1, 100] = 25):
+    if manager_role.is_default() or manager_role.managed:
+        await ctx.send("Choose a normal server role for team managers.", ephemeral=bool(ctx.interaction))
+        return
+    perms = sign_channel.permissions_for(ctx.guild.me)
+    if not (perms.view_channel and perms.send_messages):
+        await ctx.send("I need View Channel and Send Messages in the signing channel.", ephemeral=bool(ctx.interaction))
+        return
+    db.execute("""
+        INSERT INTO team_sign_config (guild_id, sign_channel_id, default_manager_role_id, roster_limit, enabled, updated_at)
+        VALUES (?, ?, ?, ?, 1, ?)
+        ON CONFLICT(guild_id) DO UPDATE SET sign_channel_id=excluded.sign_channel_id,
+        default_manager_role_id=excluded.default_manager_role_id, roster_limit=excluded.roster_limit,
+        enabled=1, updated_at=excluded.updated_at
+    """, (ctx.guild.id, sign_channel.id, manager_role.id, int(roster_limit), discord.utils.utcnow().isoformat()))
+    db.commit()
+    embed = team_sign_embed(
+        "Team Sign Setup Complete",
+        f"**Signing channel:** {sign_channel.mention}\n**Default manager role:** {manager_role.mention}\n"
+        f"**Roster limit:** {roster_limit}\n\nNext, register teams with /team add."
+    )
+    await ctx.send(view=make_rss_component_layout(embed=embed), ephemeral=bool(ctx.interaction))
+
+
+@bot.hybrid_group(name="team", invoke_without_command=True, description="Manage teams and team managers.")
+@commands.guild_only()
+async def team_sign_group(ctx):
+    embed = team_sign_embed(
+        "Team Management",
+        "/team add — Register a team\n/team remove — Remove a team\n/team list — List teams\n"
+        "/team manager add — Assign a team-manager role\n/team manager remove — Remove a manager role\n"
+        "/sign — Sign a player\n/release — Release a player\n/roster — View a roster"
+    )
+    await ctx.send(view=make_rss_component_layout(embed=embed), ephemeral=bool(ctx.interaction))
+
+
+@team_sign_group.command(name="add", description="Register a team.")
+async def team_sign_add(ctx, name: str):
+    if not team_sign_server_manager(ctx.author):
+        await ctx.send("Only the server owner or server managers can add teams.", ephemeral=bool(ctx.interaction)); return
+    config = team_sign_config_for(ctx.guild.id)
+    if not config:
+        await ctx.send("No team-sign setup exists. Run /setup-team-sign first.", ephemeral=bool(ctx.interaction)); return
+    name = " ".join(name.strip().split())
+    if not name or len(name) > 60:
+        await ctx.send("Team names must be 1–60 characters.", ephemeral=bool(ctx.interaction)); return
+    try:
+        cur = db.execute(
+            "INSERT INTO league_teams (guild_id,name,name_key,created_by,created_at) VALUES (?,?,?,?,?)",
+            (ctx.guild.id, name, name.casefold(), ctx.author.id, discord.utils.utcnow().isoformat())
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        await ctx.send("That team is already registered.", ephemeral=bool(ctx.interaction)); return
+    if config["default_manager_role_id"]:
+        db.execute(
+            "INSERT OR IGNORE INTO league_team_manager_roles (team_id,role_id,added_by,added_at) VALUES (?,?,?,?)",
+            (cur.lastrowid, config["default_manager_role_id"], ctx.author.id, discord.utils.utcnow().isoformat())
+        )
+        db.commit()
+    await ctx.send(view=make_rss_component_layout(embed=team_sign_embed("Team Registered", f"**{name}** has been added.")), ephemeral=bool(ctx.interaction))
+
+
+@team_sign_group.command(name="remove", description="Remove a team and its roster.")
+async def team_sign_remove(ctx, name: str):
+    if not team_sign_server_manager(ctx.author):
+        await ctx.send("Only server managers can remove teams.", ephemeral=bool(ctx.interaction)); return
+    team = team_sign_find_team(ctx.guild.id, name)
+    if not team:
+        await ctx.send("That team is not registered.", ephemeral=bool(ctx.interaction)); return
+    db.execute("DELETE FROM league_teams WHERE id=?", (team["id"],)); db.commit()
+    await ctx.send(view=make_rss_component_layout(embed=team_sign_embed("Team Removed", f"**{team['name']}** and its roster were removed.", discord.Colour.orange())), ephemeral=bool(ctx.interaction))
+
+
+@team_sign_group.command(name="list", description="List registered teams.")
+async def team_sign_list(ctx):
+    rows = db.execute(
+        "SELECT t.name, COUNT(r.player_id) AS total FROM league_teams t LEFT JOIN league_team_roster r ON r.team_id=t.id WHERE t.guild_id=? GROUP BY t.id ORDER BY t.name COLLATE NOCASE",
+        (ctx.guild.id,)
+    ).fetchall()
+    if not rows:
+        await ctx.send("No teams are registered. Use /team add after setup.", ephemeral=bool(ctx.interaction)); return
+    text_lines = [f"**{row['name']}** — {row['total']} players" for row in rows]
+    await ctx.send(view=make_rss_component_layout(embed=team_sign_embed("Registered Teams", "\n".join(text_lines))), ephemeral=bool(ctx.interaction))
+
+
+@team_sign_group.group(name="manager", invoke_without_command=True)
+async def team_sign_manager_group(ctx):
+    await ctx.send("Use /team manager add or /team manager remove.", ephemeral=bool(ctx.interaction))
+
+
+@team_sign_manager_group.command(name="add")
+async def team_sign_manager_add(ctx, team: str, role: discord.Role):
+    if not team_sign_server_manager(ctx.author):
+        await ctx.send("Only server managers can assign team-manager roles.", ephemeral=bool(ctx.interaction)); return
+    record = team_sign_find_team(ctx.guild.id, team)
+    if not record:
+        await ctx.send("Team not found. Register it first with /team add.", ephemeral=bool(ctx.interaction)); return
+    if role.is_default() or role.managed:
+        await ctx.send("Choose a normal server role.", ephemeral=bool(ctx.interaction)); return
+    db.execute(
+        "INSERT OR IGNORE INTO league_team_manager_roles (team_id,role_id,added_by,added_at) VALUES (?,?,?,?)",
+        (record["id"], role.id, ctx.author.id, discord.utils.utcnow().isoformat())
+    ); db.commit()
+    await ctx.send(f"{role.mention} can now manage **{record['name']}**.", ephemeral=bool(ctx.interaction))
+
+
+@team_sign_manager_group.command(name="remove")
+async def team_sign_manager_remove(ctx, team: str, role: discord.Role):
+    if not team_sign_server_manager(ctx.author):
+        await ctx.send("Only server managers can remove team-manager roles.", ephemeral=bool(ctx.interaction)); return
+    record = team_sign_find_team(ctx.guild.id, team)
+    if not record:
+        await ctx.send("Team not found.", ephemeral=bool(ctx.interaction)); return
+    db.execute("DELETE FROM league_team_manager_roles WHERE team_id=? AND role_id=?", (record["id"], role.id)); db.commit()
+    await ctx.send(f"Removed {role.mention} from **{record['name']}** managers.", ephemeral=bool(ctx.interaction))
+
+
+@bot.hybrid_command(name="sign", description="Sign a player to a registered team.")
+@commands.guild_only()
+async def team_sign_player(ctx, player: discord.Member, team: str):
+    config = team_sign_config_for(ctx.guild.id)
+    if not config or not config["enabled"]:
+        await ctx.send("Signing declined: team signing has not been set up. Ask a server manager to run /setup-team-sign.", ephemeral=bool(ctx.interaction)); return
+    record = team_sign_find_team(ctx.guild.id, team)
+    if not record:
+        await ctx.send("Signing declined: this server has no registered team by that name. A server manager must add the team first.", ephemeral=bool(ctx.interaction)); return
+    if not team_sign_team_manager(ctx.author, record["id"]):
+        await ctx.send("You are not authorised to sign players for that team.", ephemeral=bool(ctx.interaction)); return
+    if player.bot or player.id == ctx.author.id:
+        await ctx.send("That account cannot be signed as a player.", ephemeral=bool(ctx.interaction)); return
+    existing = db.execute(
+        "SELECT t.name FROM league_team_roster r JOIN league_teams t ON t.id=r.team_id WHERE t.guild_id=? AND r.player_id=?",
+        (ctx.guild.id, player.id)
+    ).fetchone()
+    if existing:
+        await ctx.send(f"{player.mention} is already signed to **{existing['name']}**. Release them first.", ephemeral=bool(ctx.interaction)); return
+    count = db.execute("SELECT COUNT(*) AS total FROM league_team_roster WHERE team_id=?", (record["id"],)).fetchone()["total"]
+    if count >= int(config["roster_limit"]):
+        await ctx.send(f"**{record['name']}** has reached its roster limit of {config['roster_limit']}.", ephemeral=bool(ctx.interaction)); return
+    now = discord.utils.utcnow().isoformat()
+    db.execute("INSERT INTO league_team_roster (team_id,player_id,signed_by,signed_at) VALUES (?,?,?,?)", (record["id"], player.id, ctx.author.id, now))
+    db.execute("INSERT INTO league_team_transactions (guild_id,team_id,player_id,actor_id,transaction_type,status,created_at) VALUES (?,?,?,?,'sign','completed',?)", (ctx.guild.id, record["id"], player.id, ctx.author.id, now))
+    db.commit()
+    embed = team_sign_embed("Player Signed", f"**Player:** {player.mention}\n**Team:** {record['name']}\n**Signed by:** {ctx.author.mention}\n**Roster:** {count+1}/{config['roster_limit']}")
+    announced = await team_sign_announce(ctx.guild, embed)
+    await ctx.send(f"{player.mention} has been signed to **{record['name']}**." + ("" if announced else " I couldn't post in the configured signing channel."), ephemeral=bool(ctx.interaction))
+
+
+@bot.hybrid_command(name="release", description="Release a player from a team.")
+@commands.guild_only()
+async def team_sign_release(ctx, player: discord.Member, team: str):
+    record = team_sign_find_team(ctx.guild.id, team)
+    if not record:
+        await ctx.send("That team is not registered. No release was made.", ephemeral=bool(ctx.interaction)); return
+    if not team_sign_team_manager(ctx.author, record["id"]):
+        await ctx.send("You are not authorised to manage that team's roster.", ephemeral=bool(ctx.interaction)); return
+    exists = db.execute("SELECT 1 FROM league_team_roster WHERE team_id=? AND player_id=?", (record["id"], player.id)).fetchone()
+    if not exists:
+        await ctx.send(f"{player.mention} is not on **{record['name']}**'s roster.", ephemeral=bool(ctx.interaction)); return
+    now = discord.utils.utcnow().isoformat()
+    db.execute("DELETE FROM league_team_roster WHERE team_id=? AND player_id=?", (record["id"], player.id))
+    db.execute("INSERT INTO league_team_transactions (guild_id,team_id,player_id,actor_id,transaction_type,status,created_at) VALUES (?,?,?,?,'release','completed',?)", (ctx.guild.id, record["id"], player.id, ctx.author.id, now))
+    db.commit()
+    await team_sign_announce(ctx.guild, team_sign_embed("Player Released", f"**Player:** {player.mention}\n**Former team:** {record['name']}\n**Released by:** {ctx.author.mention}", discord.Colour.orange()))
+    await ctx.send(f"{player.mention} has been released from **{record['name']}**.", ephemeral=bool(ctx.interaction))
+
+
+@bot.hybrid_command(name="roster", description="View a team's roster.")
+@commands.guild_only()
+async def team_sign_roster(ctx, team: str):
+    record = team_sign_find_team(ctx.guild.id, team)
+    if not record:
+        await ctx.send("That team is not registered.", ephemeral=bool(ctx.interaction)); return
+    rows = db.execute("SELECT player_id FROM league_team_roster WHERE team_id=? ORDER BY signed_at", (record["id"],)).fetchall()
+    players = [f"<@{row['player_id']}>" for row in rows]
+    description = "\n".join(players) if players else "This roster is empty."
+    await ctx.send(view=make_rss_component_layout(embed=team_sign_embed(f"{record['name']} — Roster", f"**Players:** {len(rows)}\n\n{description}")), ephemeral=bool(ctx.interaction))
+
+
+@bot.hybrid_command(name="offer", description="Send a player a team invitation.")
+@commands.guild_only()
+async def team_sign_offer(ctx, player: discord.Member, team: str, message: str = "Your team has invited you to join."):
+    record = team_sign_find_team(ctx.guild.id, team)
+    if not record:
+        await ctx.send("Offer declined: no such team is registered on this server.", ephemeral=bool(ctx.interaction)); return
+    if not team_sign_team_manager(ctx.author, record["id"]):
+        await ctx.send("You are not authorised to make offers for that team.", ephemeral=bool(ctx.interaction)); return
+    now = discord.utils.utcnow().isoformat()
+    db.execute("INSERT INTO league_team_transactions (guild_id,team_id,player_id,actor_id,transaction_type,status,details,created_at) VALUES (?,?,?,?,'offer','pending',?,?)", (ctx.guild.id, record["id"], player.id, ctx.author.id, message[:800], now)); db.commit()
+    try:
+        await player.send(view=make_rss_component_layout(embed=team_sign_embed(f"Team Offer — {ctx.guild.name}", f"**Team:** {record['name']}\n**Manager:** {ctx.author}\n\n{message[:800]}")))
+        status = "Player notified by DM."
+    except discord.HTTPException:
+        status = "Player DMs are closed; offer saved but not delivered."
+    await ctx.send(f"Offer recorded for {player.mention}. {status}", ephemeral=bool(ctx.interaction))
+
+
+@bot.hybrid_command(name="demand", description="Request a player for your team.")
+@commands.guild_only()
+async def team_sign_demand(ctx, player: discord.Member, team: str, message: str = "Your team has requested you."):
+    record = team_sign_find_team(ctx.guild.id, team)
+    if not record:
+        await ctx.send("Request declined: no such team is registered on this server.", ephemeral=bool(ctx.interaction)); return
+    if not team_sign_team_manager(ctx.author, record["id"]):
+        await ctx.send("You are not authorised to request players for that team.", ephemeral=bool(ctx.interaction)); return
+    now = discord.utils.utcnow().isoformat()
+    db.execute("INSERT INTO league_team_transactions (guild_id,team_id,player_id,actor_id,transaction_type,status,details,created_at) VALUES (?,?,?,?,'demand','pending',?,?)", (ctx.guild.id, record["id"], player.id, ctx.author.id, message[:800], now)); db.commit()
+    try:
+        await player.send(view=make_rss_component_layout(embed=team_sign_embed(f"Player Request — {ctx.guild.name}", f"**Team:** {record['name']}\n**Manager:** {ctx.author}\n\n{message[:800]}")))
+        status = "Player notified by DM."
+    except discord.HTTPException:
+        status = "Player DMs are closed; request saved but not delivered."
+    await ctx.send(f"Request recorded for {player.mention}. {status}", ephemeral=bool(ctx.interaction))
+
+
+@bot.hybrid_command(name="panel", description="View team-sign configuration.")
+@commands.guild_only()
+async def team_sign_panel(ctx):
+    if not team_sign_server_manager(ctx.author):
+        await ctx.send("Only server managers can view this panel.", ephemeral=bool(ctx.interaction)); return
+    config = team_sign_config_for(ctx.guild.id)
+    if not config:
+        await ctx.send("Team signing is not configured. Run /setup-team-sign first.", ephemeral=bool(ctx.interaction)); return
+    channel = ctx.guild.get_channel(int(config["sign_channel_id"])) if config["sign_channel_id"] else None
+    role = ctx.guild.get_role(int(config["default_manager_role_id"])) if config["default_manager_role_id"] else None
+    count = db.execute("SELECT COUNT(*) AS total FROM league_teams WHERE guild_id=?", (ctx.guild.id,)).fetchone()["total"]
+    embed = team_sign_embed("Team Sign Panel", f"**Channel:** {channel.mention if channel else 'Not found'}\n**Default manager role:** {role.mention if role else 'Not set'}\n**Roster limit:** {config['roster_limit']}\n**Teams:** {count}")
+    await ctx.send(view=make_rss_component_layout(embed=embed), ephemeral=bool(ctx.interaction))
+
+
+@bot.hybrid_command(name="cmds", description="Show Team Sign commands.")
+@commands.guild_only()
+async def team_sign_cmds(ctx):
+    embed = team_sign_embed("Team Sign Commands", "/setup-team-sign\n/panel\n/team add, remove, list\n/team manager add, remove\n/sign\n/release\n/offer\n/demand\n/roster")
+    await ctx.send(view=make_rss_component_layout(embed=embed), ephemeral=bool(ctx.interaction))
+
+
+async def send_team_sign_update_to_owners():
+    owner_servers = {}
+    for guild in list(bot.guilds):
+        if guild.owner_id:
+            owner_servers.setdefault(guild.owner_id, []).append(guild.name)
+    for owner_id in owner_servers:
+        previous = db.execute("SELECT status,details FROM team_sign_update_deliveries WHERE owner_id=?", (owner_id,)).fetchone()
+        if previous and previous["status"] == "sent" and previous["details"] == "team-sign-feature-v1":
+            continue
+        now = discord.utils.utcnow().isoformat()
+        db.execute("INSERT INTO team_sign_update_deliveries (owner_id,status,details,attempted_at) VALUES (?,'pending','',?) ON CONFLICT(owner_id) DO UPDATE SET status='pending',attempted_at=excluded.attempted_at", (owner_id, now)); db.commit()
+        try:
+            owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
+            embed = team_sign_embed(
+                "New Feature: Team Sign",
+                "RSS League Security now includes team and player roster management.\n\n"
+                "**Getting started**\n1. Run /setup-team-sign and choose a signing channel and manager role.\n"
+                "2. Register teams with /team add.\n3. Assign team managers with /team manager add.\n"
+                "4. Use /sign, /release, /offer, /demand and /roster.\n\n"
+                f"Full update notes: {WEBSITE_URL}/updates.html"
+            )
+            await owner.send(view=make_rss_component_layout(embed=embed))
+            db.execute("UPDATE team_sign_update_deliveries SET status='sent',details='team-sign-feature-v1',attempted_at=? WHERE owner_id=?", (discord.utils.utcnow().isoformat(), owner_id)); db.commit()
+        except discord.HTTPException as exc:
+            db.execute("UPDATE team_sign_update_deliveries SET status='failed',details=?,attempted_at=? WHERE owner_id=?", (str(exc)[:500], discord.utils.utcnow().isoformat(), owner_id)); db.commit()
+            log.warning("Could not send Team Sign update DM to owner %s: %s", owner_id, exc)
+        await asyncio.sleep(1.2)
+
+
 # =====================================================
 # EVENTS
 # =====================================================
@@ -5835,6 +6210,11 @@ async def on_ready():
         bot.project_status_update_task = asyncio.create_task(
             send_project_status_correction_to_owners()
         )
+
+    # Send the Team Sign feature announcement once to each unique server owner.
+    task = getattr(bot, "team_sign_update_task", None)
+    if task is None or task.done():
+        bot.team_sign_update_task = asyncio.create_task(send_team_sign_update_to_owners())
 
     # Publish /report in every guild before slower channel discovery and setup.
     # This ensures the local command tree is ready before Discord sends interactions.
