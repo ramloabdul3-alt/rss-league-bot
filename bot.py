@@ -6193,7 +6193,7 @@ async def team_sign_panel(ctx):
 @bot.hybrid_command(name="cmds", description="Show Team Sign commands.")
 @commands.guild_only()
 async def team_sign_cmds(ctx):
-    embed = team_sign_embed("Team Sign Commands", "/setup-team-sign\n/panel\n/team add, remove, list\n/team manager add, remove\n/sign\n/release\n/offer\n/demand\n/roster")
+    embed = team_sign_embed("Team Sign Commands", "/setup-team-sign\n/panel\n/team add, remove, list\n/team-manager-add /team-manager-remove\n/sign\n/release\n/offer\n/demand\n/roster")
     await ctx.send(view=make_rss_component_layout(embed=embed), ephemeral=bool(ctx.interaction))
 
 
@@ -6214,7 +6214,7 @@ async def send_team_sign_update_to_owners():
                 "New Feature: Team Sign",
                 "RSS League Security now includes team and player roster management.\n\n"
                 "**Getting started**\n1. Run /setup-team-sign and choose a signing channel and manager role.\n"
-                "2. Register teams with /team add.\n3. Assign team managers with /team manager add.\n"
+                "2. Register teams with /team add.\n3. Assign team managers with /team-manager-add.\n"
                 "4. Use /sign, /release, /offer, /demand and /roster.\n\n"
                 f"Full update notes: {WEBSITE_URL}/updates.html"
             )
