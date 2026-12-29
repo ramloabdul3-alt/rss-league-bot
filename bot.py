@@ -1464,8 +1464,11 @@ class RSSBot(commands.Bot):
         self.server_snapshot_task = asyncio.create_task(server_snapshot_loop())
 
         try:
+            # Product commands are published only to servers that selected that product.
+            for command_name in PRODUCT_COMMAND_NAMES:
+                self.tree.remove_command(command_name)
             synced = await self.tree.sync()
-            log.info("Synced %s slash commands.", len(synced))
+            log.info("Synced %s global slash commands; product commands are server-specific.", len(synced))
         except Exception:
             log.exception("Slash command synchronization failed.")
 
@@ -5857,12 +5860,83 @@ CREATE TABLE IF NOT EXISTS team_sign_update_deliveries (
 );
 CREATE INDEX IF NOT EXISTS idx_league_roster_team ON league_team_roster(team_id);
 CREATE INDEX IF NOT EXISTS idx_league_transactions_guild ON league_team_transactions(guild_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS guild_product_profiles (
+    guild_id INTEGER PRIMARY KEY, server_type TEXT NOT NULL CHECK(server_type IN ('league','club','support')),
+    updated_by INTEGER NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS server_type_prompt_deliveries (
+    guild_id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, status TEXT NOT NULL, attempted_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS club_config (
+    guild_id INTEGER PRIMARY KEY, announcement_channel_id INTEGER NOT NULL,
+    manager_role_id INTEGER NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS club_squads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id INTEGER NOT NULL, name TEXT NOT NULL,
+    name_key TEXT NOT NULL, created_by INTEGER NOT NULL, created_at TEXT NOT NULL,
+    UNIQUE(guild_id,name_key)
+);
+CREATE TABLE IF NOT EXISTS club_squad_members (
+    squad_id INTEGER NOT NULL, member_id INTEGER NOT NULL, added_by INTEGER NOT NULL,
+    added_at TEXT NOT NULL, PRIMARY KEY(squad_id,member_id),
+    FOREIGN KEY(squad_id) REFERENCES club_squads(id) ON DELETE CASCADE
+);
 """)
 db.commit()
 
 
 def team_sign_config_for(guild_id):
     return db.execute("SELECT * FROM team_sign_config WHERE guild_id = ?", (int(guild_id),)).fetchone()
+
+
+PRODUCT_COMMAND_NAMES = (
+    "setup-team-sign", "team", "team-manager-add", "team-manager-remove",
+    "sign", "release", "offer", "demand", "roster", "panel", "cmds", "club"
+)
+LEAGUE_COMMAND_NAMES = PRODUCT_COMMAND_NAMES[:-1]
+CLUB_COMMAND_NAMES = ("club",)
+
+
+def get_guild_product_type(guild_id):
+    row = db.execute("SELECT server_type FROM guild_product_profiles WHERE guild_id=?", (int(guild_id),)).fetchone()
+    return row["server_type"] if row else None
+
+
+async def sync_server_product_commands(guild):
+    guild_ref = discord.Object(id=guild.id)
+    selected = get_guild_product_type(guild.id)
+    allowed = LEAGUE_COMMAND_NAMES if selected == "league" else (CLUB_COMMAND_NAMES if selected == "club" else ())
+    for name in PRODUCT_COMMAND_NAMES:
+        bot.tree.remove_command(name, guild=guild_ref)
+    for name in allowed:
+        hybrid = bot.get_command(name)
+        app_command = getattr(hybrid, "app_command", None) if hybrid else None
+        if app_command is None:
+            log.error("Missing application command for product command %s", name)
+            continue
+        bot.tree.add_command(app_command.copy(), guild=guild_ref, override=True)
+    synced = await bot.tree.sync(guild=guild_ref)
+    log.info("Published %s product commands for %s (%s).", len(allowed), guild.name, guild.id)
+    return synced
+
+
+def club_config_for(guild_id):
+    return db.execute("SELECT * FROM club_config WHERE guild_id=?", (int(guild_id),)).fetchone()
+
+
+def club_find_squad(guild_id, name):
+    key = " ".join(str(name or "").strip().casefold().split())
+    if not key:
+        return None
+    return db.execute("SELECT * FROM club_squads WHERE guild_id=? AND name_key=?", (int(guild_id),key)).fetchone()
+
+
+def club_server_manager(ctx):
+    return bool(ctx.guild and (
+        ctx.author.id == ctx.guild.owner_id or
+        ctx.author.guild_permissions.administrator or
+        ctx.author.guild_permissions.manage_guild
+    ))
 
 
 def team_sign_find_team(guild_id, team_name):
@@ -6197,6 +6271,228 @@ async def team_sign_cmds(ctx):
     await ctx.send(view=make_rss_component_layout(embed=embed), ephemeral=bool(ctx.interaction))
 
 
+# =====================================================
+# SERVER TYPE ONBOARDING — LEAGUE / CLUB / SUPPORT
+# =====================================================
+
+class ServerTypeView(discord.ui.View):
+    def __init__(self, guild_id, owner_id):
+        super().__init__(timeout=900)
+        self.guild_id = int(guild_id)
+        self.owner_id = int(owner_id)
+
+    async def choose(self, interaction, server_type):
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("Only this server's owner can change its type.", ephemeral=True)
+            return
+        guild = bot.get_guild(self.guild_id)
+        if guild is None:
+            await interaction.response.send_message("I can no longer access that server.", ephemeral=True)
+            return
+        db.execute(
+            """INSERT INTO guild_product_profiles (guild_id,server_type,updated_by,updated_at)
+               VALUES (?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET
+               server_type=excluded.server_type,updated_by=excluded.updated_by,updated_at=excluded.updated_at""",
+            (self.guild_id,server_type,interaction.user.id,discord.utils.utcnow().isoformat())
+        )
+        db.commit()
+        try:
+            await sync_server_product_commands(guild)
+        except Exception:
+            log.exception("Product command sync failed for %s", self.guild_id)
+            await interaction.response.send_message("The server type was saved, but Discord command publishing failed. Please check the bot host logs.", ephemeral=True)
+            return
+        messages = {
+            "league": "League tools are enabled: teams, team managers, player signings, releases, offers, demands and rosters.",
+            "club": "Club tools are enabled: squads, squad membership and club trial announcements. League signing commands are hidden.",
+            "support": "Support Server mode is enabled. League and club commands are hidden; normal security and support features remain."
+        }
+        await interaction.response.edit_message(
+            content=f"**{guild.name} — {server_type.title()}**\n\n{messages[server_type]}\n\nTo change this later, DM me: **change server type**.",
+            embed=None, view=None
+        )
+
+    @discord.ui.button(label="League", style=discord.ButtonStyle.primary, emoji="🏆")
+    async def league_button(self, interaction, button):
+        await self.choose(interaction,"league")
+
+    @discord.ui.button(label="Club", style=discord.ButtonStyle.success, emoji="⚽")
+    async def club_button(self, interaction, button):
+        await self.choose(interaction,"club")
+
+    @discord.ui.button(label="Support Server", style=discord.ButtonStyle.secondary, emoji="🛡️")
+    async def support_button(self, interaction, button):
+        await self.choose(interaction,"support")
+
+
+async def send_server_type_setup_prompts():
+    for guild in list(bot.guilds):
+        if get_guild_product_type(guild.id):
+            continue
+        owner_id = int(guild.owner_id or 0)
+        if not owner_id:
+            continue
+        prior = db.execute("SELECT status FROM server_type_prompt_deliveries WHERE guild_id=?", (guild.id,)).fetchone()
+        if prior and prior["status"] == "sent":
+            continue
+        db.execute(
+            """INSERT INTO server_type_prompt_deliveries (guild_id,owner_id,status,attempted_at)
+               VALUES (?,?,'pending',?) ON CONFLICT(guild_id) DO UPDATE SET
+               owner_id=excluded.owner_id,status='pending',attempted_at=excluded.attempted_at""",
+            (guild.id,owner_id,discord.utils.utcnow().isoformat())
+        )
+        db.commit()
+        try:
+            owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
+            await owner.send(
+                f"**RSS League Security — Set up {guild.name}**\n\n"
+                "What type of server is this? Choose one option. I will enable the matching tools and hide the other product commands.\n\n"
+                "🏆 **League** — teams, managers, player signings and rosters.\n"
+                "⚽ **Club** — squads, squad members and player trial announcements.\n"
+                "🛡️ **Support Server** — security and support features only.\n\n"
+                "You can change this any time by DMing me: **change server type**.",
+                view=ServerTypeView(guild.id,owner_id)
+            )
+            db.execute("UPDATE server_type_prompt_deliveries SET status='sent',attempted_at=? WHERE guild_id=?", (discord.utils.utcnow().isoformat(),guild.id))
+            db.commit()
+        except discord.HTTPException as exc:
+            db.execute("UPDATE server_type_prompt_deliveries SET status='failed',attempted_at=? WHERE guild_id=?", (discord.utils.utcnow().isoformat(),guild.id))
+            db.commit()
+            log.warning("Could not send server type prompt for guild %s: %s",guild.id,exc)
+        await asyncio.sleep(0.8)
+
+
+async def send_server_type_change_menu(user):
+    owned = [g for g in bot.guilds if int(g.owner_id or 0) == user.id]
+    if not owned:
+        await user.send("I couldn't find a server you own where RSS League Security is installed.")
+        return
+    for guild in owned[:20]:
+        current = get_guild_product_type(guild.id) or "not configured"
+        await user.send(
+            f"**Change server type — {guild.name}**\nCurrent type: **{current.title()}**\nChoose the new type:",
+            view=ServerTypeView(guild.id,user.id)
+        )
+
+
+# =====================================================
+# CLUB PRODUCT — SQUADS AND TRIALS (SEPARATE FROM LEAGUE SIGNINGS)
+# =====================================================
+
+@bot.hybrid_group(name="club", invoke_without_command=True, description="Club squad and trial tools.")
+@commands.guild_only()
+async def club_group(ctx):
+    if get_guild_product_type(ctx.guild.id) != "club":
+        await ctx.send("Club tools are not enabled here.", ephemeral=bool(ctx.interaction)); return
+    await ctx.send(
+        "**Club Tools**\n/club setup — configure the club channel and manager role\n"
+        "/club squad create — create a squad\n/club squad add — add a member\n"
+        "/club squad remove — remove a member\n/club squad list — view squads\n"
+        "/club trial — publish a player trial notice",
+        ephemeral=bool(ctx.interaction)
+    )
+
+
+@club_group.command(name="setup", description="Configure the club announcement channel and manager role.")
+async def club_setup(ctx, announcement_channel: discord.TextChannel, manager_role: discord.Role):
+    if get_guild_product_type(ctx.guild.id) != "club" or not club_server_manager(ctx):
+        await ctx.send("Only server managers in a Club server can configure club tools.", ephemeral=bool(ctx.interaction)); return
+    perms = announcement_channel.permissions_for(ctx.guild.me)
+    if not (perms.view_channel and perms.send_messages) or manager_role.is_default() or manager_role.managed:
+        await ctx.send("Choose a usable text channel and a normal manager role.", ephemeral=bool(ctx.interaction)); return
+    db.execute(
+        """INSERT INTO club_config (guild_id,announcement_channel_id,manager_role_id,updated_at)
+           VALUES (?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET
+           announcement_channel_id=excluded.announcement_channel_id,manager_role_id=excluded.manager_role_id,
+           updated_at=excluded.updated_at""",
+        (ctx.guild.id,announcement_channel.id,manager_role.id,discord.utils.utcnow().isoformat())
+    ); db.commit()
+    await ctx.send(f"Club configured. Announcements: {announcement_channel.mention}; manager role: {manager_role.mention}.", ephemeral=bool(ctx.interaction))
+
+
+@club_group.group(name="squad", invoke_without_command=True)
+async def club_squad_group(ctx):
+    await ctx.send("Use /club squad create, add, remove or list.", ephemeral=bool(ctx.interaction))
+
+
+@club_squad_group.command(name="create", description="Create a club squad.")
+async def club_squad_create(ctx, name: str):
+    if get_guild_product_type(ctx.guild.id) != "club" or not club_server_manager(ctx):
+        await ctx.send("Only server managers in a Club server can create squads.", ephemeral=bool(ctx.interaction)); return
+    if not club_config_for(ctx.guild.id):
+        await ctx.send("Run /club setup first.", ephemeral=bool(ctx.interaction)); return
+    name = " ".join(name.strip().split())
+    if not name or len(name) > 60:
+        await ctx.send("Squad names must be 1–60 characters.", ephemeral=bool(ctx.interaction)); return
+    try:
+        db.execute("INSERT INTO club_squads (guild_id,name,name_key,created_by,created_at) VALUES (?,?,?,?,?)", (ctx.guild.id,name,name.casefold(),ctx.author.id,discord.utils.utcnow().isoformat()))
+        db.commit()
+    except sqlite3.IntegrityError:
+        await ctx.send("That squad already exists.", ephemeral=bool(ctx.interaction)); return
+    await ctx.send(f"Created club squad **{name}**.", ephemeral=bool(ctx.interaction))
+
+
+@club_squad_group.command(name="add", description="Add a member to a club squad.")
+async def club_squad_add(ctx, squad: str, player: discord.Member):
+    record = club_find_squad(ctx.guild.id,squad)
+    config = club_config_for(ctx.guild.id)
+    allowed = club_server_manager(ctx) or bool(config and any(r.id == int(config["manager_role_id"]) for r in ctx.author.roles))
+    if get_guild_product_type(ctx.guild.id) != "club" or not allowed:
+        await ctx.send("Only club managers can update squad membership.", ephemeral=bool(ctx.interaction)); return
+    if not record or player.bot:
+        await ctx.send("Squad not found, or the selected account cannot be added.", ephemeral=bool(ctx.interaction)); return
+    db.execute("INSERT OR IGNORE INTO club_squad_members (squad_id,member_id,added_by,added_at) VALUES (?,?,?,?)", (record["id"],player.id,ctx.author.id,discord.utils.utcnow().isoformat()))
+    db.commit()
+    await ctx.send(f"Added {player.mention} to **{record['name']}**.", ephemeral=bool(ctx.interaction))
+
+
+@club_squad_group.command(name="remove", description="Remove a member from a club squad.")
+async def club_squad_remove(ctx, squad: str, player: discord.Member):
+    record = club_find_squad(ctx.guild.id,squad)
+    config = club_config_for(ctx.guild.id)
+    allowed = club_server_manager(ctx) or bool(config and any(r.id == int(config["manager_role_id"]) for r in ctx.author.roles))
+    if get_guild_product_type(ctx.guild.id) != "club" or not allowed:
+        await ctx.send("Only club managers can update squad membership.", ephemeral=bool(ctx.interaction)); return
+    if not record:
+        await ctx.send("Squad not found.", ephemeral=bool(ctx.interaction)); return
+    db.execute("DELETE FROM club_squad_members WHERE squad_id=? AND member_id=?", (record["id"],player.id)); db.commit()
+    await ctx.send(f"Removed {player.mention} from **{record['name']}**.", ephemeral=bool(ctx.interaction))
+
+
+@club_squad_group.command(name="list", description="List club squads and player counts.")
+async def club_squad_list(ctx):
+    if get_guild_product_type(ctx.guild.id) != "club":
+        await ctx.send("Club tools are not enabled here.", ephemeral=bool(ctx.interaction)); return
+    rows = db.execute(
+        """SELECT s.name,COUNT(m.member_id) AS total FROM club_squads s
+           LEFT JOIN club_squad_members m ON m.squad_id=s.id
+           WHERE s.guild_id=? GROUP BY s.id ORDER BY s.name COLLATE NOCASE""",
+        (ctx.guild.id,)
+    ).fetchall()
+    if not rows:
+        await ctx.send("No club squads have been created yet.", ephemeral=bool(ctx.interaction)); return
+    await ctx.send("**Club Squads**\n" + "\n".join(f"• **{r['name']}** — {r['total']} members" for r in rows), ephemeral=bool(ctx.interaction))
+
+
+@club_group.command(name="trial", description="Publish a club player-trial announcement.")
+async def club_trial(ctx, squad: str, details: str):
+    if get_guild_product_type(ctx.guild.id) != "club" or not club_server_manager(ctx):
+        await ctx.send("Only server managers in a Club server can publish trial notices.", ephemeral=bool(ctx.interaction)); return
+    config = club_config_for(ctx.guild.id)
+    record = club_find_squad(ctx.guild.id,squad)
+    if not config or not record:
+        await ctx.send("Configure the club and create the squad first.", ephemeral=bool(ctx.interaction)); return
+    channel = ctx.guild.get_channel(int(config["announcement_channel_id"]))
+    if not isinstance(channel,discord.TextChannel):
+        await ctx.send("The club announcement channel is unavailable.", ephemeral=bool(ctx.interaction)); return
+    embed = team_sign_embed(f"Player Trials — {record['name']}", f"**Club:** {ctx.guild.name}\n**Squad:** {record['name']}\n\n{details[:1200]}\n\nContact club staff for trial information.")
+    try:
+        await channel.send(view=make_rss_component_layout(embed=embed),allowed_mentions=discord.AllowedMentions.none())
+    except discord.HTTPException:
+        await ctx.send("I couldn't publish the trial notice. Check my channel permissions.", ephemeral=bool(ctx.interaction)); return
+    await ctx.send(f"Trial notice published in {channel.mention}.", ephemeral=bool(ctx.interaction))
+
+
 async def send_team_sign_update_to_owners():
     owner_servers = {}
     for guild in list(bot.guilds):
@@ -6244,18 +6540,19 @@ async def on_ready():
             send_project_status_correction_to_owners()
         )
 
-    # Send the Team Sign feature announcement once to each unique server owner.
-    task = getattr(bot, "team_sign_update_task", None)
+    # Ask unconfigured server owners to choose League, Club or Support Server.
+    task = getattr(bot, "server_type_setup_task", None)
     if task is None or task.done():
-        bot.team_sign_update_task = asyncio.create_task(send_team_sign_update_to_owners())
+        bot.server_type_setup_task = asyncio.create_task(send_server_type_setup_prompts())
 
     # Publish /report in every guild before slower channel discovery and setup.
     # This ensures the local command tree is ready before Discord sends interactions.
     for guild in bot.guilds:
         try:
             await sync_server_report_command(guild)
+            await sync_server_product_commands(guild)
         except Exception:
-            log.exception("Report slash-command sync failed for %s", guild.name)
+            log.exception("Guild command sync failed for %s", guild.name)
 
     # Run slower per-server setup only after report commands are registered.
     for guild in bot.guilds:
@@ -10051,6 +10348,10 @@ async def on_message(message):
     # The help assistant responds only in one-to-one DMs. It never replies
     # to assistant-style questions in server channels or group DMs.
     if isinstance(message.channel, discord.DMChannel):
+        dm_text = (message.content or "").strip().casefold()
+        if dm_text in {"change server type", "change server", "change bot type", "change bot thing"}:
+            await send_server_type_change_menu(message.author)
+            return
         await handle_rss_help_dm(message)
         return
 
@@ -10069,6 +10370,13 @@ async def on_message(message):
     if prefix and content.startswith(prefix):
         invoked_name = content[len(prefix):].split(maxsplit=1)[0].lower() if content[len(prefix):].strip() else ""
         if invoked_name:
+            selected_type = get_guild_product_type(message.guild.id)
+            if invoked_name in set(LEAGUE_COMMAND_NAMES) and selected_type != "league":
+                await message.channel.send("This command is hidden unless this server is configured as a League. The server owner can DM me: change server type.")
+                return
+            if invoked_name == "club" and selected_type != "club":
+                await message.channel.send("Club commands are hidden unless this server is configured as a Club. The server owner can DM me: change server type.")
+                return
             custom = db.execute(
                 "SELECT response FROM custom_commands WHERE guild_id = ? AND command_name = ?",
                 (message.guild.id, invoked_name)
