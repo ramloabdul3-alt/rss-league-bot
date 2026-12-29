@@ -5849,7 +5849,7 @@ async def on_ready():
 
 
 async def send_shutdown_notice_to_all_server_owners():
-    """DM each unique server owner once with the January 2, 2027 shutdown notice."""
+    """DM each unique server owner once with the immediate shutdown notice."""
     owners = {}
     for guild in list(bot.guilds):
         owner_id = int(getattr(guild, "owner_id", 0) or 0)
@@ -5873,8 +5873,7 @@ async def send_shutdown_notice_to_all_server_owners():
         message = (
             "# RSS LEAGUE SECURITY — OFFICIAL SHUTDOWN NOTICE\n\n"
             "Hello Server Owner,\n\n"
-            "We're personally informing you that **RSS League Security will officially "
-            "shut down on January 2, 2027, at 00:00 (Kenya time).**\n\n"
+            "We're personally informing you that **RSS League Security is shutting down today, December 29, 2026 (Kenya time).**\n\n"
             "RSS League Security was built to help Discord communities through moderation, "
             "anti-nuke protection, anti-raid detection, automoderation, server backups, "
             "ticket systems and other security features.\n\n"
@@ -5889,13 +5888,13 @@ async def send_shutdown_notice_to_all_server_owners():
             "**Your server(s) using RSS League Security:**\n"
             f"{server_lines or '• Your Discord server'}\n\n"
             "## What this means for your server\n"
-            "• On January 2, 2027, the bot will stop operating.\n"
+            "• The bot is shutting down today.\n"
             "• Moderation, anti-nuke, anti-raid and automoderation will stop.\n"
             "• Warnings, tickets, backups and other bot features will become unavailable.\n"
             "• The dashboard and related services may also become unavailable.\n\n"
             "## Please prepare before January 2\n"
-            "Arrange alternative moderation and security protection before the shutdown. "
-            "Do not rely on RSS League Security after the shutdown date.\n\n"
+            "Arrange alternative moderation and security protection immediately. "
+            "Do not rely on RSS League Security after today.\n\n"
             "Thank you for inviting RSS League Security, trusting it with your community, "
             "reporting bugs, suggesting features and supporting the project. Every server "
             "helped this project grow.\n\n"
@@ -5966,23 +5965,10 @@ async def send_shutdown_notice_to_all_server_owners():
 
 
 async def run_shutdown_announcement_and_timer():
-    """Send the notice once, then disconnect at midnight on January 2 in Kenya."""
+    """Notify all unique server owners, then close the bot for today's shutdown."""
     try:
-        now = datetime.now(SHUTDOWN_TIMEZONE)
-        if now >= SHUTDOWN_AT:
-            log.warning("Shutdown date has passed; disconnecting RSS League Security.")
-            await bot.close()
-            return
-
         await send_shutdown_notice_to_all_server_owners()
-
-        while True:
-            remaining = (SHUTDOWN_AT - datetime.now(SHUTDOWN_TIMEZONE)).total_seconds()
-            if remaining <= 0:
-                break
-            await asyncio.sleep(min(60, max(1, remaining)))
-
-        log.warning("January 2, 2027 shutdown time reached; closing RSS League Security.")
+        log.warning("RSS League Security shutdown notice run completed; closing bot now.")
         try:
             await bot.change_presence(status=discord.Status.invisible, activity=None)
         except discord.HTTPException:
@@ -5991,7 +5977,7 @@ async def run_shutdown_announcement_and_timer():
     except asyncio.CancelledError:
         raise
     except Exception:
-        log.exception("Shutdown announcement/timer failed. Stop the hosting service manually on January 2.")
+        log.exception("Shutdown announcement failed. Stop the hosting service manually.")
 
 
 async def find_bot_inviter(guild):
