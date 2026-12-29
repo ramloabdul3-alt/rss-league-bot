@@ -5873,9 +5873,18 @@ async def send_shutdown_notice_to_all_server_owners():
             "SELECT status FROM shutdown_notice_deliveries WHERE owner_id = ?",
             (owner_id,)
         ).fetchone()
-        if previous and previous["status"] in {"sent", "failed"}:
+        if previous and previous["status"] == "sent":
             skipped += 1
+            log.info(
+                "Skipping shutdown DM for owner %s because Discord previously accepted it.",
+                owner_id
+            )
             continue
+        if previous and previous["status"] == "failed":
+            log.warning(
+                "Retrying shutdown DM for owner %s after a previous failed attempt.",
+                owner_id
+            )
 
         names = list(dict.fromkeys(server_names))
         server_lines = "\n".join(f"• {name}" for name in names[:25])
