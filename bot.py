@@ -8077,6 +8077,8 @@ async def warn_for_automod(message, reason, custom_message=None, matched_word=No
         dm_embed.set_author(name="RSS LEAGUE SECURITY  /  AUTOMOD")
         dm_embed.set_footer(text=f"Channel: #{message.channel.name}")
         await message.author.send(view=RSSComponentLayout(embed=dm_embed))
+    except discord.HTTPException:
+        pass
     await send_modlog(message.guild, "AutoMod Action",
         f"Member: {message.author.mention}\nChannel: {message.channel.mention}\nRule: {matched_word or reason}\nAction: Message deleted")
 
