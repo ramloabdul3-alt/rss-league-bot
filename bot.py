@@ -5970,19 +5970,16 @@ async def send_shutdown_notice_to_all_server_owners():
 
 
 async def run_shutdown_announcement_and_timer():
-    """Notify all unique server owners, then close the bot for today's shutdown."""
+    """Send the shutdown notice to owners but leave the bot running."""
     try:
         await send_shutdown_notice_to_all_server_owners()
-        log.warning("RSS League Security shutdown notice run completed; closing bot now.")
-        try:
-            await bot.change_presence(status=discord.Status.invisible, activity=None)
-        except discord.HTTPException:
-            pass
-        await bot.close()
+        log.info(
+            "Shutdown notices processed. Bot will remain online until the host is stopped manually."
+        )
     except asyncio.CancelledError:
         raise
     except Exception:
-        log.exception("Shutdown announcement failed. Stop the hosting service manually.")
+        log.exception("Shutdown announcement failed. The bot will remain online.")
 
 
 async def find_bot_inviter(guild):
