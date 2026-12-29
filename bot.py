@@ -6044,6 +6044,39 @@ async def team_sign_manager_remove(ctx, team: str, role: discord.Role):
     await ctx.send(f"Removed {role.mention} from **{record['name']}** managers.", ephemeral=bool(ctx.interaction))
 
 
+
+@bot.hybrid_command(name="team-manager-add", description="Assign a role to manage a registered team.")
+@commands.guild_only()
+async def team_manager_add_slash(ctx, team: str, role: discord.Role):
+    if not team_sign_server_manager(ctx.author):
+        await ctx.send("Only server managers can assign team-manager roles.", ephemeral=bool(ctx.interaction)); return
+    record = team_sign_find_team(ctx.guild.id, team)
+    if not record:
+        await ctx.send("Team not found. Register it first with /team add.", ephemeral=bool(ctx.interaction)); return
+    if role.is_default() or role.managed:
+        await ctx.send("Choose a normal server role.", ephemeral=bool(ctx.interaction)); return
+    db.execute(
+        "INSERT OR IGNORE INTO league_team_manager_roles (team_id,role_id,added_by,added_at) VALUES (?,?,?,?)",
+        (record["id"], role.id, ctx.author.id, discord.utils.utcnow().isoformat())
+    )
+    db.commit()
+    await ctx.send(f"{role.mention} can now manage **{record['name']}**.", ephemeral=bool(ctx.interaction))
+
+
+@bot.hybrid_command(name="team-manager-remove", description="Remove a role from a team's managers.")
+@commands.guild_only()
+async def team_manager_remove_slash(ctx, team: str, role: discord.Role):
+    if not team_sign_server_manager(ctx.author):
+        await ctx.send("Only server managers can remove team-manager roles.", ephemeral=bool(ctx.interaction)); return
+    record = team_sign_find_team(ctx.guild.id, team)
+    if not record:
+        await ctx.send("Team not found.", ephemeral=bool(ctx.interaction)); return
+    db.execute("DELETE FROM league_team_manager_roles WHERE team_id=? AND role_id=?", (record["id"], role.id))
+    db.commit()
+    await ctx.send(f"Removed {role.mention} from **{record['name']}** managers.", ephemeral=bool(ctx.interaction))
+
+
+
 @bot.hybrid_command(name="sign", description="Sign a player to a registered team.")
 @commands.guild_only()
 async def team_sign_player(ctx, player: discord.Member, team: str):
