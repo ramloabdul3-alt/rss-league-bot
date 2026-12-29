@@ -8095,18 +8095,27 @@ async def _handle_spam_locked(message, config):
     member = message.author
     now = time.monotonic()
 
+    is_gif_message = message_contains_gif(message)
+
     user_times = message_times[guild.id][member.id]
-    user_times.append(now)
+    # GIF picker posts use their own dedicated GIF-spam counter below.
+    # Do not let a normal message-burst threshold delete an otherwise
+    # permitted single GIF.
+    if not is_gif_message:
+        user_times.append(now)
 
     while user_times and now - user_times[0] > 8:
         user_times.popleft()
 
-    # Measure message bursts per member. A busy public channel should
-    # not cause unrelated members to be flagged as spammers.
-    user_spam = len(user_times) >= config.get("spam_limit", 6)
+    # Measure ordinary text/link message bursts per member.
+    # GIFs are evaluated separately using gif_spam_limit/window.
+    user_spam = (
+        not is_gif_message
+        and len(user_times) >= config.get("spam_limit", 6)
+    )
 
     gif_spam = False
-    if message_contains_gif(message):
+    if is_gif_message:
         gif_times = gif_message_times[guild.id][member.id]
         gif_times.append(now)
         gif_window = max(3, min(60, int(config.get("gif_spam_window", 10))))
