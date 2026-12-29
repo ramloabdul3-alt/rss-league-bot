@@ -372,7 +372,7 @@ async def record_shared_audit(event_type, guild_id=None, actor_id=None, target_i
 DEFAULT_SETTINGS = {
     "prefix": "!",
     "automod": True,
-    "block_links": True,
+    "block_links": False,
     "blocked_words": [],
     "blocked_word_rules": [],
     "automod_exempt_role_ids": [],
@@ -440,6 +440,14 @@ def contains_blocked_link(content):
         host = (parsed.hostname or "").lower().removeprefix("www.")
         if not host:
             continue
+
+        # Discord Nitro gift URLs are legitimate gift-redemption links, not
+        # ordinary promotional/invite links. Never remove them as link spam.
+        if host == "discord.gift":
+            continue
+        if host == "discord.com" and parsed.path.lower().startswith("/gifts/"):
+            continue
+
         if any(host == domain or host.endswith("." + domain)
                for domain in MEDIA_LINK_HOSTS):
             continue
@@ -8029,13 +8037,38 @@ async def warn_for_automod(message, reason, custom_message=None, matched_word=No
         response = response[:1800]
     else:
         response = "Your message was removed because it contains a word or phrase that is not allowed in this server."
+    notice = (
+        f"## RSS League Security • AutoMod\\n"
+        f"{message.author.mention}, your message was removed.\\n\\n"
+        f"**Reason:** {reason}\\n"
+        f"**Channel:** {message.channel.mention}\\n"
+        f"{response}"
+    )
     try:
-        await message.channel.send(f"{message.author.mention} {response}", delete_after=12)
+        await message.channel.send(
+            view=RSSComponentLayout(
+                content=notice,
+                embed=discord.Embed(
+                    colour=discord.Colour.from_rgb(242, 200, 121)
+                )
+            ),
+            delete_after=12,
+            allowed_mentions=discord.AllowedMentions.none()
+        )
     except discord.HTTPException:
-        pass
+        log.debug("Could not post AutoMod notice in %s", message.channel.id)
     try:
         await message.author.send(
-            f"**RSS League Security • AutoMod**\nYour message in **{message.guild.name}** was removed.\n{response}"
+            view=RSSComponentLayout(
+                content=(
+                    f"## RSS League Security • AutoMod\\n"
+                    f"Your message in **{message.guild.name}** was removed.\\n\\n"
+                    f"**Reason:** {reason}\\n{response}"
+                ),
+                embed=discord.Embed(
+                    colour=discord.Colour.from_rgb(242, 200, 121)
+                )
+            )
         )
     except discord.HTTPException:
         pass
