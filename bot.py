@@ -8422,7 +8422,7 @@ RSS_DM_WEB_URL_PATTERN = re.compile(r"https?://[^\s<>]+", re.IGNORECASE)
 class RSSPublicWebResolver(aiohttp.abc.AbstractResolver):
     """Resolve only globally routable addresses for DM web browsing."""
 
-    async def resolve(self, host, port=0, family=socket.AF_UNSPEC):
+    async def resolve(self, host, port=0, family=0):
         import ipaddress
         import socket
 
