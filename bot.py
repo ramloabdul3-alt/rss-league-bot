@@ -8608,7 +8608,8 @@ async def rss_dm_fetch_public_page(raw_url):
                 return {
                     "url": final_url,
                     "title": title[:180],
-                    "text": page_text[:RSS_DM_WEB_MAX_CHARS_PER_PAGE]
+                    "text": page_text[:RSS_DM_WEB_MAX_CHARS_PER_PAGE],
+                    "results": parser.results if "text/html" in content_type else []
                 }
 
     raise ValueError("The website could not be opened.")
@@ -8616,49 +8617,20 @@ async def rss_dm_fetch_public_page(raw_url):
 
 async def rss_dm_search_web(query):
     """Search the public web via DuckDuckGo HTML, then read up to three results."""
-    from urllib.parse import urlencode, urljoin, urlsplit, parse_qs, unquote
+    from urllib.parse import urlencode, urljoin, urlsplit, parse_qs
 
     search_url = "https://html.duckduckgo.com/html/?" + urlencode({"q": query[:300]})
     search_page = await rss_dm_fetch_public_page(search_url)
 
-    # Parse result links from the raw search response with the same safe parser.
-    timeout = aiohttp.ClientTimeout(total=RSS_DM_WEB_TIMEOUT, connect=5, sock_read=7)
-    connector = aiohttp.TCPConnector(
-        resolver=RSSPublicWebResolver(),
-        use_dns_cache=False,
-        limit=3,
-        ssl=True
-    )
-    async with aiohttp.ClientSession(
-        timeout=timeout,
-        connector=connector,
-        headers={
-            "User-Agent": "RSS-League-Security-WebReader/1.0",
-            "Accept": "text/html"
-        },
-        trust_env=False
-    ) as session:
-        async with session.get(search_url, allow_redirects=False) as response:
-            if response.status != 200:
-                raise ValueError("The web search service is temporarily unavailable.")
-            content_type = (response.headers.get("Content-Type") or "").lower()
-            if "text/html" not in content_type:
-                raise ValueError("The web search service returned an unreadable response.")
-            raw_body = await response.content.read(RSS_DM_WEB_MAX_BYTES + 1)
-            if len(raw_body) > RSS_DM_WEB_MAX_BYTES:
-                raise ValueError("The search results were too large to process.")
-            html = raw_body.decode(response.charset or "utf-8", errors="replace")
-
-    parser = RSSWebPageParser()
-    parser.feed(html)
     targets = []
     seen = set()
-    for href, label in parser.results:
+    for href, label in search_page.get("results", []):
         absolute = urljoin(search_url, href)
         parsed = urlsplit(absolute)
         query_values = parse_qs(parsed.query)
         if query_values.get("uddg"):
-            absolute = unquote(query_values["uddg"][0])
+            # parse_qs already performs the one required URL-decoding pass.
+            absolute = query_values["uddg"][0]
         try:
             absolute = rss_dm_validate_public_url(absolute)
         except ValueError:
@@ -8693,7 +8665,6 @@ async def rss_dm_search_web(query):
     if not pages:
         raise ValueError("Search results were found, but their pages could not be read safely.")
     return pages
-
 
 async def rss_dm_web_research(question, is_companion=False):
     """Web access is intentionally limited to the one-to-one RSS Help Assistant."""
