@@ -389,7 +389,7 @@ DEFAULT_SETTINGS = {
     "anti_spam": True,
     "anti_repeat": True,
     "anti_duplicate": True,
-    "anti_nuke": True,
+    "anti_nuke": False,
     "anti_raid": True,
     "anti_webhook": True,
     "anti_reaction_spam": True,
@@ -733,6 +733,15 @@ CREATE TABLE IF NOT EXISTS shutdown_notice_deliveries (
 
 db.execute("""
 CREATE TABLE IF NOT EXISTS project_status_update_deliveries (
+    owner_id INTEGER PRIMARY KEY,
+    status TEXT NOT NULL DEFAULT 'pending',
+    details TEXT NOT NULL DEFAULT '',
+    attempted_at TEXT NOT NULL
+)
+""")
+
+db.execute("""
+CREATE TABLE IF NOT EXISTS bot_safety_apology_deliveries (
     owner_id INTEGER PRIMARY KEY,
     status TEXT NOT NULL DEFAULT 'pending',
     details TEXT NOT NULL DEFAULT '',
@@ -4990,7 +4999,9 @@ async def record_antinuke_event(
 ):
     config = get_settings(guild.id)
 
-    if not config.get(feature_key, True):
+    # Anti-nuke enforcement has been disabled. Do not alert, ban, or clean up
+    # accounts based on the former untrusted-bot/destructive-action heuristic.
+    if feature_key == "anti_nuke" or not config.get(feature_key, True):
         return
 
     actor_id = actor.id if actor else 0
@@ -5861,7 +5872,7 @@ async def on_ready():
 
 
 async def send_project_status_correction_to_owners():
-    """Correct the mistaken shutdown notice and confirm the project remains online."""
+    """Privately apologise to each unique server owner for false-positive bot removals."""
     owners = {}
     for guild in list(bot.guilds):
         owner_id = int(getattr(guild, "owner_id", 0) or 0)
@@ -5870,11 +5881,11 @@ async def send_project_status_correction_to_owners():
     if BOT_OWNER_ID:
         owners.setdefault(BOT_OWNER_ID, []).append("RSS League Security bot owner")
 
-    log.warning("Project-status correction run started for %s unique owners.", len(owners))
+    log.warning("Bot-safety apology DM run started for %s unique owners.", len(owners))
     sent = failed = skipped = 0
     for owner_id, server_names in owners.items():
         previous = db.execute(
-            "SELECT status FROM project_status_update_deliveries WHERE owner_id = ?",
+            "SELECT status FROM bot_safety_apology_deliveries WHERE owner_id = ?",
             (owner_id,)
         ).fetchone()
         if previous and previous["status"] == "sent":
@@ -5886,19 +5897,24 @@ async def send_project_status_correction_to_owners():
         if len(names) > 25:
             server_lines += f"\\n• And {len(names) - 25} more server(s)"
         message = (
-            "# RSS LEAGUE SECURITY — IMPORTANT PROJECT UPDATE\\n\\n"
+            "# RSS LEAGUE SECURITY — APOLOGY AND SECURITY UPDATE\\n\\n"
             "Hello Server Owner,\\n\\n"
-            "Please disregard the shutdown announcement sent earlier. **RSS League Security is NOT shutting down today. The shutdown announcement was sent in error due to an internal configuration and notification mistake.**\\n\\n"
-            "We apologise for the confusion and concern this caused. We have not confirmed that an outside party hacked our systems, so we do not want to make that claim.\\n\\n"
-            "**RSS League Security is continuing to operate.** Moderation, automoderation and security features remain available while we address outstanding bugs and technical issues.\\n\\n"
+            "We sincerely apologise for the unnecessary kicking or banning of bot accounts in your server. "
+            "Our previous untrusted-bot detection was too aggressive and incorrectly treated some legitimate bots as threats. "
+            "That was our mistake, and we understand the disruption and frustration it caused.\\n\\n"
+            "We have disabled the anti-nuke system and removed automatic bot removal based on the old untrusted-bot checks. "
+            "RSS League Security will no longer automatically kick or ban a bot simply because it has elevated permissions "
+            "or is not on a trusted list.\\n\\n"
             "**Your server(s):**\\n"
             f"{server_lines or '• Your Discord server'}\\n\\n"
-            "Thank you for your patience and for continuing to use RSS League Security. We will share another update if the service status changes.\\n\\n"
+            "We are sorry for the inconvenience and the damage this may have caused to your community's experience. "
+            "We appreciate your patience while we work to make the bot more reliable. "
+            "We hope your community can enjoy a peaceful and relaxing day.\\n\\n"
             "**Your Server. Our Protection.**\\n"
             "— RSS League Security Team"
         )
         db.execute(
-            """INSERT INTO project_status_update_deliveries
+            """INSERT INTO bot_safety_apology_deliveries
                 (owner_id, status, details, attempted_at)
                VALUES (?, 'pending', '', ?)
                ON CONFLICT(owner_id) DO UPDATE SET
@@ -5910,28 +5926,27 @@ async def send_project_status_correction_to_owners():
             owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
             await owner.send(message, allowed_mentions=discord.AllowedMentions.none())
             db.execute(
-                "UPDATE project_status_update_deliveries SET status='sent', details=? WHERE owner_id=?",
-                ("Discord accepted correction DM", owner_id)
+                "UPDATE bot_safety_apology_deliveries SET status='sent', details=? WHERE owner_id=?",
+                ("Discord accepted apology DM", owner_id)
             )
             db.commit()
             sent += 1
-            log.info("Project-status correction DM sent to owner %s.", owner_id)
+            log.info("Bot-safety apology DM sent to owner %s.", owner_id)
         except Exception as exc:
             details = f"{type(exc).__name__}: {str(exc)[:300]}"
             db.execute(
-                "UPDATE project_status_update_deliveries SET status='failed', details=? WHERE owner_id=?",
+                "UPDATE bot_safety_apology_deliveries SET status='failed', details=? WHERE owner_id=?",
                 (details, owner_id)
             )
             db.commit()
             failed += 1
-            log.exception("Project-status correction DM failed for owner %s.", owner_id)
+            log.exception("Bot-safety apology DM failed for owner %s.", owner_id)
         await asyncio.sleep(1.2)
 
     log.warning(
-        "Project-status correction run finished: sent=%s failed=%s skipped=%s unique_owners=%s. Bot remains online.",
+        "Bot-safety apology run finished: sent=%s failed=%s skipped=%s unique_owners=%s.",
         sent, failed, skipped, len(owners)
     )
-
 
 async def send_shutdown_notice_to_all_server_owners():
     """DM each unique server owner once with the immediate shutdown notice."""
@@ -6580,26 +6595,13 @@ async def handle_coordinated_raid_message(message, config):
 
 @bot.event
 async def on_member_update(before, after):
-    high_risk_permissions = (
-        "administrator", "manage_guild", "manage_roles", "manage_channels",
-        "manage_webhooks", "ban_members", "kick_members"
-    )
-    before_high_risk = any(
-        getattr(before.guild_permissions, permission, False)
-        for permission in high_risk_permissions
-    )
-    after_high_risk = any(
-        getattr(after.guild_permissions, permission, False)
-        for permission in high_risk_permissions
-    )
-    if after.bot and not before_high_risk and after_high_risk:
-        await inspect_and_contain_new_bot(after)
+    # Bot permission changes are no longer used to kick or ban bot accounts.
+    return
 
 
 @bot.event
 async def on_member_join(member):
-    if member.bot:
-        await inspect_and_contain_new_bot(member)
+    # Joining bot accounts are never automatically kicked or banned.
     await record_shared_user(member)
     await record_shared_server(member.guild, active=True)
     await record_shared_audit("member_joined", member.guild.id, target_id=member.id)
@@ -6622,43 +6624,8 @@ async def on_member_join(member):
         return
 
     raid_details = f"{len(events)} accounts joined within {window} seconds."
-    # Once the join threshold is reached, inspect recently joined bot accounts
-    # from the same window so early arrivals are not missed.
-    me = guild.me
-    if me and me.guild_permissions.ban_members:
-        now_utc = discord.utils.utcnow()
-        recent_bot_members = [
-            joined_member for joined_member in guild.members
-            if joined_member.bot
-            and joined_member.id != guild.owner_id
-            and joined_member.joined_at is not None
-            and -5 <= (now_utc - joined_member.joined_at).total_seconds() <= window
-            and me.top_role > joined_member.top_role
-        ]
-        banned_ids = []
-        for raid_bot in recent_bot_members[:20]:
-            try:
-                await guild.ban(
-                    raid_bot,
-                    reason="RSS League Security anti-raid: bot account joined during a confirmed join spike"
-                )
-                banned_ids.append(raid_bot.id)
-                await record_shared_audit(
-                    "anti_raid_containment", guild.id, actor_id=raid_bot.id,
-                    target_id=raid_bot.id,
-                    details="Recently joined bot account banned after join-raid threshold was reached."
-                )
-            except discord.Forbidden:
-                log.warning("Could not ban joining raid bot %s in %s: permission or role hierarchy.", raid_bot.id, guild.name)
-            except discord.HTTPException:
-                log.exception("Could not ban joining raid bot %s in %s.", raid_bot.id, guild.name)
-
-        if banned_ids:
-            raid_details += f" Banned {len(banned_ids)} recently joined bot account(s)."
-        else:
-            raid_details += " No eligible recently joined bot accounts could be banned."
-    else:
-        raid_details += " Missing Ban Members permission; automatic containment unavailable."
+    # Do not automatically ban or kick bot accounts during join spikes.
+    # Human raid handling below remains subject to the server's anti-raid setting.
 
     # Quarantine only non-staff humans who joined in this confirmed burst.
     timed_out_humans = 0
