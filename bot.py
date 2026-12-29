@@ -9788,6 +9788,6 @@ async def on_command_error(ctx, error):
 log.info("Starting RSS League Security...")
 log.info("Dashboard API port: %s", PORT)
 log.info("Feedback channel ID: %s", FEEDBACK_CHANNEL_ID)
-log.info("Anti-nuke detection: enabled")
+log.info("Anti-nuke enforcement: disabled")
 
 bot.run(TOKEN, log_handler=None)
