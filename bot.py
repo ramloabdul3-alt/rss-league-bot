@@ -5891,10 +5891,18 @@ def team_sign_config_for(guild_id):
 
 PRODUCT_COMMAND_NAMES = (
     "setup-team-sign", "team", "team-manager-add", "team-manager-remove",
-    "sign", "release", "offer", "demand", "roster", "panel", "cmds", "club"
+    "sign", "release", "offer", "demand", "roster", "panel", "cmds",
+    "club", "club-setup", "club-squad-create", "club-squad-add",
+    "club-squad-remove", "club-squad-list", "club-trial"
 )
-LEAGUE_COMMAND_NAMES = (\n    'setup-team-sign', 'team', 'team-manager-add', 'team-manager-remove',\n    'sign', 'release', 'offer', 'demand', 'roster', 'panel', 'cmds'\n)
-CLUB_COMMAND_NAMES = ("club", "club-setup", "club-squad-create", "club-squad-add", "club-squad-remove", "club-squad-list", "club-trial")
+LEAGUE_COMMAND_NAMES = (
+    "setup-team-sign", "team", "team-manager-add", "team-manager-remove",
+    "sign", "release", "offer", "demand", "roster", "panel", "cmds"
+)
+CLUB_COMMAND_NAMES = (
+    "club", "club-setup", "club-squad-create", "club-squad-add",
+    "club-squad-remove", "club-squad-list", "club-trial"
+)
 
 
 def get_guild_product_type(guild_id):
