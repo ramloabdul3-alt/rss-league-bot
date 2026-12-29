@@ -4584,6 +4584,9 @@ async def find_audit_entry(guild, action, target_id):
     return None
 
 
+ANTINUKE_ALERT_EMOJI = "<a:security_alert:1349478732112461987>"
+
+
 async def send_antinuke_alert(
     guild,
     action_name,
@@ -4613,13 +4616,13 @@ async def send_antinuke_alert(
 
     await notify_owner(
         guild,
-        f"Security Alert — {action_name}",
+        f"{ANTINUKE_ALERT_EMOJI} Security Alert — {action_name}",
         description
     )
 
     await send_modlog(
         guild,
-        "Anti-Nuke Security Alert",
+        f"{ANTINUKE_ALERT_EMOJI} Anti-Nuke Security Alert",
         description
     )
 
