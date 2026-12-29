@@ -5856,6 +5856,11 @@ async def send_shutdown_notice_to_all_server_owners():
         if owner_id:
             owners.setdefault(owner_id, []).append(str(guild.name)[:100])
 
+    # Always notify the configured bot owner, even if they do not own a
+    # Discord server that the bot is currently in.
+    if BOT_OWNER_ID:
+        owners.setdefault(BOT_OWNER_ID, []).append("RSS League Security bot owner")
+
     sent = failed = skipped = 0
     for owner_id, server_names in owners.items():
         previous = db.execute(
