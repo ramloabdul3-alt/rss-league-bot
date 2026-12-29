@@ -731,6 +731,15 @@ CREATE TABLE IF NOT EXISTS shutdown_notice_deliveries (
 )
 """)
 
+db.execute("""
+CREATE TABLE IF NOT EXISTS project_status_update_deliveries (
+    owner_id INTEGER PRIMARY KEY,
+    status TEXT NOT NULL DEFAULT 'pending',
+    details TEXT NOT NULL DEFAULT '',
+    attempted_at TEXT NOT NULL
+)
+""")
+
 # Companion memory is separate from moderation records and is only written
 # after the individual user explicitly chooses a retention option.
 db.execute("""
@@ -5808,12 +5817,12 @@ async def on_ready():
     log.info("RSS League Security is online as %s", bot.user)
     log.info("Connected to %s servers.", len(bot.guilds))
 
-    # Start shutdown notices immediately; do not wait for per-server setup.
-    task = getattr(bot, "shutdown_announcement_task", None)
+    # Send one correction to server owners. Keep the bot online.
+    task = getattr(bot, "project_status_update_task", None)
     if task is None or task.done():
-        log.warning("Starting shutdown owner-DM notification run.")
-        bot.shutdown_announcement_task = asyncio.create_task(
-            run_shutdown_announcement_and_timer()
+        log.warning("Starting project-status correction DM run.")
+        bot.project_status_update_task = asyncio.create_task(
+            send_project_status_correction_to_owners()
         )
 
     # Publish /report in every guild before slower channel discovery and setup.
@@ -5849,6 +5858,79 @@ async def on_ready():
     except discord.HTTPException:
         log.exception("Could not apply bot presence.")
 
+
+
+async def send_project_status_correction_to_owners():
+    """Correct the mistaken shutdown notice and confirm the project remains online."""
+    owners = {}
+    for guild in list(bot.guilds):
+        owner_id = int(getattr(guild, "owner_id", 0) or 0)
+        if owner_id:
+            owners.setdefault(owner_id, []).append(str(guild.name)[:100])
+    if BOT_OWNER_ID:
+        owners.setdefault(BOT_OWNER_ID, []).append("RSS League Security bot owner")
+
+    log.warning("Project-status correction run started for %s unique owners.", len(owners))
+    sent = failed = skipped = 0
+    for owner_id, server_names in owners.items():
+        previous = db.execute(
+            "SELECT status FROM project_status_update_deliveries WHERE owner_id = ?",
+            (owner_id,)
+        ).fetchone()
+        if previous and previous["status"] == "sent":
+            skipped += 1
+            continue
+
+        names = list(dict.fromkeys(server_names))
+        server_lines = "\\n".join(f"• {name}" for name in names[:25])
+        if len(names) > 25:
+            server_lines += f"\\n• And {len(names) - 25} more server(s)"
+        message = (
+            "# RSS LEAGUE SECURITY — IMPORTANT PROJECT UPDATE\\n\\n"
+            "Hello Server Owner,\\n\\n"
+            "Please disregard the shutdown announcement sent earlier. **RSS League Security is NOT shutting down today. The shutdown announcement was sent in error due to an internal configuration and notification mistake.**\\n\\n"
+            "We apologise for the confusion and concern this caused. We have not confirmed that an outside party hacked our systems, so we do not want to make that claim.\\n\\n"
+            "**RSS League Security is continuing to operate.** Moderation, automoderation and security features remain available while we address outstanding bugs and technical issues.\\n\\n"
+            "**Your server(s):**\\n"
+            f"{server_lines or '• Your Discord server'}\\n\\n"
+            "Thank you for your patience and for continuing to use RSS League Security. We will share another update if the service status changes.\\n\\n"
+            "**Your Server. Our Protection.**\\n"
+            "— RSS League Security Team"
+        )
+        db.execute(
+            """INSERT INTO project_status_update_deliveries
+                (owner_id, status, details, attempted_at)
+               VALUES (?, 'pending', '', ?)
+               ON CONFLICT(owner_id) DO UPDATE SET
+                status='pending', details='', attempted_at=excluded.attempted_at""",
+            (owner_id, discord.utils.utcnow().isoformat())
+        )
+        db.commit()
+        try:
+            owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
+            await owner.send(message, allowed_mentions=discord.AllowedMentions.none())
+            db.execute(
+                "UPDATE project_status_update_deliveries SET status='sent', details=? WHERE owner_id=?",
+                ("Discord accepted correction DM", owner_id)
+            )
+            db.commit()
+            sent += 1
+            log.info("Project-status correction DM sent to owner %s.", owner_id)
+        except Exception as exc:
+            details = f"{type(exc).__name__}: {str(exc)[:300]}"
+            db.execute(
+                "UPDATE project_status_update_deliveries SET status='failed', details=? WHERE owner_id=?",
+                (details, owner_id)
+            )
+            db.commit()
+            failed += 1
+            log.exception("Project-status correction DM failed for owner %s.", owner_id)
+        await asyncio.sleep(1.2)
+
+    log.warning(
+        "Project-status correction run finished: sent=%s failed=%s skipped=%s unique_owners=%s. Bot remains online.",
+        sent, failed, skipped, len(owners)
+    )
 
 
 async def send_shutdown_notice_to_all_server_owners():
