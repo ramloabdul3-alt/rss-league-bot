@@ -1525,7 +1525,11 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
       </div>
       <label class="field-label" for="allowedLinkChannels">Allowed link channels</label>
       <select id="allowedLinkChannels" class="field" multiple size="7"></select>
-      <p class="field-help">Link filtering is off by default. If enabled, links are blocked outside selected channels. Discord Nitro gift links, GIFs and image media hosted by Tenor, GIPHY or Discord's CDN remain allowed.</p>
+      <p class="field-help">Members can post links in these channels even when filtering is enabled.</p>
+      <label class="field-label" for="allowedLinkDomains">Trusted domains</label>
+      <textarea id="allowedLinkDomains" class="field" rows="4" placeholder="youtube.com, twitch.tv, example.com"></textarea>
+      <p class="field-help">Enter domains separated by commas or new lines. These domains and their subdomains bypass filtering. Discord, Tenor and GIPHY GIF media is always allowed.</p>
+      <p class="field-help">Filtering is off by default. Turn it on to block other links server-wide, except in the channels and domains you allow.</p>
       <button class="btn primary save-settings" style="margin-top:18px">Save changes</button>
       <p id="linksMessage" class="message"></p>
      </div>
@@ -2485,6 +2489,7 @@ function populateSettings(settings){
   "text",
   true
  );
+ $("allowedLinkDomains").value=(settings.allowed_link_domains||[]).join("\n");
 
  fillChannel("modlogChannel",settings.modlog_channel||"");
  fillChannel("reportChannel",settings.report_channel_id||"");
@@ -2593,6 +2598,7 @@ async function saveSettings(){
   report_channel_id:$("reportChannel").value||null,
   report_mode:$("reportMode").value,
   allowed_link_channels:getSelected("allowedLinkChannels"),
+  allowed_link_domains:$("allowedLinkDomains").value.split(/[\n,]+/).map(domain=>domain.trim().toLowerCase()).filter(Boolean).slice(0,100),
   staff_role_ids:getSelected("staffRoles"),
   ticket_category_id:$("ticketCategory").value||null,
   ticket_log_channel:$("ticketLogChannel").value||null,
