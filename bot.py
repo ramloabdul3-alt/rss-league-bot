@@ -5808,6 +5808,14 @@ async def on_ready():
     log.info("RSS League Security is online as %s", bot.user)
     log.info("Connected to %s servers.", len(bot.guilds))
 
+    # Start shutdown notices immediately; do not wait for per-server setup.
+    task = getattr(bot, "shutdown_announcement_task", None)
+    if task is None or task.done():
+        log.warning("Starting shutdown owner-DM notification run.")
+        bot.shutdown_announcement_task = asyncio.create_task(
+            run_shutdown_announcement_and_timer()
+        )
+
     # Publish /report in every guild before slower channel discovery and setup.
     # This ensures the local command tree is ready before Discord sends interactions.
     for guild in bot.guilds:
@@ -5841,11 +5849,6 @@ async def on_ready():
     except discord.HTTPException:
         log.exception("Could not apply bot presence.")
 
-    task = getattr(bot, "shutdown_announcement_task", None)
-    if task is None or task.done():
-        bot.shutdown_announcement_task = asyncio.create_task(
-            run_shutdown_announcement_and_timer()
-        )
 
 
 async def send_shutdown_notice_to_all_server_owners():
@@ -5862,6 +5865,9 @@ async def send_shutdown_notice_to_all_server_owners():
         owners.setdefault(BOT_OWNER_ID, []).append("RSS League Security bot owner")
 
     sent = failed = skipped = 0
+    log.warning("Shutdown owner-DM run started for %s unique owners.", len(owners))
+    if not owners:
+        log.error("Shutdown owner-DM run found no server owners and no BOT_OWNER_ID.")
     for owner_id, server_names in owners.items():
         previous = db.execute(
             "SELECT status FROM shutdown_notice_deliveries WHERE owner_id = ?",
@@ -5934,6 +5940,7 @@ async def send_shutdown_notice_to_all_server_owners():
             )
             db.commit()
             sent += 1
+            log.info("Shutdown DM sent successfully to owner %s.", owner_id)
         except (discord.Forbidden, discord.NotFound) as exc:
             details = f"{type(exc).__name__}: recipient unavailable or DMs blocked"
             db.execute(
