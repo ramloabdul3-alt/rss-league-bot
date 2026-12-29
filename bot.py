@@ -8412,6 +8412,7 @@ RSS_DM_WEB_MAX_PAGES = 3
 RSS_DM_WEB_MAX_BYTES = 1_000_000
 RSS_DM_WEB_MAX_CHARS_PER_PAGE = 3500
 RSS_DM_WEB_TIMEOUT = 12
+RSS_DM_WEB_SEMAPHORE = asyncio.Semaphore(2)
 RSS_DM_WEB_SEARCH_PATTERN = re.compile(
     r"\b(search|browse|look\s+up|find\s+online|research|google|check\s+online)\b",
     re.IGNORECASE
@@ -9195,7 +9196,8 @@ async def handle_rss_help_dm(message):
     if not is_companion:
         try:
             async with message.channel.typing():
-                web_context = await rss_dm_web_research(question, is_companion=False)
+                async with RSS_DM_WEB_SEMAPHORE:
+                    web_context = await rss_dm_web_research(question, is_companion=False)
             if web_context:
                 messages.append({
                     "role": "system",
