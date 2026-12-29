@@ -5870,16 +5870,26 @@ async def send_shutdown_notice_to_all_server_owners():
         log.error("Shutdown owner-DM run found no server owners and no BOT_OWNER_ID.")
     for owner_id, server_names in owners.items():
         previous = db.execute(
-            "SELECT status FROM shutdown_notice_deliveries WHERE owner_id = ?",
+            "SELECT status, details FROM shutdown_notice_deliveries WHERE owner_id = ?",
             (owner_id,)
         ).fetchone()
-        if previous and previous["status"] == "sent":
+        owner_resend_needed = (
+            owner_id == BOT_OWNER_ID
+            and previous
+            and previous["status"] == "sent"
+            and previous["details"] != "Owner DM resent; Discord accepted it"
+        )
+        if previous and previous["status"] == "sent" and not owner_resend_needed:
             skipped += 1
             log.info(
                 "Skipping shutdown DM for owner %s because Discord previously accepted it.",
                 owner_id
             )
             continue
+        if owner_resend_needed:
+            log.warning(
+                "Retrying the bot owner's shutdown DM once because the owner reports it was not received."
+            )
         if previous and previous["status"] == "failed":
             log.warning(
                 "Retrying shutdown DM for owner %s after a previous failed attempt.",
@@ -5943,9 +5953,14 @@ async def send_shutdown_notice_to_all_server_owners():
         try:
             owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
             await owner.send(message, allowed_mentions=discord.AllowedMentions.none())
+            delivery_details = (
+                "Owner DM resent; Discord accepted it"
+                if owner_id == BOT_OWNER_ID
+                else "DM accepted by Discord"
+            )
             db.execute(
                 "UPDATE shutdown_notice_deliveries SET status = 'sent', details = ? WHERE owner_id = ?",
-                ("DM accepted by Discord", owner_id)
+                (delivery_details, owner_id)
             )
             db.commit()
             sent += 1
