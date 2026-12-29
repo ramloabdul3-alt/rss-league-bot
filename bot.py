@@ -464,6 +464,11 @@ def is_gif_picker_url(candidate):
     ):
         return True
 
+    # Klipy GIF picker links use /gifs/<slug>. Allow only that media route,
+    # not arbitrary links elsewhere on klipy.com.
+    if (host == "klipy.com" or host.endswith(".klipy.com")) and path.startswith("/gifs/"):
+        return True
+
     return path.endswith((".gif", ".gifv"))
 
 
