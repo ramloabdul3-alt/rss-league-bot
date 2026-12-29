@@ -441,6 +441,32 @@ def is_allowed_link_domain(host, domains):
             return True
     return False
 
+def is_gif_picker_url(candidate):
+    """Recognize direct GIF-provider and Discord GIF-picker URLs, not arbitrary Discord links."""
+    try:
+        parsed = urlsplit(
+            candidate if candidate.startswith(("http://", "https://"))
+            else "https://" + candidate
+        )
+    except ValueError:
+        return False
+
+    host = (parsed.hostname or "").lower().removeprefix("www.").rstrip(".")
+    path = (parsed.path or "").lower()
+
+    if any(host == domain or host.endswith("." + domain)
+           for domain in MEDIA_LINK_HOSTS):
+        return True
+
+    # Discord's GIF picker uses Discord-hosted GIF search/media routes.
+    if host in {"discord.com", "discordapp.com"} and (
+        path.startswith("/gifs/") or path.startswith("/api/gifs/")
+    ):
+        return True
+
+    return path.endswith((".gif", ".gifv"))
+
+
 def contains_blocked_link(content, allowed_domains=None):
     for match in LINK_PATTERN.finditer(content or ""):
         candidate = match.group(0).rstrip(".,!?;:)]}>")
@@ -452,13 +478,10 @@ def contains_blocked_link(content, allowed_domains=None):
         if not host:
             continue
 
-        # GIF picker media can be proxied through Discord image CDN hosts.
-        if any(host == domain or host.endswith("." + domain)
-               for domain in MEDIA_LINK_HOSTS):
+        # Permit GIF picker media while continuing to block ordinary Discord links.
+        if is_gif_picker_url(candidate):
             continue
         if is_allowed_link_domain(host, allowed_domains or []):
-            continue
-        if parsed.path.lower().endswith((".gif", ".gifv")):
             continue
         return True
     return False
@@ -9208,6 +9231,7 @@ async def on_message(message):
             blocked_link = (
                 config.get("block_links", True)
                 and str(message.channel.id) not in allowed
+                and not message_contains_gif(message)
                 and contains_blocked_link(message.content or "", config.get("allowed_link_domains", []))
             )
             blocked_rule = find_blocked_phrase(
