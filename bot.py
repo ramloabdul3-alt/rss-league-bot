@@ -5050,6 +5050,20 @@ async def restore_members_banned_by_attacker(guild, actor_id):
     await record_shared_audit("anti_nuke_member_recovery", guild.id, actor_id=actor_id, details=f"Unbanned {result['unbanned']}; DMs {result['dm_sent']}; failures {result['failed']}")
     return result
 
+def is_guild_premium(guild_id):
+    """Return True only while this server has an active giveaway premium period."""
+    row = db.execute(
+        "SELECT expires_at FROM guild_premium WHERE guild_id = ?",
+        (int(guild_id),)
+    ).fetchone()
+    if not row:
+        return False
+    try:
+        return datetime.fromisoformat(row["expires_at"]) > discord.utils.utcnow()
+    except (TypeError, ValueError):
+        return False
+
+
 async def record_antinuke_event(
     guild,
     action_name,
@@ -5062,10 +5076,16 @@ async def record_antinuke_event(
     target_id=None
 ):
     config = get_settings(guild.id)
+    premium_active = is_guild_premium(guild.id)
 
-    # Anti-nuke enforcement has been disabled. Do not alert, ban, or clean up
-    # accounts based on the former untrusted-bot/destructive-action heuristic.
-    if feature_key == "anti_nuke" or not config.get(feature_key, True):
+    # Premium enables faster anti-nuke monitoring and alerts. It deliberately
+    # does not enable automatic bans or cleanup; those actions stay disabled.
+    if feature_key == "anti_nuke":
+        if not premium_active:
+            return
+        threshold = 2
+        window = 8
+    elif not config.get(feature_key, True):
         return
 
     actor_id = actor.id if actor else 0
@@ -5092,7 +5112,8 @@ async def record_antinuke_event(
     }
     trusted_bot_ids = {str(value) for value in config.get("trusted_bot_ids", [])}
     if (
-        actor and getattr(actor, "bot", False)
+        not premium_active
+        and actor and getattr(actor, "bot", False)
         and action_name in destructive_actions
         and actor_id != guild.owner_id
         and str(actor_id) not in trusted_bot_ids
@@ -5185,6 +5206,10 @@ async def process_antinuke_audit_event(
     # Discord audit entries can appear slightly after the gateway event.
     # Check quickly first, then retry briefly instead of blocking every event
     # behind one long fixed delay.
+    if feature_key == "anti_nuke" and is_guild_premium(guild.id):
+        threshold = 2
+        window = 8
+
     for attempt in range(3):
         await asyncio.sleep(AUDIT_LOOKUP_DELAY)
         entry = await find_audit_entry(guild, audit_action, target_id)
@@ -7802,7 +7827,8 @@ async def lucky_owner_giveaway(ctx, duration_days: int = 14):
         await ctx.author.send(
             f"**RSS Lucky Owner Giveaway**\nYou requested a **{duration_days}-day** premium giveaway. "
             "I will randomly select one eligible server I'm currently in, then activate its "
-            "server-only premium bot profile.\n\nReply **YES** once to publish the announcement "
+            "server-only premium security package and profile. Benefits include faster anti-spam, "
+            "faster GIF-spam detection, and faster anti-nuke alerts.\n\nReply **YES** once to publish the announcement "
             "and run the draw. Reply **NO** to cancel. This confirmation can only be used once."
         )
         await ctx.reply("I sent you a DM. Reply **YES** there to publish the giveaway once.")
@@ -9270,19 +9296,25 @@ async def _handle_spam_locked(message, config):
 
     # Measure ordinary text/link message bursts per member.
     # GIFs are evaluated separately using gif_spam_limit/window.
+    premium_active = is_guild_premium(guild.id)
+    spam_window = 5 if premium_active else 8
+    spam_limit = 5 if premium_active else config.get("spam_limit", 6)
+    while user_times and now - user_times[0] > spam_window:
+        user_times.popleft()
+
     user_spam = (
         not is_gif_message
-        and len(user_times) >= config.get("spam_limit", 6)
+        and len(user_times) >= spam_limit
     )
 
     gif_spam = False
     if is_gif_message:
         gif_times = gif_message_times[guild.id][member.id]
         gif_times.append(now)
-        gif_window = max(3, min(60, int(config.get("gif_spam_window", 10))))
+        gif_window = 5 if premium_active else max(3, min(60, int(config.get("gif_spam_window", 10))))
         while gif_times and now - gif_times[0] > gif_window:
             gif_times.popleft()
-        gif_limit = max(2, min(20, int(config.get("gif_spam_limit", 4))))
+        gif_limit = 3 if premium_active else max(2, min(20, int(config.get("gif_spam_limit", 4))))
         gif_spam = len(gif_times) >= gif_limit
     else:
         gif_times = gif_message_times[guild.id][member.id]
@@ -9309,7 +9341,7 @@ async def _handle_spam_locked(message, config):
 
     key = (guild.id, member.id)
 
-    if now - spam_cooldowns[key] < 20:
+    if now - spam_cooldowns[key] < (10 if premium_active else 20):
         try:
             await message.delete()
         except discord.HTTPException:
@@ -10712,8 +10744,12 @@ async def on_message(message):
                                 f"**Winning server:** {winner.name}\n"
                                 f"**Server owner:** <@{winner.owner_id}>\n"
                                 f"**Premium period:** {int(pending['duration_days'])} days\n\n"
-                                "The winning server now has a server-specific premium bot profile. "
-                                "The global RSS League Security profile is unchanged."
+                                "**Premium security benefits:**\n"
+                                "• Fast Anti-Spam: detects message bursts in a shorter window.\n"
+                                "• Fast GIF Anti-Spam: detects repeated GIF posts sooner.\n"
+                                "• Fast Anti-Nuke alerts: quicker alerts for suspicious destructive server changes.\n\n"
+                                "Automatic bans and destructive cleanup remain disabled. "
+                                "The premium bot profile is also server-specific."
                             ),
                             colour=discord.Colour.from_rgb(245, 194, 76),
                             timestamp=discord.utils.utcnow()
