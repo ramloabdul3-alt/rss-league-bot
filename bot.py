@@ -7692,12 +7692,11 @@ async def set_guild_premium_profile(guild, enabled, original_nick=None, original
         return True
     except Exception:
         log.exception("Could not update the guild-specific premium profile for %s.", guild.id)
-        if enabled:
-            try:
-                await member.edit(nick="RSS Security ✦ Premium")
-                return True
-            except discord.HTTPException:
-                log.exception("Could not apply premium nickname fallback in guild %s.", guild.id)
+        try:
+            await member.edit(nick="RSS Security ✦ Premium" if enabled else original_nick)
+            return enabled
+        except discord.HTTPException:
+            log.exception("Could not apply guild nickname fallback in guild %s.", guild.id)
         return False
 
 
