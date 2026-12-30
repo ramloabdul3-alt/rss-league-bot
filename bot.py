@@ -6347,8 +6347,15 @@ async def send_server_type_setup_prompt(guild):
         (guild.id, owner_id, discord.utils.utcnow().isoformat())
     )
     db.commit()
+    # The guild may have been removed while this task was waiting.
+    if bot.get_guild(guild.id) is None:
+        log.info("Skipping server-type DM for %s: bot is no longer in that server.", guild.name)
+        return
     try:
         owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
+        if bot.get_guild(guild.id) is None:
+            log.info("Skipping server-type DM for %s: bot left before delivery.", guild.name)
+            return
         await owner.send(
             f"**RSS League Security — Set up {guild.name}**\n\n"
             "What type of server is this? Choose one option. I will enable the matching tools and hide the other product commands.\n\n"
@@ -6641,12 +6648,17 @@ async def send_project_status_correction_to_owners():
         owner_id = int(getattr(guild, "owner_id", 0) or 0)
         if owner_id:
             owners.setdefault(owner_id, []).append(str(guild.name)[:100])
-    if BOT_OWNER_ID:
-        owners.setdefault(BOT_OWNER_ID, []).append("RSS League Security bot owner")
-
-    log.warning("Bot-safety V2 apology DM run started for %s unique owners.", len(owners))
+    # Only notify owners who currently own at least one guild in bot.guilds.
+    log.warning("Bot-safety V2 apology DM run started for %s active server owners.", len(owners))
     sent = failed = skipped = 0
-    for owner_id, server_names in owners.items():
+    for owner_id, server_names in list(owners.items()):
+        # Re-check live membership immediately before any DM. Never use stale DB
+        # records or a former server owner as a reason to send a broadcast.
+        active_guilds = [g for g in list(bot.guilds) if int(getattr(g, "owner_id", 0) or 0) == int(owner_id)]
+        if not active_guilds:
+            log.info("Skipping apology DM for owner %s: no currently joined servers.", owner_id)
+            continue
+        server_names = [str(g.name)[:100] for g in active_guilds]
         previous = db.execute(
             "SELECT status, details FROM bot_safety_apology_deliveries WHERE owner_id = ?",
             (owner_id,)
@@ -6741,26 +6753,23 @@ async def send_shutdown_notice_to_all_server_owners():
         if owner_id:
             owners.setdefault(owner_id, []).append(str(guild.name)[:100])
 
-    # Always notify the configured bot owner, even if they do not own a
-    # Discord server that the bot is currently in.
-    if BOT_OWNER_ID:
-        owners.setdefault(BOT_OWNER_ID, []).append("RSS League Security bot owner")
-
+    # Do not add BOT_OWNER_ID separately. Broadcasts are only for owners
+    # of servers the bot is currently in.
     sent = failed = skipped = 0
     log.warning("Shutdown owner-DM run started for %s unique owners.", len(owners))
     if not owners:
         log.error("Shutdown owner-DM run found no server owners and no BOT_OWNER_ID.")
-    for owner_id, server_names in owners.items():
+    for owner_id, server_names in list(owners.items()):
+        active_guilds = [g for g in list(bot.guilds) if int(getattr(g, "owner_id", 0) or 0) == int(owner_id)]
+        if not active_guilds:
+            log.info("Skipping shutdown DM for owner %s: no currently joined servers.", owner_id)
+            continue
+        server_names = [str(g.name)[:100] for g in active_guilds]
         previous = db.execute(
             "SELECT status, details FROM shutdown_notice_deliveries WHERE owner_id = ?",
             (owner_id,)
         ).fetchone()
-        owner_resend_needed = (
-            owner_id == BOT_OWNER_ID
-            and previous
-            and previous["status"] == "sent"
-            and previous["details"] != "Owner DM resent; Discord accepted it"
-        )
+        owner_resend_needed = False
         if previous and previous["status"] == "sent" and not owner_resend_needed:
             skipped += 1
             log.info(
@@ -7016,11 +7025,16 @@ async def on_guild_join(guild):
     embed.set_footer(text="Made by data")
 
     try:
+        # A join event can race with an immediate removal.
+        if bot.get_guild(guild.id) is None:
+            log.info("Skipped welcome DM for %s: bot is no longer in that server.", guild.name)
+            return
         owner = guild.get_member(guild.owner_id)
-
         if owner is None:
             owner = await bot.fetch_user(guild.owner_id)
-
+        if bot.get_guild(guild.id) is None:
+            log.info("Skipped welcome DM for %s: bot left before delivery.", guild.name)
+            return
         await owner.send(embed=embed)
 
     except discord.HTTPException:
