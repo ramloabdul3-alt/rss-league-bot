@@ -6811,18 +6811,8 @@ async def on_ready():
     log.info("RSS League Security is online as %s", bot.user)
     log.info("Connected to %s servers.", len(bot.guilds))
 
-    # Send one correction to server owners. Keep the bot online.
-    task = getattr(bot, "project_status_update_task", None)
-    if task is None or task.done():
-        log.warning("Starting project-status correction DM run.")
-        bot.project_status_update_task = asyncio.create_task(
-            send_project_status_correction_to_owners()
-        )
-
-    # Ask unconfigured server owners to choose League or Club.
-    task = getattr(bot, "server_type_setup_task", None)
-    if task is None or task.done():
-        bot.server_type_setup_task = asyncio.create_task(send_server_type_setup_prompts())
+    # Do not send automatic project-status or League/Club setup DMs.
+    # Server owners can choose their server type using the server-type command.
 
     # Publish /report in every guild before slower channel discovery and setup.
     # This ensures the local command tree is ready before Discord sends interactions.
@@ -7229,11 +7219,8 @@ async def on_guild_join(guild):
     except Exception:
         log.exception("Could not sync the server-specific report command for %s", guild.name)
 
-    # Prompt this server's owner immediately; startup-only scans miss live joins.
-    try:
-        await send_server_type_setup_prompt(guild)
-    except Exception:
-        log.exception("Could not send server type setup DM for %s", guild.name)
+    # Do not DM server owners automatically when the bot joins a server.
+    # Owners can choose League or Club using the server-type command.
 
     embed = discord.Embed(
         title="RSS League Security",
