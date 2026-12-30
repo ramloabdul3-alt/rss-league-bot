@@ -1323,6 +1323,13 @@ async function getGuildMembership(req, guildId) {
   return guilds.find(item => String(item.id) === String(guildId)) || null;
 }
 
+app.get("/api/dashboard/guilds/:guildId/premium-profile", requireLogin, async (req, res) => {
+  try { const guildId = String(req.params.guildId || ""); if (!await checkGuildAccess(req, guildId)) return res.status(403).json({ error: "Only server owners and managers can manage this profile." }); res.json(await botApi(`/api/guilds/${encodeURIComponent(guildId)}/premium-profile`)); } catch (error) { sendError(res, error); }
+});
+app.patch("/api/dashboard/guilds/:guildId/premium-profile", rateLimit({ windowMs: 60000, max: 8 }), requireLogin, verifyWebsiteOrigin, async (req, res) => {
+  try { const guildId = String(req.params.guildId || ""); if (!await checkGuildAccess(req, guildId)) return res.status(403).json({ error: "Only server owners and managers can manage this profile." }); res.json(await botApi(`/api/guilds/${encodeURIComponent(guildId)}/premium-profile`, { method: "PATCH", body: JSON.stringify(req.body || {}) })); } catch (error) { sendError(res, error); }
+});
+
 app.get("/api/dashboard/guilds/:guildId/custom-commands", requireLogin, async (req, res) => {
   try {
     const guildId = String(req.params.guildId || "");
