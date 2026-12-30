@@ -1708,7 +1708,7 @@ async def groq_voice_reply(transcript):
     answer = data.get('choices', [{}])[0].get('message', {}).get('content', '').strip()
     if not answer:
         raise RuntimeError('AI returned an empty answer.')
-    answer = ' '.join(answer.replace('\n', ' ').split()).strip().strip(chr(34)).strip(chr(39))
+    answer = ' '.join(answer.replace('\\n', ' ').split()).strip().strip(chr(34)).strip(chr(39))
     if len(answer.split()) > 18:
         answer = ' '.join(answer.split()[:18])
     voice_session['history'].extend([
@@ -4428,7 +4428,7 @@ async def request_server_owner_feedback(guild):
         embed = discord.Embed(
             title="Why was RSS League Security removed?",
             description=(
-                f"RSS League Security is no longer in **{guild.name}**.\n\n"
+                f"RSS League Security is no longer in **{guild.name}**.\\n\\n"
                 "We would appreciate knowing why you removed the bot. "
                 "Your feedback helps us improve it.\n\n"
                 "Select a reason below. You can also provide an "
@@ -4930,8 +4930,8 @@ async def send_raid_recovery_offer(guild, actor_id, cleanup):
     embed = discord.Embed(
         title="RSS League Security — Server Recovery",
         description=(
-            f"A malicious bot account was contained in **{guild.name}**.\n"
-            f"Confirmed junk removed: **{cleanup['channels']} channels** and **{cleanup['roles']} roles**.\n"
+            f"A malicious bot account was contained in **{guild.name}**.\\n"
+            f"Confirmed junk removed: **{cleanup['channels']} channels** and **{cleanup['roles']} roles**.\\n"
             f"Cleanup failures: **{cleanup['failed']}**.\n\n"
             "Would you like RSS League Security to recreate missing supported channels and roles "
             "from the saved server snapshot? Existing items will be kept. Messages and all server "
@@ -5565,7 +5565,7 @@ async def globalblacklist_appeal(interaction: discord.Interaction, message: str)
     db.commit()
     try:
         owner = await bot.fetch_user(BOT_OWNER_ID)
-        await owner.send(f"Global blacklist appeal #{appeal_id} from {interaction.user} ({interaction.user.id}):\n\n{appeal_text[:1500]}")
+        await owner.send(f"Global blacklist appeal #{appeal_id} from {interaction.user} ({interaction.user.id}):\\n\\n{appeal_text[:1500]}")
     except discord.HTTPException:
         log.warning("Could not DM the bot owner about appeal #%s", appeal_id)
     await interaction.response.send_message(
