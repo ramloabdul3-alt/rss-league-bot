@@ -10880,10 +10880,11 @@ async def on_message(message):
                 )
                 blocked = True
 
+        premium_active = is_guild_premium(message.guild.id)
         if (
             not blocked
-            and config.get("automod", True)
-            and config.get("anti_spam", True)
+            and (config.get("automod", True) or premium_active)
+            and (config.get("anti_spam", True) or premium_active)
         ):
             if await handle_spam(message, config):
                 blocked = True
