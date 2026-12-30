@@ -3202,26 +3202,41 @@ async def api_update_premium_profile(request):
         avatar_data = f"data:image/{match.group(1)};base64," + base64.b64encode(image_bytes).decode("ascii")
     if guild.me is None:
         return web.json_response({"error": "Bot member profile is unavailable."}, status=503)
-    applied_avatar = avatar_data
-    if applied_avatar is None:
-        try:
-            image_bytes = await create_guild_premium_avatar()
-            applied_avatar = "data:image/png;base64," + base64.b64encode(image_bytes).decode("ascii")
-        except Exception:
-            log.exception("Could not create default Premium avatar for guild %s", guild_id)
-            return web.json_response({"error": "Could not prepare the Premium avatar."}, status=500)
+    route = discord.http.Route("PATCH", "/guilds/{guild_id}/members/@me", guild_id=guild_id)
     try:
-        route = discord.http.Route("PATCH", "/guilds/{guild_id}/members/@me", guild_id=guild_id)
-        await bot.http.request(route, json={"nick": nickname, "avatar": applied_avatar})
-    except discord.HTTPException:
-        log.exception("Premium profile update failed for guild %s", guild_id)
-        return web.json_response({"error": "Discord could not update the bot profile. Check bot permissions and try again."}, status=400)
+        # Apply the nickname independently so an avatar failure cannot block it.
+        await bot.http.request(route, json={"nick": nickname})
+    except discord.HTTPException as error:
+        details = getattr(error, "text", None) or str(error)
+        log.error("Premium nickname update failed for guild %s (HTTP %s): %s",
+                  guild_id, getattr(error, "status", "unknown"), details)
+        return web.json_response({
+            "error": "Discord rejected the nickname update: " + str(details)[:400]
+        }, status=400)
+
+    avatar_error = None
+    saved_avatar_data = existing["custom_avatar_data"] if existing else None
+    if avatar_data is not None and avatar_data != saved_avatar_data:
+        try:
+            await bot.http.request(route, json={"avatar": avatar_data})
+            saved_avatar_data = avatar_data
+        except discord.HTTPException as error:
+            details = getattr(error, "text", None) or str(error)
+            avatar_error = str(details)[:400]
+            log.error("Premium avatar update failed for guild %s (HTTP %s): %s",
+                      guild_id, getattr(error, "status", "unknown"), details)
+
     db.execute("""INSERT INTO guild_premium_profile (guild_id, custom_nick, custom_avatar_data, updated_at)
         VALUES (?, ?, ?, ?) ON CONFLICT(guild_id) DO UPDATE SET custom_nick=excluded.custom_nick,
         custom_avatar_data=excluded.custom_avatar_data, updated_at=excluded.updated_at""",
-        (guild_id, nickname, avatar_data, discord.utils.utcnow().isoformat()))
+        (guild_id, nickname, saved_avatar_data, discord.utils.utcnow().isoformat()))
     db.commit()
-    return web.json_response({"success": True, "nickname": nickname, "avatar_set": bool(avatar_data)})
+    response = {"success": True, "nickname": nickname, "avatar_set": bool(saved_avatar_data)}
+    if avatar_error:
+        response["message"] = "Nickname saved, but Discord rejected the avatar: " + avatar_error
+    else:
+        response["message"] = "Premium nickname and avatar settings saved."
+    return web.json_response(response)
 
 
 async def api_guild_resources(request):
