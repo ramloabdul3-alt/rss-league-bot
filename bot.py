@@ -2024,6 +2024,7 @@ async def on_voice_state_update(member, before, after):
     name="server-backup",
     description="Download the latest saved server structure backup"
 )
+@app_commands.checks.cooldown(1, 20.0)
 async def server_backup_command(interaction: discord.Interaction):
     guild = interaction.guild
     if guild is None:
@@ -2043,7 +2044,18 @@ async def server_backup_command(interaction: discord.Interaction):
         return
 
     # Defer first so larger servers do not hit Discord's short interaction timeout.
-    await interaction.response.defer(ephemeral=True, thinking=True)
+    # If Discord is applying a global rate limit, do not attempt a second response.
+    try:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+    except discord.HTTPException as exc:
+        if exc.status == 429:
+            log.warning(
+                "Discord rate-limited the server-backup acknowledgement for guild %s; "
+                "the command was not started. Retry after Discord's limit clears.",
+                guild.id
+            )
+            return
+        raise
 
     try:
         row = db.execute(
@@ -8875,6 +8887,7 @@ async def slash_ping(interaction):
     description="View or change AutoMod."
 )
 @app_commands.checks.has_permissions(manage_guild=True)
+@app_commands.checks.cooldown(1, 10.0)
 @app_commands.describe(enabled="Turn AutoMod on or off.")
 async def automod(interaction, enabled: bool = None):
     if interaction.guild is None:
@@ -8892,10 +8905,19 @@ async def automod(interaction, enabled: bool = None):
 
     status = "ON" if config["automod"] else "OFF"
 
-    await interaction.response.send_message(
-        f"AutoMod is **{status}**.",
-        ephemeral=True
-    )
+    try:
+        await interaction.response.send_message(
+            f"AutoMod is **{status}**.",
+            ephemeral=True
+        )
+    except discord.HTTPException as exc:
+        if exc.status == 429:
+            log.warning(
+                "Discord rate-limited the AutoMod response in guild %s.",
+                interaction.guild.id
+            )
+            return
+        raise
 
 
 # =====================================================
@@ -11024,6 +11046,16 @@ async def command_error(interaction, error):
         )
         message = "The command failed. Check the bot host logs."
 
+    # A global Discord 429 also blocks the error response. Do not make
+    # another API request when the original command already hit that limit.
+    original = getattr(error, "original", error)
+    if isinstance(original, discord.HTTPException) and original.status == 429:
+        log.warning(
+            "Discord global rate limit blocked a slash-command response; "
+            "skipping the secondary error message."
+        )
+        return
+
     try:
         if interaction.response.is_done():
             await interaction.followup.send(
@@ -11035,8 +11067,11 @@ async def command_error(interaction, error):
                 message,
                 ephemeral=True
             )
-    except discord.HTTPException:
-        log.exception("Could not send command error response.")
+    except discord.HTTPException as exc:
+        if exc.status == 429:
+            log.warning("Discord rate-limited the slash-command error response.")
+        else:
+            log.exception("Could not send command error response.")
 
 
 @bot.event
