@@ -1,6 +1,7 @@
 
 import os
 import re
+import copy
 import io
 import gzip
 import json
@@ -5922,7 +5923,7 @@ async def sync_server_product_commands(guild):
         if app_command is None:
             log.error("Missing application command for product command %s", name)
             continue
-        bot.tree.add_command(app_command.copy(), guild=guild_ref, override=True)
+        bot.tree.add_command(copy.copy(app_command), guild=guild_ref, override=True)
     synced = await bot.tree.sync(guild=guild_ref)
     log.info("Published %s product commands for %s (%s).", len(allowed), guild.name, guild.id)
     return synced
