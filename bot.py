@@ -6566,6 +6566,9 @@ async def send_team_sign_update_to_owners():
         db.execute("INSERT INTO team_sign_update_deliveries (owner_id,status,details,attempted_at) VALUES (?,'pending','',?) ON CONFLICT(owner_id) DO UPDATE SET status='pending',attempted_at=excluded.attempted_at", (owner_id, now)); db.commit()
         try:
             owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
+            if not any(int(getattr(g, "owner_id", 0) or 0) == int(owner_id) for g in list(bot.guilds)):
+                log.info("Skipping Team Sign update DM for owner %s: no active server remains.", owner_id)
+                continue
             embed = team_sign_embed(
                 "New Feature: Team Sign",
                 "RSS League Security now includes team and player roster management.\n\n"
@@ -6721,6 +6724,9 @@ async def send_project_status_correction_to_owners():
         db.commit()
         try:
             owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
+            if not any(int(getattr(g, "owner_id", 0) or 0) == int(owner_id) for g in list(bot.guilds)):
+                log.info("Skipping apology DM for owner %s: bot no longer shares a server with them.", owner_id)
+                continue
             await owner.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             db.execute(
                 "UPDATE bot_safety_apology_deliveries SET status='sent', details=? WHERE owner_id=?",
@@ -6843,6 +6849,9 @@ async def send_shutdown_notice_to_all_server_owners():
 
         try:
             owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
+            if not any(int(getattr(g, "owner_id", 0) or 0) == int(owner_id) for g in list(bot.guilds)):
+                log.info("Skipping shutdown DM for owner %s: bot no longer shares a server with them.", owner_id)
+                continue
             await owner.send(message, allowed_mentions=discord.AllowedMentions.none())
             delivery_details = (
                 "Owner DM resent; Discord accepted it"
