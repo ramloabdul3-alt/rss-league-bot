@@ -1424,6 +1424,10 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
      <div class="panel">
       <h2>Server overview</h2>
       <p class="muted">These settings apply to this server only.</p>
+      <div class="premium-shortcut-card" style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:18px 0;padding:18px;border:1px solid #f2c87966;border-radius:12px;background:linear-gradient(120deg,rgba(242,200,121,.10),rgba(242,200,121,.025))">
+       <div><span class="premium-kicker">RSS LEAGUE SECURITY · PREMIUM</span><strong style="display:block;margin-top:6px">Customize your server's bot profile</strong><p class="muted" style="margin:5px 0 0">Set a server-specific nickname and avatar, and manage your Premium appearance.</p></div>
+       <button id="premiumProfileShortcut" class="btn primary" type="button">Open Premium Profile</button>
+      </div>
       <div class="overview-access-card">
        <div class="overview-access-icon">✓</div>
        <div><strong>Dashboard access</strong><p id="overviewAccessText">Your Discord permissions allow you to manage this server's bot settings.</p></div>
@@ -3216,6 +3220,7 @@ async function loadPremiumProfile(){if(!currentGuildId)return;const status=$("pr
 $("premiumAvatarFile").addEventListener("change",event=>{const file=event.target.files?.[0];if(!file){premiumAvatarData=null;return;}if(!["image/png","image/jpeg","image/webp"].includes(file.type)){event.target.value="";$("premiumProfileMessage").textContent="Choose a PNG, JPG or WebP image.";return;}if(file.size>1500000){event.target.value="";$("premiumProfileMessage").textContent="Image must be 1.5 MB or smaller.";return;}const reader=new FileReader();reader.onload=()=>{premiumAvatarData=String(reader.result||"");$("premiumAvatarPreview").src=premiumAvatarData;$("premiumAvatarHelp").textContent="New avatar selected. Save to apply it in this server.";};reader.onerror=()=>{$("premiumProfileMessage").textContent="Could not read that image.";};reader.readAsDataURL(file);});
 async function savePremiumProfile(){if(!currentGuildId)return;const button=$("savePremiumProfileBtn"),status=$("premiumProfileMessage"),nickname=$("premiumNickname").value.trim();if(nickname.length>32){status.textContent="Nickname must be 32 characters or fewer.";return;}button.disabled=true;status.textContent="Saving Premium appearance…";try{await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/premium-profile",{method:"PATCH",body:JSON.stringify({nickname,avatar_data:premiumAvatarData})});status.textContent="Premium appearance saved for this server.";toast("Premium appearance updated.");await loadPremiumProfile();}catch(error){status.textContent=error.message;}finally{button.disabled=false;}}
 $("savePremiumProfileBtn").addEventListener("click",savePremiumProfile);
+$("premiumProfileShortcut").addEventListener("click",()=>showSettingsPage("premiumprofile"));
 
 function showSettingsPage(page){
  const target=document.querySelector('.settings-page[data-section="'+page+'"]');
