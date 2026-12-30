@@ -83,7 +83,7 @@ if LEGACY_DATABASE_FILE.exists() and not DATABASE_FILE.exists():
     shutil.move(str(LEGACY_DATABASE_FILE), str(DATABASE_FILE))
 
 WEBSITE_URL = "https://rss-league-bot-1.onrender.com"
-SUPPORT_URL = "https://discord.gg/QEBmSnPQcc"
+SUPPORT_URL = "https://discord.gg/whqWrKmgX7"
 FEEDBACK_CHANNEL_ID = 1587060195996213279
 
 # One-time shutdown notice and scheduled disconnect, using Kenya local time.
@@ -9558,7 +9558,7 @@ WEBSITE AND LINKS:
 - The official website and dashboard URL is exactly: https://rss-league-bot-1.onrender.com
 - Copy that URL character-for-character whenever giving the website/dashboard link. Never invent, shorten, paraphrase, autocorrect, or alter it.
 - If asked for the website or dashboard address, provide the exact URL on its own line.
-- The official support server is exactly: https://discord.gg/QEBmSnPQcc
+- The official support server is exactly: https://discord.gg/whqWrKmgX7
 - Never fabricate any other RSS League links.
 
 WEB RESEARCH:
