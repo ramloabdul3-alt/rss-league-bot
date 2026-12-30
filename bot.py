@@ -718,6 +718,14 @@ CREATE TABLE IF NOT EXISTS guild_premium (
     original_avatar_data TEXT
 )
 """)
+db.execute("""
+CREATE TABLE IF NOT EXISTS guild_premium_profile (
+    guild_id INTEGER PRIMARY KEY,
+    custom_nick TEXT,
+    custom_avatar_data TEXT,
+    updated_at TEXT NOT NULL
+)
+""")
 
 db.execute("""
 CREATE TABLE IF NOT EXISTS warnings (
@@ -1493,6 +1501,8 @@ class RSSBot(commands.Bot):
         app.router.add_get("/api/owner/member-network/{user_id}", api_owner_member_network)
         app.router.add_get("/api/guilds", api_guilds)
         app.router.add_get("/api/guilds/{guild_id}", api_get_guild)
+        app.router.add_get("/api/guilds/{guild_id}/premium-profile", api_get_premium_profile)
+        app.router.add_patch("/api/guilds/{guild_id}/premium-profile", api_update_premium_profile)
         app.router.add_get("/api/guilds/{guild_id}/backup", api_server_backup)
         app.router.add_post("/api/guilds/{guild_id}/backup/restore", api_restore_server_backup)
         app.router.add_get(
@@ -3141,6 +3151,77 @@ async def api_get_guild(request):
         "member_count": guild.member_count,
         "settings": get_settings(guild.id)
     })
+
+
+async def api_get_premium_profile(request):
+    try:
+        guild_id = int(request.match_info["guild_id"])
+    except (TypeError, ValueError):
+        return web.json_response({"error": "Invalid server ID"}, status=400)
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "Bot is not in this server"}, status=404)
+    row = db.execute("SELECT custom_nick, custom_avatar_data FROM guild_premium_profile WHERE guild_id = ?", (guild_id,)).fetchone()
+    premium = db.execute("SELECT expires_at FROM guild_premium WHERE guild_id = ?", (guild_id,)).fetchone()
+    return web.json_response({"is_premium": is_guild_premium(guild_id), "nickname": row["custom_nick"] if row else "", "avatar_set": bool(row and row["custom_avatar_data"]), "avatar_url": guild.me.guild_avatar.url if guild.me and guild.me.guild_avatar else None, "expires_at": premium["expires_at"] if premium else None})
+
+
+async def api_update_premium_profile(request):
+    try:
+        guild_id = int(request.match_info["guild_id"])
+        payload = await request.json()
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return web.json_response({"error": "Invalid request"}, status=400)
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "Bot is not in this server"}, status=404)
+    if not is_guild_premium(guild_id):
+        return web.json_response({"error": "This server does not have active Premium."}, status=403)
+    if not isinstance(payload, dict):
+        return web.json_response({"error": "Invalid profile data"}, status=400)
+    nickname = payload.get("nickname", "")
+    avatar_data = payload.get("avatar_data", None)
+    if not isinstance(nickname, str) or len(nickname) > 32:
+        return web.json_response({"error": "Nickname must be 32 characters or fewer."}, status=400)
+    nickname = nickname.strip() or "RSS Security ✦ Premium"
+    existing = db.execute("SELECT custom_avatar_data FROM guild_premium_profile WHERE guild_id = ?", (guild_id,)).fetchone()
+    if avatar_data is None:
+        avatar_data = existing["custom_avatar_data"] if existing else None
+    if avatar_data is not None:
+        if not isinstance(avatar_data, str) or len(avatar_data) > 2_000_000:
+            return web.json_response({"error": "Avatar file is too large. Use an image under 1.5 MB."}, status=400)
+        match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", avatar_data)
+        if not match:
+            return web.json_response({"error": "Upload a PNG, JPG or WebP image."}, status=400)
+        try:
+            image_bytes = base64.b64decode(match.group(2), validate=True)
+        except Exception:
+            return web.json_response({"error": "The avatar image could not be read."}, status=400)
+        if len(image_bytes) > 1_500_000:
+            return web.json_response({"error": "Avatar file must be 1.5 MB or smaller."}, status=400)
+        avatar_data = f"data:image/{match.group(1)};base64," + base64.b64encode(image_bytes).decode("ascii")
+    if guild.me is None:
+        return web.json_response({"error": "Bot member profile is unavailable."}, status=503)
+    applied_avatar = avatar_data
+    if applied_avatar is None:
+        try:
+            image_bytes = await create_guild_premium_avatar()
+            applied_avatar = "data:image/png;base64," + base64.b64encode(image_bytes).decode("ascii")
+        except Exception:
+            log.exception("Could not create default Premium avatar for guild %s", guild_id)
+            return web.json_response({"error": "Could not prepare the Premium avatar."}, status=500)
+    try:
+        route = discord.http.Route("PATCH", "/guilds/{guild_id}/members/@me", guild_id=guild_id)
+        await bot.http.request(route, json={"nick": nickname, "avatar": applied_avatar})
+    except discord.HTTPException:
+        log.exception("Premium profile update failed for guild %s", guild_id)
+        return web.json_response({"error": "Discord could not update the bot profile. Check bot permissions and try again."}, status=400)
+    db.execute("""INSERT INTO guild_premium_profile (guild_id, custom_nick, custom_avatar_data, updated_at)
+        VALUES (?, ?, ?, ?) ON CONFLICT(guild_id) DO UPDATE SET custom_nick=excluded.custom_nick,
+        custom_avatar_data=excluded.custom_avatar_data, updated_at=excluded.updated_at""",
+        (guild_id, nickname, avatar_data, discord.utils.utcnow().isoformat()))
+    db.commit()
+    return web.json_response({"success": True, "nickname": nickname, "avatar_set": bool(avatar_data)})
 
 
 async def api_guild_resources(request):
