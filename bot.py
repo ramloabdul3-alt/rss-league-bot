@@ -1708,7 +1708,7 @@ async def groq_voice_reply(transcript):
     answer = data.get('choices', [{}])[0].get('message', {}).get('content', '').strip()
     if not answer:
         raise RuntimeError('AI returned an empty answer.')
-    answer = ' '.join(answer.replace('\\n', ' ').split()).strip().strip(chr(34)).strip(chr(39))
+    answer = ' '.join(answer.replace('\n', ' ').split()).strip().strip(chr(34)).strip(chr(39))
     if len(answer.split()) > 18:
         answer = ' '.join(answer.split()[:18])
     voice_session['history'].extend([
@@ -4930,9 +4930,9 @@ async def send_raid_recovery_offer(guild, actor_id, cleanup):
     embed = discord.Embed(
         title="RSS League Security — Server Recovery",
         description=(
-            f"A malicious bot account was contained in **{guild.name}**.\\n"
-            f"Confirmed junk removed: **{cleanup['channels']} channels** and **{cleanup['roles']} roles**.\\n"
-            f"Cleanup failures: **{cleanup['failed']}**.\\n\\n"
+            f"A malicious bot account was contained in **{guild.name}**.\n"
+            f"Confirmed junk removed: **{cleanup['channels']} channels** and **{cleanup['roles']} roles**.\n"
+            f"Cleanup failures: **{cleanup['failed']}**.\n\n"
             "Would you like RSS League Security to recreate missing supported channels and roles "
             "from the saved server snapshot? Existing items will be kept. Messages and all server "
             "settings cannot be restored."
@@ -5565,7 +5565,7 @@ async def globalblacklist_appeal(interaction: discord.Interaction, message: str)
     db.commit()
     try:
         owner = await bot.fetch_user(BOT_OWNER_ID)
-        await owner.send(f"Global blacklist appeal #{appeal_id} from {interaction.user} ({interaction.user.id}):\\n\\n{appeal_text[:1500]}")
+        await owner.send(f"Global blacklist appeal #{appeal_id} from {interaction.user} ({interaction.user.id}):\n\n{appeal_text[:1500]}")
     except discord.HTTPException:
         log.warning("Could not DM the bot owner about appeal #%s", appeal_id)
     await interaction.response.send_message(
@@ -6349,10 +6349,10 @@ async def send_server_type_setup_prompt(guild):
     try:
         owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
         await owner.send(
-            f"**RSS League Security — Set up {guild.name}**\\n\\n"
-            "What type of server is this? Choose one option. I will enable the matching tools and hide the other product commands.\\n\\n"
-            "🏆 **League** — teams, managers, player signings and rosters.\\n"
-            "⚽ **Club** — squads, squad members and player trial announcements.\\n\\n"
+            f"**RSS League Security — Set up {guild.name}**\n\n"
+            "What type of server is this? Choose one option. I will enable the matching tools and hide the other product commands.\n\n"
+            "🏆 **League** — teams, managers, player signings and rosters.\n"
+            "⚽ **Club** — squads, squad members and player trial announcements.\n\n"
             "You can change this any time by DMing me: **change server type**.",
             view=ServerTypeView(guild.id, owner_id)
         )
