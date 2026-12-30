@@ -4199,7 +4199,7 @@ class FeedbackReplyModal(discord.ui.Modal):
             )
             embed.set_footer(text=f"Feedback ID: {self.feedback_id}")
 
-            await recipient.send(view=make_rss_component_layout(embed=embed))
+            await recipient.send(embed=embed)
 
         except discord.Forbidden:
             await interaction.followup.send(
@@ -4518,7 +4518,7 @@ async def notify_owner(guild, title, description):
     )
 
     try:
-        await owner.send(view=make_rss_component_layout(embed=embed))
+        await owner.send(embed=embed)
     except discord.HTTPException:
         log.info("Could not DM the owner of %s", guild.name)
 
@@ -4941,7 +4941,7 @@ async def send_raid_recovery_offer(guild, actor_id, cleanup):
         color=discord.Color.orange()
     )
     try:
-        await owner.send(view=make_rss_component_layout(embed=embed, legacy_view=RaidRecoveryView(guild.id)))
+        await owner.send(embed=embed, view=RaidRecoveryView(guild.id))
     except discord.HTTPException:
         log.info("Could not DM recovery offer to owner of %s", guild.name)
 
@@ -6233,7 +6233,7 @@ async def team_sign_offer(ctx, player: discord.Member, team: str, message: str =
     now = discord.utils.utcnow().isoformat()
     db.execute("INSERT INTO league_team_transactions (guild_id,team_id,player_id,actor_id,transaction_type,status,details,created_at) VALUES (?,?,?,?,'offer','pending',?,?)", (ctx.guild.id, record["id"], player.id, ctx.author.id, message[:800], now)); db.commit()
     try:
-        await player.send(view=make_rss_component_layout(embed=team_sign_embed(f"Team Offer — {ctx.guild.name}", f"**Team:** {record['name']}\n**Manager:** {ctx.author}\n\n{message[:800]}")))
+        await player.send(embed=team_sign_embed(f"Team Offer — {ctx.guild.name}", f"**Team:** {record['name']}\n**Manager:** {ctx.author}\n\n{message[:800]}"))
         status = "Player notified by DM."
     except discord.HTTPException:
         status = "Player DMs are closed; offer saved but not delivered."
@@ -6251,7 +6251,7 @@ async def team_sign_demand(ctx, player: discord.Member, team: str, message: str 
     now = discord.utils.utcnow().isoformat()
     db.execute("INSERT INTO league_team_transactions (guild_id,team_id,player_id,actor_id,transaction_type,status,details,created_at) VALUES (?,?,?,?,'demand','pending',?,?)", (ctx.guild.id, record["id"], player.id, ctx.author.id, message[:800], now)); db.commit()
     try:
-        await player.send(view=make_rss_component_layout(embed=team_sign_embed(f"Player Request — {ctx.guild.name}", f"**Team:** {record['name']}\n**Manager:** {ctx.author}\n\n{message[:800]}")))
+        await player.send(embed=team_sign_embed(f"Player Request — {ctx.guild.name}", f"**Team:** {record['name']}\n**Manager:** {ctx.author}\n\n{message[:800]}"))
         status = "Player notified by DM."
     except discord.HTTPException:
         status = "Player DMs are closed; request saved but not delivered."
@@ -6567,7 +6567,7 @@ async def send_team_sign_update_to_owners():
                 "4. Use /sign, /release, /offer, /demand and /roster.\n\n"
                 f"Full update notes: {WEBSITE_URL}/updates.html"
             )
-            await owner.send(view=make_rss_component_layout(embed=embed))
+            await owner.send(embed=embed)
             db.execute("UPDATE team_sign_update_deliveries SET status='sent',details='team-sign-feature-v1',attempted_at=? WHERE owner_id=?", (discord.utils.utcnow().isoformat(), owner_id)); db.commit()
         except discord.HTTPException as exc:
             db.execute("UPDATE team_sign_update_deliveries SET status='failed',details=?,attempted_at=? WHERE owner_id=?", (str(exc)[:500], discord.utils.utcnow().isoformat(), owner_id)); db.commit()
@@ -6709,7 +6709,7 @@ async def send_project_status_correction_to_owners():
         db.commit()
         try:
             owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
-            await owner.send(view=make_rss_component_layout(embed=embed), allowed_mentions=discord.AllowedMentions.none())
+            await owner.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             db.execute(
                 "UPDATE bot_safety_apology_deliveries SET status='sent', details=? WHERE owner_id=?",
                 ("V2 apology sent", owner_id)
@@ -7021,7 +7021,7 @@ async def on_guild_join(guild):
         if owner is None:
             owner = await bot.fetch_user(guild.owner_id)
 
-        await owner.send(view=make_rss_component_layout(embed=embed))
+        await owner.send(embed=embed)
 
     except discord.HTTPException:
         log.info("Could not DM the owner of %s", guild.name)
