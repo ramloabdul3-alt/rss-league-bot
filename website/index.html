@@ -349,6 +349,13 @@ textarea.field{min-height:120px;resize:vertical}
 .hero h1 span{color:#68c99a}
 .hero p{color:#c4d2ce}
 .hero-bottom{margin-top:18px;color:#9bc8f2;font-size:11px;letter-spacing:2px}
+.premium-nav-tag{margin-left:auto;font-size:9px;letter-spacing:.8px;color:#f2c879;border:1px solid #f2c87955;border-radius:5px;padding:2px 5px}
+.premium-profile-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.premium-kicker{font-size:10px;letter-spacing:2px;color:#f2c879;font-weight:700}
+.premium-locked{margin-top:20px;padding:18px;border:1px solid #f2c87955;border-radius:10px;background:#f2c8790b}
+.premium-locked p{margin:8px 0 0;color:var(--muted)}
+.premium-avatar-preview{display:flex;align-items:center;gap:14px;margin:14px 0 20px;color:var(--muted);font-size:12px}
+.premium-avatar-preview img{width:68px;height:68px;border-radius:50%;object-fit:cover;border:2px solid #f2c879}
 .footer{
  text-align:center;
  color:var(--muted);
@@ -1374,6 +1381,8 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
      <div class="server-nav-group">
       <span class="server-nav-label">GENERAL</span>
       <button type="button" class="setting-nav active" data-page="overview"><span class="nav-mark">OV</span>Overview</button>
+      <button type="button" class="setting-nav active" data-page="overview"><span class="nav-mark">OV</span>Overview</button>
+      <button type="button" class="setting-nav" data-page="premiumprofile"><span class="nav-mark">PR</span>Premium Profile <span class="premium-nav-tag">PREMIUM</span></button>
      </div>
      <div class="server-nav-group">
       <span class="server-nav-label">SECURITY &amp; AUTOMOD</span>
@@ -1399,10 +1408,28 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
    </aside>
 
    <div>
+    <section class="settings-page" data-section="premiumprofile">
+     <div class="panel premium-profile-panel">
+      <div class="premium-profile-heading"><div><span class="premium-kicker">RSS LEAGUE SECURITY · PREMIUM</span><h2>Server bot appearance</h2><p class="muted">Customize how RSS League Security appears inside this Discord server. Changes do not affect other servers or the global bot profile.</p></div><span id="premiumProfileStatusBadge" class="badge">Checking Premium…</span></div>
+      <div id="premiumProfileLocked" class="premium-locked hidden"><strong>Premium is required</strong><p>This server needs an active Premium period to customize its bot nickname and server avatar.</p><p class="muted">If Premium was just awarded, refresh after the bot has restarted with the latest update.</p></div>
+      <div id="premiumProfileEditor" class="hidden">
+       <label class="field-label" for="premiumNickname">Bot nickname in this server</label><input id="premiumNickname" class="field" maxlength="32" placeholder="RSS Security ✦ Premium">
+       <p class="field-help">Up to 32 characters. Leave blank to use the Premium default nickname.</p>
+       <label class="field-label" for="premiumAvatarFile">Server-specific bot avatar</label><input id="premiumAvatarFile" class="field" type="file" accept="image/png,image/jpeg,image/webp">
+       <div class="premium-avatar-preview"><img id="premiumAvatarPreview" src="https://cdn.discordapp.com/embed/avatars/0.png" alt="Current server bot avatar"><span id="premiumAvatarHelp">Choose a PNG, JPG or WebP image (max 1.5 MB).</span></div>
+       <button id="savePremiumProfileBtn" class="btn primary" type="button">Save Premium appearance</button><p id="premiumProfileMessage" class="message"></p>
+      </div>
+     </div>
+    </section>
+
     <section class="settings-page active" data-section="overview">
      <div class="panel">
       <h2>Server overview</h2>
       <p class="muted">These settings apply to this server only.</p>
+      <div class="premium-shortcut-card" style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:18px 0;padding:18px;border:1px solid #f2c87966;border-radius:12px;background:linear-gradient(120deg,rgba(242,200,121,.10),rgba(242,200,121,.025))">
+       <div><span class="premium-kicker">RSS LEAGUE SECURITY · PREMIUM</span><strong style="display:block;margin-top:6px">Customize your server's bot profile</strong><p class="muted" style="margin:5px 0 0">Set a server-specific nickname and avatar, and manage your Premium appearance.</p></div>
+       <button id="premiumProfileShortcut" class="btn primary" type="button">Open Premium Profile</button>
+      </div>
       <div class="overview-access-card">
        <div class="overview-access-icon">✓</div>
        <div><strong>Dashboard access</strong><p id="overviewAccessText">Your Discord permissions allow you to manage this server's bot settings.</p></div>
@@ -3194,6 +3221,13 @@ async function restoreServerBackup(){
  }catch(error){status.textContent="Restore failed: "+error.message;}
  finally{button.disabled=false;}
 }
+let premiumAvatarData=null;
+async function loadPremiumProfile(){if(!currentGuildId)return;const status=$("premiumProfileStatusBadge"),locked=$("premiumProfileLocked"),editor=$("premiumProfileEditor");status.textContent="Checking Premium…";locked.classList.add("hidden");editor.classList.add("hidden");$("premiumProfileMessage").textContent="";try{const data=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/premium-profile");if(!data.is_premium){status.textContent="Not active";locked.classList.remove("hidden");return;}status.textContent="Premium active";editor.classList.remove("hidden");$("premiumNickname").value=data.nickname||"";premiumAvatarData=null;$("premiumAvatarFile").value="";$("premiumAvatarPreview").src=data.avatar_url||"https://cdn.discordapp.com/embed/avatars/0.png";$("premiumAvatarHelp").textContent=data.avatar_set?"A custom server avatar is saved. Upload another image to replace it.":"The Premium default avatar is active.";}catch(error){status.textContent="Unavailable";locked.classList.remove("hidden");$("premiumProfileMessage").textContent=error.message;}}
+$("premiumAvatarFile").addEventListener("change",event=>{const file=event.target.files?.[0];if(!file){premiumAvatarData=null;return;}if(!["image/png","image/jpeg","image/webp"].includes(file.type)){event.target.value="";$("premiumProfileMessage").textContent="Choose a PNG, JPG or WebP image.";return;}if(file.size>1500000){event.target.value="";$("premiumProfileMessage").textContent="Image must be 1.5 MB or smaller.";return;}const reader=new FileReader();reader.onload=()=>{premiumAvatarData=String(reader.result||"");$("premiumAvatarPreview").src=premiumAvatarData;$("premiumAvatarHelp").textContent="New avatar selected. Save to apply it in this server.";};reader.onerror=()=>{$("premiumProfileMessage").textContent="Could not read that image.";};reader.readAsDataURL(file);});
+async function savePremiumProfile(){if(!currentGuildId)return;const button=$("savePremiumProfileBtn"),status=$("premiumProfileMessage"),nickname=$("premiumNickname").value.trim();if(nickname.length>32){status.textContent="Nickname must be 32 characters or fewer.";return;}button.disabled=true;status.textContent="Saving Premium appearance…";try{const result=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/premium-profile",{method:"PATCH",body:JSON.stringify({nickname,avatar_data:premiumAvatarData})});status.textContent=result.message||"Premium appearance saved for this server.";toast("Premium nickname updated.");await loadPremiumProfile();}catch(error){status.textContent=error.message;}finally{button.disabled=false;}}
+$("savePremiumProfileBtn").addEventListener("click",savePremiumProfile);
+$("premiumProfileShortcut").addEventListener("click",()=>showSettingsPage("premiumprofile"));
+
 $("restoreServerBackupBtn").addEventListener("click",restoreServerBackup);
 
 function showSettingsPage(page){
@@ -3224,6 +3258,7 @@ function showSettingsPage(page){
 
  if(page==="activity")loadActivityLogs(true);
  if(page==="backup")loadServerBackup();
+ if(page==="premiumprofile")loadPremiumProfile();
  if(page==="customcommands")loadCustomCommands();
  window.dispatchEvent(new CustomEvent("rss:settings-page-rendered",{detail:{page}}));
 }
