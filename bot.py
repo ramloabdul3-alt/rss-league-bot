@@ -6280,7 +6280,7 @@ async def team_sign_cmds(ctx):
 
 
 # =====================================================
-# SERVER TYPE ONBOARDING — LEAGUE / CLUB / SUPPORT
+# SERVER TYPE ONBOARDING — LEAGUE / CLUB
 # =====================================================
 
 class ServerTypeView(discord.ui.View):
@@ -6313,7 +6313,6 @@ class ServerTypeView(discord.ui.View):
         messages = {
             "league": "League tools are enabled: teams, team managers, player signings, releases, offers, demands and rosters.",
             "club": "Club tools are enabled: squads, squad membership and club trial announcements. League signing commands are hidden.",
-            "support": "Support Server mode is enabled. League and club commands are hidden; normal security and support features remain."
         }
         await interaction.response.edit_message(
             content=f"**{guild.name} — {server_type.title()}**\n\n{messages[server_type]}\n\nTo change this later, DM me: **change server type**.",
@@ -6328,45 +6327,53 @@ class ServerTypeView(discord.ui.View):
     async def club_button(self, interaction, button):
         await self.choose(interaction,"club")
 
-    @discord.ui.button(label="Support Server", style=discord.ButtonStyle.secondary, emoji="🛡️")
-    async def support_button(self, interaction, button):
-        await self.choose(interaction,"support")
+async def send_server_type_setup_prompt(guild):
+    if get_guild_product_type(guild.id):
+        return
+    owner_id = int(guild.owner_id or 0)
+    if not owner_id:
+        return
+    prior = db.execute(
+        "SELECT status FROM server_type_prompt_deliveries WHERE guild_id=?",
+        (guild.id,)
+    ).fetchone()
+    if prior and prior["status"] == "sent":
+        return
+    db.execute(
+        """INSERT INTO server_type_prompt_deliveries (guild_id,owner_id,status,attempted_at)
+           VALUES (?,?,'pending',?) ON CONFLICT(guild_id) DO UPDATE SET
+           owner_id=excluded.owner_id,status='pending',attempted_at=excluded.attempted_at""",
+        (guild.id, owner_id, discord.utils.utcnow().isoformat())
+    )
+    db.commit()
+    try:
+        owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
+        await owner.send(
+            f"**RSS League Security — Set up {guild.name}**\\n\\n"
+            "What type of server is this? Choose one option. I will enable the matching tools and hide the other product commands.\\n\\n"
+            "🏆 **League** — teams, managers, player signings and rosters.\\n"
+            "⚽ **Club** — squads, squad members and player trial announcements.\\n\\n"
+            "You can change this any time by DMing me: **change server type**.",
+            view=ServerTypeView(guild.id, owner_id)
+        )
+        db.execute(
+            "UPDATE server_type_prompt_deliveries SET status='sent',attempted_at=? WHERE guild_id=?",
+            (discord.utils.utcnow().isoformat(), guild.id)
+        )
+        db.commit()
+        log.info("Sent server type setup DM to owner %s for guild %s", owner_id, guild.id)
+    except discord.HTTPException as exc:
+        db.execute(
+            "UPDATE server_type_prompt_deliveries SET status='failed',attempted_at=? WHERE guild_id=?",
+            (discord.utils.utcnow().isoformat(), guild.id)
+        )
+        db.commit()
+        log.warning("Could not send server type prompt for guild %s: %s", guild.id, exc)
 
 
 async def send_server_type_setup_prompts():
     for guild in list(bot.guilds):
-        if get_guild_product_type(guild.id):
-            continue
-        owner_id = int(guild.owner_id or 0)
-        if not owner_id:
-            continue
-        prior = db.execute("SELECT status FROM server_type_prompt_deliveries WHERE guild_id=?", (guild.id,)).fetchone()
-        if prior and prior["status"] == "sent":
-            continue
-        db.execute(
-            """INSERT INTO server_type_prompt_deliveries (guild_id,owner_id,status,attempted_at)
-               VALUES (?,?,'pending',?) ON CONFLICT(guild_id) DO UPDATE SET
-               owner_id=excluded.owner_id,status='pending',attempted_at=excluded.attempted_at""",
-            (guild.id,owner_id,discord.utils.utcnow().isoformat())
-        )
-        db.commit()
-        try:
-            owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
-            await owner.send(
-                f"**RSS League Security — Set up {guild.name}**\n\n"
-                "What type of server is this? Choose one option. I will enable the matching tools and hide the other product commands.\n\n"
-                "🏆 **League** — teams, managers, player signings and rosters.\n"
-                "⚽ **Club** — squads, squad members and player trial announcements.\n"
-                "🛡️ **Support Server** — security and support features only.\n\n"
-                "You can change this any time by DMing me: **change server type**.",
-                view=ServerTypeView(guild.id,owner_id)
-            )
-            db.execute("UPDATE server_type_prompt_deliveries SET status='sent',attempted_at=? WHERE guild_id=?", (discord.utils.utcnow().isoformat(),guild.id))
-            db.commit()
-        except discord.HTTPException as exc:
-            db.execute("UPDATE server_type_prompt_deliveries SET status='failed',attempted_at=? WHERE guild_id=?", (discord.utils.utcnow().isoformat(),guild.id))
-            db.commit()
-            log.warning("Could not send server type prompt for guild %s: %s",guild.id,exc)
+        await send_server_type_setup_prompt(guild)
         await asyncio.sleep(0.8)
 
 
@@ -6585,7 +6592,7 @@ async def on_ready():
             send_project_status_correction_to_owners()
         )
 
-    # Ask unconfigured server owners to choose League, Club or Support Server.
+    # Ask unconfigured server owners to choose League or Club.
     task = getattr(bot, "server_type_setup_task", None)
     if task is None or task.done():
         bot.server_type_setup_task = asyncio.create_task(send_server_type_setup_prompts())
@@ -6986,6 +6993,12 @@ async def on_guild_join(guild):
         await sync_server_report_command(guild)
     except Exception:
         log.exception("Could not sync the server-specific report command for %s", guild.name)
+
+    # Prompt this server's owner immediately; startup-only scans miss live joins.
+    try:
+        await send_server_type_setup_prompt(guild)
+    except Exception:
+        log.exception("Could not send server type setup DM for %s", guild.name)
 
     embed = discord.Embed(
         title="RSS League Security",
