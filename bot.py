@@ -11,6 +11,7 @@ import sqlite3
 import logging
 import asyncio
 import base64
+import random
 import mimetypes
 import array
 import threading
@@ -699,6 +700,24 @@ CREATE TABLE IF NOT EXISTS custom_commands (
 )
 """)
 
+
+db.execute("""
+CREATE TABLE IF NOT EXISTS lucky_giveaway_pending (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    owner_id INTEGER NOT NULL,
+    channel_id INTEGER NOT NULL,
+    duration_days INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+)
+""")
+db.execute("""
+CREATE TABLE IF NOT EXISTS guild_premium (
+    guild_id INTEGER PRIMARY KEY,
+    expires_at TEXT NOT NULL,
+    original_nick TEXT,
+    original_avatar_data TEXT
+)
+""")
 
 db.execute("""
 CREATE TABLE IF NOT EXISTS warnings (
@@ -6646,6 +6665,9 @@ async def on_ready():
         save_settings()
 
     await initialize_shared_database()
+    premium_task = getattr(bot, "guild_premium_expiry_task", None)
+    if premium_task is None or premium_task.done():
+        bot.guild_premium_expiry_task = asyncio.create_task(expire_guild_premiums())
     log.info("RSS League Security is online as %s", bot.user)
     log.info("Connected to %s servers.", len(bot.guilds))
 
@@ -7619,6 +7641,176 @@ async def on_member_remove(member):
             f"Member `{member}` was kicked."
         )
     )
+
+
+# =====================================================
+# LUCKY OWNER PREMIUM GIVEAWAY
+# =====================================================
+
+async def create_guild_premium_avatar():
+    """Create a premium avatar image without changing the global bot avatar."""
+    from PIL import Image, ImageDraw
+
+    source = await bot.user.display_avatar.read()
+    avatar = Image.open(io.BytesIO(source)).convert("RGBA").resize((512, 512))
+    overlay = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    draw.ellipse((9, 9, 503, 503), outline=(245, 194, 76, 255), width=18)
+    draw.ellipse((25, 25, 487, 487), outline=(255, 231, 163, 190), width=4)
+    draw.polygon([(220, 35), (245, 12), (267, 35), (290, 12), (312, 43)],
+                 fill=(245, 194, 76, 255))
+    avatar.alpha_composite(overlay)
+    output = io.BytesIO()
+    avatar.save(output, format="PNG")
+    return output.getvalue()
+
+
+async def set_guild_premium_profile(guild, enabled, original_nick=None, original_avatar_data=None):
+    """Change only this guild's bot member profile; never touch the global profile."""
+    member = guild.me
+    if member is None:
+        return False
+
+    if enabled:
+        image_bytes = await create_guild_premium_avatar()
+        payload = {
+            "nick": "RSS Security ✦ Premium",
+            "avatar": "data:image/png;base64," + base64.b64encode(image_bytes).decode("ascii")
+        }
+    else:
+        payload = {
+            "nick": original_nick,
+            "avatar": (
+                "data:image/png;base64," + original_avatar_data
+                if original_avatar_data else None
+            )
+        }
+
+    try:
+        route = discord.http.Route("PATCH", "/guilds/{guild_id}/members/@me", guild_id=guild.id)
+        await bot.http.request(route, json=payload)
+        return True
+    except Exception:
+        log.exception("Could not update the guild-specific premium profile for %s.", guild.id)
+        if enabled:
+            try:
+                await member.edit(nick="RSS Security ✦ Premium")
+                return True
+            except discord.HTTPException:
+                log.exception("Could not apply premium nickname fallback in guild %s.", guild.id)
+        return False
+
+
+async def expire_guild_premiums():
+    while not bot.is_closed():
+        try:
+            now = discord.utils.utcnow()
+            rows = db.execute(
+                "SELECT guild_id, original_nick, original_avatar_data FROM guild_premium WHERE expires_at <= ?",
+                (now.isoformat(),)
+            ).fetchall()
+            for row in rows:
+                guild = bot.get_guild(int(row["guild_id"]))
+                if guild is not None:
+                    await set_guild_premium_profile(
+                        guild, False,
+                        original_nick=row["original_nick"],
+                        original_avatar_data=row["original_avatar_data"]
+                    )
+                db.execute("DELETE FROM guild_premium WHERE guild_id = ?", (row["guild_id"],))
+                db.commit()
+                log.info("Lucky Owner premium expired for guild %s.", row["guild_id"])
+        except Exception:
+            log.exception("Lucky Owner premium expiry check failed.")
+        await asyncio.sleep(60)
+
+
+async def finish_lucky_owner_giveaway(pending):
+    duration_days = int(pending["duration_days"])
+    now = discord.utils.utcnow()
+    eligible = []
+    for guild in list(bot.guilds):
+        active = db.execute(
+            "SELECT expires_at FROM guild_premium WHERE guild_id = ?", (guild.id,)
+        ).fetchone()
+        if active:
+            try:
+                if datetime.fromisoformat(active["expires_at"]) > now:
+                    continue
+            except (TypeError, ValueError):
+                pass
+        eligible.append(guild)
+
+    if not eligible:
+        return None, "There are no eligible servers to enter this giveaway."
+
+    winner = random.choice(eligible)
+    original_nick = winner.me.nick if winner.me else None
+    original_avatar_data = None
+    try:
+        if winner.me and winner.me.guild_avatar:
+            original_avatar_data = base64.b64encode(
+                await winner.me.guild_avatar.read()
+            ).decode("ascii")
+    except (discord.HTTPException, OSError):
+        log.exception("Could not preserve the previous guild avatar for %s.", winner.id)
+
+    profile_updated = await set_guild_premium_profile(winner, True)
+    expires_at = now + timedelta(days=duration_days)
+    db.execute(
+        """
+        INSERT INTO guild_premium (guild_id, expires_at, original_nick, original_avatar_data)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(guild_id) DO UPDATE SET
+            expires_at = excluded.expires_at,
+            original_nick = excluded.original_nick,
+            original_avatar_data = excluded.original_avatar_data
+        """,
+        (winner.id, expires_at.isoformat(), original_nick, original_avatar_data)
+    )
+    db.commit()
+    return winner, ("profile updated" if profile_updated else "premium recorded; profile update needs checking")
+
+
+@bot.command(name="luckygiveaway")
+async def lucky_owner_giveaway(ctx, duration_days: int = 14):
+    """Owner-only: request one DM confirmation before choosing a random server."""
+    if ctx.author.id != BOT_OWNER_ID:
+        await ctx.reply("This command is restricted to the bot owner.")
+        return
+    if ctx.guild is None:
+        await ctx.reply("Run this command in the announcement server so I know where to post.")
+        return
+    if duration_days not in (14, 30):
+        await ctx.reply("Choose 14 or 30 days. Example: !luckygiveaway 14")
+        return
+
+    pending = db.execute("SELECT id FROM lucky_giveaway_pending WHERE id = 1").fetchone()
+    if pending:
+        await ctx.reply("A giveaway confirmation is already waiting in your DMs.")
+        return
+
+    db.execute(
+        """
+        INSERT INTO lucky_giveaway_pending (id, owner_id, channel_id, duration_days, created_at)
+        VALUES (1, ?, ?, ?, ?)
+        """,
+        (ctx.author.id, ctx.channel.id, duration_days, discord.utils.utcnow().isoformat())
+    )
+    db.commit()
+
+    try:
+        await ctx.author.send(
+            f"**RSS Lucky Owner Giveaway**\nYou requested a **{duration_days}-day** premium giveaway. "
+            "I will randomly select one eligible server I'm currently in, then activate its "
+            "server-only premium bot profile.\n\nReply **YES** once to publish the announcement "
+            "and run the draw. Reply **NO** to cancel. This confirmation can only be used once."
+        )
+        await ctx.reply("I sent you a DM. Reply **YES** there to publish the giveaway once.")
+    except discord.Forbidden:
+        db.execute("DELETE FROM lucky_giveaway_pending WHERE id = 1")
+        db.commit()
+        await ctx.reply("I couldn't DM you. Enable DMs from this server, then run the command again.")
 
 
 # =====================================================
@@ -10486,6 +10678,68 @@ async def on_message(message):
     # to assistant-style questions in server channels or group DMs.
     if isinstance(message.channel, discord.DMChannel):
         dm_text = (message.content or "").strip().casefold()
+        if message.author.id == BOT_OWNER_ID:
+            pending = db.execute(
+                "SELECT * FROM lucky_giveaway_pending WHERE id = 1 AND owner_id = ?",
+                (message.author.id,)
+            ).fetchone()
+            if pending:
+                created_at = datetime.fromisoformat(pending["created_at"])
+                if discord.utils.utcnow() - created_at > timedelta(minutes=15):
+                    db.execute("DELETE FROM lucky_giveaway_pending WHERE id = 1")
+                    db.commit()
+                    await message.channel.send("That giveaway confirmation expired. Start a new one with the prefix command.")
+                    return
+                if dm_text in {"yes", "y", "confirm"}:
+                    # Consume the confirmation first so a second YES cannot repeat the draw.
+                    db.execute("DELETE FROM lucky_giveaway_pending WHERE id = 1")
+                    db.commit()
+                    winner, result = await finish_lucky_owner_giveaway(pending)
+                    if winner is None:
+                        await message.channel.send(result)
+                        return
+                    channel = bot.get_channel(int(pending["channel_id"]))
+                    if channel is None:
+                        try:
+                            channel = await bot.fetch_channel(int(pending["channel_id"]))
+                        except discord.HTTPException:
+                            channel = None
+                    if channel is not None:
+                        embed = discord.Embed(
+                            title="RSS Lucky Owner Giveaway",
+                            description=(
+                                "One server has been randomly selected from communities "
+                                "currently using RSS League Security.\n\n"
+                                f"**Winning server:** {winner.name}\n"
+                                f"**Server owner:** <@{winner.owner_id}>\n"
+                                f"**Premium period:** {int(pending['duration_days'])} days\n\n"
+                                "The winning server now has a server-specific premium bot profile. "
+                                "The global RSS League Security profile is unchanged."
+                            ),
+                            colour=discord.Colour.from_rgb(245, 194, 76),
+                            timestamp=discord.utils.utcnow()
+                        )
+                        embed.set_footer(text="RSS League Security • Lucky Owner")
+                        try:
+                            await channel.send(
+                                view=make_rss_component_layout(embed=embed),
+                                allowed_mentions=discord.AllowedMentions.none()
+                            )
+                        except discord.HTTPException:
+                            log.exception("Could not publish Lucky Owner giveaway announcement.")
+                    await message.channel.send(
+                        f"Draw complete. **{winner.name}** was selected. "
+                        f"The {int(pending['duration_days'])}-day premium period has started ({result})."
+                    )
+                    return
+                if dm_text in {"no", "n", "cancel"}:
+                    db.execute("DELETE FROM lucky_giveaway_pending WHERE id = 1")
+                    db.commit()
+                    await message.channel.send("Giveaway cancelled. No announcement was sent.")
+                    return
+                await message.channel.send("Reply **YES** to run it once, or **NO** to cancel.")
+                return
+
         if dm_text in {"change server type", "change server", "change bot type", "change bot thing"}:
             await send_server_type_change_menu(message.author)
             return
