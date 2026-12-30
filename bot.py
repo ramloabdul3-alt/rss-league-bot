@@ -6632,6 +6632,19 @@ async def send_team_sign_update_to_owners():
 
 @bot.event
 async def on_ready():
+    # Servers the bot was already in before this release keep the old implicit
+    # protection defaults, even if they never had a saved settings entry.
+    # Newly joined servers are initialized in on_guild_join with opt-in defaults.
+    existing_settings_changed = False
+    for guild in list(bot.guilds):
+        guild_key = str(guild.id)
+        if guild_key not in settings or not isinstance(settings[guild_key], dict):
+            settings[guild_key] = copy.deepcopy(DEFAULT_SETTINGS)
+            settings[guild_key].update(LEGACY_EXISTING_SERVER_DEFAULTS)
+            existing_settings_changed = True
+    if existing_settings_changed:
+        save_settings()
+
     await initialize_shared_database()
     log.info("RSS League Security is online as %s", bot.user)
     log.info("Connected to %s servers.", len(bot.guilds))
