@@ -5,3 +5,4 @@ aiohttp>=3.9,<4
 python-dotenv
 asyncpg>=0.29,<1
 opuslib-next-bundled==0.1.1
+Pillow>=10,<12
