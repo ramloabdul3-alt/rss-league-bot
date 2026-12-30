@@ -2445,21 +2445,21 @@ function getSelected(id){
 }
 
 function populateSettings(settings){
- $("automod").checked=settings.automod!==false;
+ $("automod").checked=settings.automod===true;
 
  $("blockLinks").checked=settings.block_links===true;
  $("linksEnabled").checked=settings.block_links===true;
 
- $("antiSpam").checked=settings.anti_spam!==false;
+ $("antiSpam").checked=settings.anti_spam===true;
  $("slowmodeEnabled").checked=settings.slowmode_enabled===true;
- $("antiRepeat").checked=settings.anti_repeat!==false;
- $("antiDuplicate").checked=settings.anti_duplicate!==false;
- $("antiNuke").checked=settings.anti_nuke!==false;
- $("antiRaid").checked=settings.anti_raid!==false;
- $("antiWebhook").checked=settings.anti_webhook!==false;
- $("antiReactionSpam").checked=settings.anti_reaction_spam!==false;
- $("antiThreadSpam").checked=settings.anti_thread_spam!==false;
- $("antiPinSpam").checked=settings.anti_excessive_pinning!==false;
+ $("antiRepeat").checked=settings.anti_repeat===true;
+ $("antiDuplicate").checked=settings.anti_duplicate===true;
+ $("antiNuke").checked=settings.anti_nuke===true;
+ $("antiRaid").checked=settings.anti_raid===true;
+ $("antiWebhook").checked=settings.anti_webhook===true;
+ $("antiReactionSpam").checked=settings.anti_reaction_spam===true;
+ $("antiThreadSpam").checked=settings.anti_thread_spam===true;
+ $("antiPinSpam").checked=settings.anti_excessive_pinning===true;
 
  $("raidJoinLimit").value=settings.raid_join_limit??8;
  $("reactionLimit").value=settings.reaction_limit??12;
