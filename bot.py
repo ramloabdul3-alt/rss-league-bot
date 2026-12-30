@@ -7797,11 +7797,21 @@ async def set_guild_premium_profile(guild, enabled, original_nick=None, original
         return False
 
     if enabled:
-        image_bytes = await create_guild_premium_avatar()
-        payload = {
-            "nick": "RSS Security ✦ Premium",
-            "avatar": "data:image/png;base64," + base64.b64encode(image_bytes).decode("ascii")
-        }
+        saved_profile = db.execute(
+            "SELECT custom_nick, custom_avatar_data FROM guild_premium_profile WHERE guild_id = ?",
+            (guild.id,)
+        ).fetchone()
+        if saved_profile and saved_profile["custom_avatar_data"]:
+            payload = {
+                "nick": saved_profile["custom_nick"] or "RSS Security ✦ Premium",
+                "avatar": saved_profile["custom_avatar_data"]
+            }
+        else:
+            image_bytes = await create_guild_premium_avatar()
+            payload = {
+                "nick": (saved_profile["custom_nick"] if saved_profile else None) or "RSS Security ✦ Premium",
+                "avatar": "data:image/png;base64," + base64.b64encode(image_bytes).decode("ascii")
+            }
     else:
         payload = {
             "nick": original_nick,
