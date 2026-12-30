@@ -127,7 +127,7 @@ class RSSComponentLayout(discord.ui.LayoutView):
         super().__init__(timeout=timeout)
         self.legacy_view = legacy_view
         accent = (getattr(embed, "colour", None) if embed is not None else None)
-        accent = accent or discord.Colour.from_rgb(104, 201, 154)
+        accent = accent or discord.Colour.from_rgb(37, 99, 235)
         container = discord.ui.Container(accent_colour=accent)
         sections = []
 
@@ -151,8 +151,10 @@ class RSSComponentLayout(discord.ui.LayoutView):
             if thumbnail_url:
                 sections.append(f"[Open image]({thumbnail_url})")
             footer = getattr(getattr(embed, "footer", None), "text", None)
-            if footer:
-                sections.append(f"-# {footer}")
+            sections.append(
+                f"-# {footer}" if footer
+                else "-# RSS LEAGUE SECURITY • YOUR SERVER. OUR PROTECTION."
+            )
             if getattr(embed, "timestamp", None):
                 sections.append(f"-# {discord.utils.format_dt(embed.timestamp, style='f')}")
 
@@ -372,7 +374,8 @@ async def record_shared_audit(event_type, guild_id=None, actor_id=None, target_i
 
 DEFAULT_SETTINGS = {
     "prefix": "!",
-    "automod": True,
+    # Safety modules are opt-in for newly added servers.
+    "automod": False,
     "block_links": False,
     "blocked_words": [],
     "blocked_word_rules": [],
@@ -387,15 +390,15 @@ DEFAULT_SETTINGS = {
     "gif_spam_limit": 4,
     "gif_spam_window": 10,
     "mention_limit": 5,
-    "anti_spam": True,
-    "anti_repeat": True,
-    "anti_duplicate": True,
+    "anti_spam": False,
+    "anti_repeat": False,
+    "anti_duplicate": False,
     "anti_nuke": False,
-    "anti_raid": True,
-    "anti_webhook": True,
-    "anti_reaction_spam": True,
-    "anti_thread_spam": True,
-    "anti_excessive_pinning": True,
+    "anti_raid": False,
+    "anti_webhook": False,
+    "anti_reaction_spam": False,
+    "anti_thread_spam": False,
+    "anti_excessive_pinning": False,
     "raid_join_limit": 5,
     "reaction_limit": 12,
     "thread_limit": 4,
@@ -404,7 +407,7 @@ DEFAULT_SETTINGS = {
     "reaction_window": 10,
     "thread_window": 15,
     "pin_window": 60,
-    "slowmode_enabled": True,
+    "slowmode_enabled": False,
     "staff_role_ids": [],
     "trusted_bot_ids": [],
     "ticket_category_id": None,
@@ -605,6 +608,44 @@ def save_settings():
 
 def save_profile():
     save_json(PROFILE_FILE, profile_settings)
+
+
+# Preserve the previous implicit defaults for every server already present in
+# guild_settings.json. Only servers added after this release receive opt-in
+# defaults. This prevents an update from silently changing existing servers.
+LEGACY_EXISTING_SERVER_DEFAULTS = {
+    "automod": True,
+    "anti_spam": True,
+    "anti_repeat": True,
+    "anti_duplicate": True,
+    "anti_nuke": False,
+    "anti_raid": True,
+    "anti_webhook": True,
+    "anti_reaction_spam": True,
+    "anti_thread_spam": True,
+    "anti_excessive_pinning": True,
+    "slowmode_enabled": True,
+    "block_links": False,
+}
+
+
+def migrate_existing_server_defaults():
+    changed = False
+    if not isinstance(settings, dict):
+        return
+    for guild_config in settings.values():
+        if not isinstance(guild_config, dict):
+            continue
+        for key, legacy_value in LEGACY_EXISTING_SERVER_DEFAULTS.items():
+            if key not in guild_config:
+                guild_config[key] = legacy_value
+                changed = True
+    if changed:
+        save_settings()
+        log.info("Preserved legacy protection defaults for existing servers.")
+
+
+migrate_existing_server_defaults()
 
 
 def get_settings(guild_id):
