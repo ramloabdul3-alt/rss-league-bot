@@ -7045,7 +7045,8 @@ async def on_guild_remove(guild):
                  details="RSS League Security left or was removed from this server")
     db.commit()
 
-    await request_server_owner_feedback(guild)
+    # Do not DM owners after leaving their server: Discord may reject the DM (403).
+    log.info("Skipped removal-feedback DM for %s because the bot no longer shares that server.", guild.name)
 
     settings.pop(str(guild.id), None)
     save_settings()
