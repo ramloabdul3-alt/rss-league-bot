@@ -5999,7 +5999,8 @@ def get_guild_product_type(guild_id):
 async def sync_server_product_commands(guild):
     guild_ref = discord.Object(id=guild.id)
     selected = get_guild_product_type(guild.id)
-    allowed = LEAGUE_COMMAND_NAMES if selected == "league" else (CLUB_COMMAND_NAMES if selected == "club" else ())
+    # Club mode is the normal security-bot experience; only League publishes Team Sign commands.
+    allowed = LEAGUE_COMMAND_NAMES if selected == "league" else ()
     for name in PRODUCT_COMMAND_NAMES:
         bot.tree.remove_command(name, guild=guild_ref)
     for name in allowed:
@@ -6397,8 +6398,8 @@ class ServerTypeView(discord.ui.View):
             await interaction.response.send_message("The server type was saved, but Discord command publishing failed. Please check the bot host logs.", ephemeral=True)
             return
         messages = {
-            "league": "League tools are enabled: teams, team managers, player signings, releases, offers, demands and rosters.",
-            "club": "Club tools are enabled: squads, squad membership and club trial announcements. League signing commands are hidden.",
+            "league": "League mode is enabled. Team Sign, team managers, player signings, releases, offers, demands and rosters are now available.",
+            "club": "Club mode selected. RSS League Security stays in normal security-bot mode. League Team Sign commands are hidden.",
         }
         await interaction.response.edit_message(
             content=f"**{guild.name} — {server_type.title()}**\n\n{messages[server_type]}\n\nTo change this later, DM me: **change server type**.",
@@ -6412,6 +6413,24 @@ class ServerTypeView(discord.ui.View):
     @discord.ui.button(label="Club", style=discord.ButtonStyle.success, emoji="⚽")
     async def club_button(self, interaction, button):
         await self.choose(interaction,"club")
+
+
+@bot.hybrid_command(name="server-type", description="Choose whether this server uses League or normal Club mode.")
+@commands.guild_only()
+async def server_type_command(ctx):
+    if ctx.author.id != ctx.guild.owner_id:
+        await ctx.send("Only this server owner can choose or change the server type.", ephemeral=bool(ctx.interaction))
+        return
+    current = get_guild_product_type(ctx.guild.id) or "not selected"
+    await ctx.send(
+        f"**{ctx.guild.name} — Server Type**\nCurrent type: **{current.title()}**\n\n"
+        "Choose the setup for this server.\n"
+        "🏆 **League** — enables Team Sign and league management commands.\n"
+        "⚽ **Club** — keeps RSS League Security in normal security-bot mode.",
+        view=ServerTypeView(ctx.guild.id, ctx.author.id),
+        ephemeral=bool(ctx.interaction)
+    )
+
 
 async def send_server_type_setup_prompt(guild):
     if get_guild_product_type(guild.id):
@@ -6445,8 +6464,8 @@ async def send_server_type_setup_prompt(guild):
             f"**RSS League Security — Set up {guild.name}**\n\n"
             "What type of server is this? Choose one option. I will enable the matching tools and hide the other product commands.\n\n"
             "🏆 **League** — teams, managers, player signings and rosters.\n"
-            "⚽ **Club** — squads, squad members and player trial announcements.\n\n"
-            "You can change this any time by DMing me: **change server type**.",
+            "⚽ **Club** — keep RSS League Security in normal security-bot mode.\n\n"
+            "You can change this any time with **/server-type** or your server prefix followed by **server-type**.",
             view=ServerTypeView(guild.id, owner_id)
         )
         db.execute(
