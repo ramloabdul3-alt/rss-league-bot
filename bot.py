@@ -4428,7 +4428,7 @@ async def request_server_owner_feedback(guild):
         embed = discord.Embed(
             title="Why was RSS League Security removed?",
             description=(
-                f"RSS League Security is no longer in **{guild.name}**.\\n\\n"
+                f"RSS League Security is no longer in **{guild.name}**.\n\n"
                 "We would appreciate knowing why you removed the bot. "
                 "Your feedback helps us improve it.\n\n"
                 "Select a reason below. You can also provide an "
