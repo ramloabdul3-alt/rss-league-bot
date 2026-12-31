@@ -427,7 +427,7 @@ DEFAULT_PROFILE = {
     "profile_badge_enabled": True,
     "profile_badge_icon": "🎮",
     "profile_badge_label": "Protected",
-    "profile_badge_color": "#35D07F"
+    "profile_badge_color": "#B08D57"
 }
 
 MANAGEMENT_ROLES = {
