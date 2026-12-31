@@ -296,6 +296,18 @@ textarea.field{min-height:120px;resize:vertical}
  border-color:#68c99a66;
  color:var(--green);
 }
+.quick-start-panel{
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,.9fr);
+ gap:18px;align-items:center;margin:18px 0 22px;padding:18px;
+ border:1px solid var(--border);border-radius:12px;
+ background:linear-gradient(120deg,var(--panel2),var(--panel));
+}
+.quick-start-kicker{display:block;color:var(--green);font-size:10px;font-weight:800;letter-spacing:1.5px;margin-bottom:7px}
+.quick-start-copy h3{font-size:16px;margin-bottom:5px}
+.quick-start-copy p{font-size:12px;color:var(--muted);max-width:520px}
+.quick-start-actions{display:grid;grid-template-columns:1fr;gap:8px}
+.quick-start-actions .btn{text-align:left}
+@media(max-width:650px){.quick-start-panel{grid-template-columns:1fr}.quick-start-actions{grid-template-columns:1fr}}
 .settings-page{display:none}
 .settings-page.active{display:block}
 .settings-page>.panel{margin-bottom:0}
@@ -1426,6 +1438,18 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
      <div class="panel">
       <h2>Server overview</h2>
       <p class="muted">These settings apply to this server only.</p>
+      <div class="quick-start-panel" aria-labelledby="quickStartTitle">
+       <div class="quick-start-copy">
+        <span class="quick-start-kicker">NEW HERE?</span>
+        <h3 id="quickStartTitle">Set up your server in a few steps</h3>
+        <p>Start with the main protections, check the bot's Discord permissions, then review your server activity.</p>
+       </div>
+       <div class="quick-start-actions">
+        <button type="button" class="btn primary" data-quick-page="automod">1. Message protection</button>
+        <button type="button" class="btn secondary" data-quick-page="other">2. Security settings</button>
+        <button type="button" class="btn secondary" data-quick-page="activity">3. Activity logs</button>
+       </div>
+      </div>
       <div class="premium-shortcut-card" style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:18px 0;padding:18px;border:1px solid #f2c87966;border-radius:12px;background:linear-gradient(120deg,rgba(242,200,121,.10),rgba(242,200,121,.025))">
        <div><span class="premium-kicker">RSS LEAGUE SECURITY · PREMIUM</span><strong style="display:block;margin-top:6px">Customize your server's bot profile</strong><p class="muted" style="margin:5px 0 0">Set a server-specific nickname and avatar, and manage your Premium appearance.</p></div>
        <button id="premiumProfileShortcut" class="btn primary" type="button">Open Premium Profile</button>
@@ -3166,6 +3190,10 @@ document.addEventListener("rss:settings-page-change",event=>{
 });
 
 // Native navigation: no third-party React/CDN dependency is needed for settings.
+document.querySelectorAll("[data-quick-page]").forEach(button=>{
+ button.addEventListener("click",()=>showSettingsPage(button.dataset.quickPage));
+});
+
 document.querySelectorAll("#serverSettingsNav [data-page]").forEach(button=>{
  button.addEventListener("click",()=>{
   showSettingsPage(button.dataset.page);
