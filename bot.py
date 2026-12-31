@@ -5186,13 +5186,15 @@ async def record_antinuke_event(
     config = get_settings(guild.id)
     premium_active = is_guild_premium(guild.id)
 
-    # Premium enables faster anti-nuke monitoring and alerts. It deliberately
-    # does not enable automatic bans or cleanup; those actions stay disabled.
+    # Anti-nuke must be explicitly enabled in this server's settings.
+    # Premium receives a faster detection threshold, but containment of a
+    # verified untrusted bot is available whenever anti-nuke is enabled.
     if feature_key == "anti_nuke":
-        if not premium_active:
+        if not config.get("anti_nuke", False):
             return
-        threshold = 2
-        window = 8
+        if premium_active:
+            threshold = 2
+            window = 8
     elif not config.get(feature_key, True):
         return
 
@@ -5214,14 +5216,13 @@ async def record_antinuke_event(
     # Count verified destructive actions across action types for this actor.
     # Only audit-log-attributed actors can reach this enforcement path.
     destructive_actions = {
-        "Channel creation", "Channel deletion", "Role deletion", "Member bans",
-        "Dangerous role permission change",
+        "Channel creation", "Channel deletion", "Role creation", "Role deletion",
+        "Member bans", "Dangerous role permission change",
         "Dangerous channel permission change",
     }
     trusted_bot_ids = {str(value) for value in config.get("trusted_bot_ids", [])}
     if (
-        not premium_active
-        and actor and getattr(actor, "bot", False)
+        actor and getattr(actor, "bot", False)
         and action_name in destructive_actions
         and actor_id != guild.owner_id
         and str(actor_id) not in trusted_bot_ids
@@ -11105,6 +11106,6 @@ async def on_command_error(ctx, error):
 log.info("Starting RSS League Security...")
 log.info("Dashboard API port: %s", PORT)
 log.info("Feedback channel ID: %s", FEEDBACK_CHANNEL_ID)
-log.info("Anti-nuke enforcement: disabled")
+log.info("Anti-nuke enforcement: enabled when configured per server; verified untrusted bot containment active")
 
 bot.run(TOKEN, log_handler=None)
