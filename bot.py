@@ -5244,169 +5244,33 @@ async def record_antinuke_event(
     while events and now - events[0] > window:
         events.popleft()
 
-    # Correlate destructive actions across action types. Untrusted bots are
-    # contained quickly; privileged human accounts are contained after a
-    # stronger burst threshold. Server owners and explicitly trusted accounts
-    # are never auto-banned by this engine.
+    # Detect and alert on destructive actions without classifying accounts as
+    # trusted/untrusted and without automatically banning any bot or member.
     destructive_actions = {
         "Channel creation", "Channel deletion", "Role creation", "Role deletion",
         "Member bans", "Member kicks", "Dangerous role permission change",
         "Dangerous channel permission change", "Webhook creation",
         "Webhook modification", "Webhook deletion"
     }
-    trusted_bot_ids = {str(value) for value in config.get("trusted_bot_ids", [])}
-    trusted_user_ids = {str(value) for value in config.get("trusted_user_ids", [])}
-    actor_is_bot = bool(actor and getattr(actor, "bot", False))
-    actor_is_trusted = (
-        actor_id == guild.owner_id
-        or (actor_is_bot and str(actor_id) in trusted_bot_ids)
-        or (not actor_is_bot and str(actor_id) in trusted_user_ids)
-    )
-    alert_count = len(events)
-
     if (
         config.get("anti_nuke", False)
         and actor
         and action_name in destructive_actions
         and actor_id
-        and not actor_is_trusted
     ):
-        actor_member = actor if isinstance(actor, discord.Member) else guild.get_member(actor_id)
-        if actor_member is None:
-            try:
-                actor_member = await guild.fetch_member(actor_id)
-            except discord.HTTPException:
-                actor_member = None
-
-        actor_permissions = getattr(actor_member, "guild_permissions", None)
-        privileged_human = bool(
-            actor_permissions and any(
-                getattr(actor_permissions, permission, False)
-                for permission in (
-                    "administrator", "manage_guild", "manage_channels",
-                    "manage_roles", "manage_webhooks", "ban_members",
-                    "kick_members"
-                )
-            )
+        alert_count = len(events)
+        details += (
+            " | Anti-Nuke detection only: action recorded and reported. "
+            "No automatic trust classification, kick, or ban was performed."
         )
-
-        if actor_is_bot or privileged_human:
-            actor_key = (guild.id, actor_id)
-            actor_events = antinuke_actor_events[actor_key]
-            actor_events.append(now)
-            containment_window = (
-                (8 if premium_active else 20) if actor_is_bot else 12
-            )
-            while actor_events and now - actor_events[0] > containment_window:
-                actor_events.popleft()
-            alert_count = len(actor_events)
-
-            if action_name == "Member bans" and target_id:
-                victims = antinuke_ban_victims[actor_key]
-                victims.append((now, int(target_id)))
-                while victims and now - victims[0][0] > 60:
-                    victims.popleft()
-
-            containment_threshold = 2 if actor_is_bot else 5
-            if (
-                len(actor_events) >= containment_threshold
-                and now - antinuke_containment_cooldowns[actor_key] >= 300
-            ):
-                # Set the cooldown before requesting Discord action so a denied
-                # ban does not produce repeated API calls for every gateway event.
-                antinuke_containment_cooldowns[actor_key] = now
-                me = guild.me
-                can_ban_actor = bool(
-                    me
-                    and me.guild_permissions.ban_members
-                    and actor_member
-                    and actor_member.id != guild.owner_id
-                    and me.top_role > actor_member.top_role
-                )
-                if can_ban_actor:
-                    try:
-                        hold_server_snapshot_after_deletion(guild)
-                        await guild.ban(
-                            actor_member,
-                            reason=(
-                                "RSS League Security anti-nuke: untrusted bot performed "
-                                "2 destructive actions in the detection window"
-                                if actor_is_bot else
-                                "RSS League Security anti-nuke: privileged account performed "
-                                "5 destructive actions within 12 seconds"
-                            )
-                        )
-                        cleanup = await cleanup_actor_created_resources(guild, actor_id)
-                        recovery = await restore_members_banned_by_attacker(guild, actor_id)
-                        details += (
-                            f" | CONTAINMENT: attacker banned; removed {cleanup['channels']} "
-                            f"created channels and {cleanup['roles']} created roles; "
-                            f"cleanup failures: {cleanup['failed']}; unbanned "
-                            f"{recovery['unbanned']} victims; DMs sent to "
-                            f"{recovery['dm_sent']} victims."
-                        )
-                        await record_shared_audit(
-                            "anti_nuke_containment", guild.id, actor_id=actor_id,
-                            details=(
-                                f"Destructive account banned; removed {cleanup['channels']} "
-                                f"channels and {cleanup['roles']} roles; cleanup failures "
-                                f"{cleanup['failed']}; restored {recovery['unbanned']} members; "
-                                f"recovery failures {recovery['failed']}."
-                            )
-                        )
-                        await send_raid_recovery_offer(guild, actor_id, cleanup)
-                    except discord.Forbidden:
-                        details += (
-                            " | CONTAINMENT FAILED: Discord denied the ban. "
-                            "Check Ban Members and move the bot's highest role above the attacker."
-                        )
-                        log.warning(
-                            "Discord denied Anti-Nuke ban in %s for actor %s; "
-                            "check Ban Members and role hierarchy.",
-                            guild.name, actor_id
-                        )
-                    except discord.HTTPException:
-                        details += (
-                            " | CONTAINMENT FAILED: Discord returned an API error while "
-                            "banning or recovering the server. Check the bot host logs."
-                        )
-                        log.exception(
-                            "Could not complete Anti-Nuke containment in %s for actor %s.",
-                            guild.name, actor_id
-                        )
-                else:
-                    details += (
-                        " | CONTAINMENT NOT COMPLETED: the bot needs Ban Members, "
-                        "a cached/fetchable attacker member, and a top role above the attacker."
-                    )
-                    log.warning(
-                        "Anti-Nuke identified actor %s in %s but could not ban: "
-                        "check Ban Members and role hierarchy.",
-                        actor_id, guild.name
-                    )
-                immediate = True
-
-    if not immediate and len(events) < threshold:
-        return
-
-    cooldown_key = (guild.id, actor_id, action_name)
-
-    if now - antinuke_cooldowns[cooldown_key] < ANTINUKE_ALERT_COOLDOWN:
-        return
-
-    antinuke_cooldowns[cooldown_key] = now
-    await record_shared_audit(
-        "security_alert", guild.id, actor_id=actor_id or None,
-        details=f"{action_name}: {details}"
-    )
-
-    await send_antinuke_alert(
-        guild,
-        action_name,
-        actor,
-        alert_count,
-        details
-    )
+        await record_shared_audit(
+            "anti_nuke_detection", guild.id, actor_id=actor_id,
+            target_id=target_id, details=details
+        )
+        await send_antinuke_alert(
+            guild, "Potential destructive activity detected", actor,
+            alert_count, details
+        )
 
 
 async def process_antinuke_audit_event(
@@ -11161,77 +11025,6 @@ async def list_custom_commands(ctx):
     )
 
 
-
-@bot.command(name="trustbot")
-@commands.guild_only()
-@commands.has_guild_permissions(manage_guild=True)
-async def trust_server_bot(ctx, bot_id: str):
-    """Trust a bot ID before inviting it to this server."""
-    match = re.fullmatch(r"(?:<@!?(\d{17,20})>|(\d{17,20}))", bot_id.strip())
-    target_id = (match.group(1) or match.group(2)) if match else None
-    if not target_id:
-        await ctx.reply("Provide the bot ID or a bot mention. Example: !trustbot 123456789012345678.")
-        return
-    config = get_settings(ctx.guild.id)
-    trusted = {str(value) for value in config.get("trusted_bot_ids", [])}
-    trusted.add(target_id)
-    config["trusted_bot_ids"] = sorted(trusted)
-    save_settings()
-    await ctx.reply(
-        f"Trusted bot ID {target_id} for this server. "
-        "RSS League Security will not automatically remove it for elevated permissions."
-    )
-
-
-@bot.command(name="untrustbot")
-@commands.guild_only()
-@commands.has_guild_permissions(manage_guild=True)
-async def untrust_server_bot(ctx, bot_id: str):
-    """Remove a bot ID from this server's trusted-bot list."""
-    match = re.fullmatch(r"(?:<@!?(\d{17,20})>|(\d{17,20}))", bot_id.strip())
-    target_id = (match.group(1) or match.group(2)) if match else None
-    if not target_id:
-        await ctx.reply("Provide a valid bot ID or bot mention.")
-        return
-    config = get_settings(ctx.guild.id)
-    trusted = {str(value) for value in config.get("trusted_bot_ids", [])}
-    if target_id not in trusted:
-        await ctx.reply("That bot ID is not on this server's trusted list.")
-        return
-    trusted.discard(target_id)
-    config["trusted_bot_ids"] = sorted(trusted)
-    save_settings()
-    await ctx.reply(f"Removed bot ID {target_id} from this server's trusted-bot list.")
-
-
-@bot.command(name="trustuser")
-@commands.guild_only()
-@commands.has_guild_permissions(manage_guild=True)
-async def trust_server_user(ctx, member: discord.Member):
-    config = get_settings(ctx.guild.id)
-    trusted = {str(value) for value in config.get("trusted_user_ids", [])}
-    trusted.add(str(member.id))
-    config["trusted_user_ids"] = sorted(trusted)
-    save_settings()
-    await ctx.reply(
-        f"Trusted **{member}** for Anti-Nuke. Their destructive actions will still be logged, "
-        "but they will not be automatically banned."
-    )
-
-
-@bot.command(name="untrustuser")
-@commands.guild_only()
-@commands.has_guild_permissions(manage_guild=True)
-async def untrust_server_user(ctx, member: discord.Member):
-    config = get_settings(ctx.guild.id)
-    trusted = {str(value) for value in config.get("trusted_user_ids", [])}
-    if str(member.id) not in trusted:
-        await ctx.reply(f"**{member}** is not on this server's trusted-user list.")
-        return
-    trusted.discard(str(member.id))
-    config["trusted_user_ids"] = sorted(trusted)
-    save_settings()
-    await ctx.reply(f"Removed **{member}** from this server's trusted-user list.")
 
 
 def config_prefix(guild_id):
