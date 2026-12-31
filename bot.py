@@ -7769,6 +7769,7 @@ async def finish_lucky_owner_giveaway(pending):
                     "**Premium protections now active:**\n"
                     "• Faster anti-spam and GIF-spam detection\n"
                     "• Faster anti-nuke detection for verified destructive bot activity\n"
+                    "• Faster join-raid detection and response\n"
                     "• Premium server bot profile customization\n\n"
                     "Premium protections still respect the server's enabled security settings "
                     "and Discord permission limits."
@@ -10754,7 +10755,8 @@ async def on_message(message):
                                 "**Premium security benefits:**\n"
                                 "• Fast Anti-Spam: detects message bursts in a shorter window.\n"
                                 "• Fast GIF Anti-Spam: detects repeated GIF posts sooner.\n"
-                                "• Fast Anti-Nuke alerts: quicker alerts for suspicious destructive server changes.\n\n"
+                                "• Fast Anti-Nuke alerts: quicker alerts for suspicious destructive server changes.\n"
+                                "• Fast Anti-Raid: detects sudden join spikes sooner.\n\n"
                                 "Automatic bans and destructive cleanup remain disabled. "
                                 "The premium bot profile is also server-specific."
                             ),
