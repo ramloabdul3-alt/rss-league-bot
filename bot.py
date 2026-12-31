@@ -4800,8 +4800,8 @@ async def send_antinuke_alert(
         f"**Details:** {details}\n\n"
         "Please review the server audit log and confirm whether "
         "this activity was authorized.\n\n"
-        "Automatic containment is limited to verified destructive activity. "
-        "Human members are not automatically banned by anti-nuke detection.\n\n"
+        "Automatic containment is triggered by a verified burst of destructive activity. "
+        "Accounts are contained only after five verified destructive actions within 12 seconds; server owners are excluded.\n\n"
         "A saved server-structure snapshot is protected from overwrite after "
         "channel or role deletions. A server owner or manager can download it "
         "with /server-backup."
@@ -5217,9 +5217,7 @@ async def record_antinuke_event(
     config = get_settings(guild.id)
     premium_active = is_guild_premium(guild.id)
 
-    # Anti-nuke must be explicitly enabled in this server's settings.
-    # Premium receives a faster detection threshold, but containment of a
-    # verified untrusted bot is available whenever anti-nuke is enabled.
+    # Anti-Nuke must be explicitly enabled in this server's settings.
     if feature_key == "anti_nuke":
         if not config.get("anti_nuke", False):
             return
@@ -5230,47 +5228,120 @@ async def record_antinuke_event(
         return
 
     actor_id = actor.id if actor else 0
-
-    # Ignore actions performed by this bot itself.
     if bot.user and actor_id == bot.user.id:
         return
 
     now = time.monotonic()
-    key = (guild.id, actor_id, action_name)
-    events = antinuke_events[key]
-
-    events.append(now)
-
-    while events and now - events[0] > window:
-        events.popleft()
-
-    # Detect and alert on destructive actions without classifying accounts as
-    # trusted/untrusted and without automatically banning any bot or member.
     destructive_actions = {
         "Channel creation", "Channel deletion", "Role creation", "Role deletion",
         "Member bans", "Member kicks", "Dangerous role permission change",
         "Dangerous channel permission change", "Webhook creation",
         "Webhook modification", "Webhook deletion"
     }
-    if (
-        config.get("anti_nuke", False)
-        and actor
-        and action_name in destructive_actions
-        and actor_id
-    ):
-        alert_count = len(events)
-        details += (
-            " | Anti-Nuke detection only: action recorded and reported. "
-            "No automatic trust classification, kick, or ban was performed."
-        )
-        await record_shared_audit(
-            "anti_nuke_detection", guild.id, actor_id=actor_id,
-            target_id=target_id, details=details
-        )
-        await send_antinuke_alert(
-            guild, "Potential destructive activity detected", actor,
-            alert_count, details
-        )
+    is_destructive = action_name in destructive_actions
+
+    # Keep a per-action counter for alerts and a combined counter for
+    # containment. No trusted/untrusted labels or bot-account classification.
+    key = (guild.id, actor_id, action_name)
+    events = antinuke_events[key]
+    events.append(now)
+    while events and now - events[0] > window:
+        events.popleft()
+
+    alert_count = len(events)
+    if config.get("anti_nuke", False) and actor and actor_id and is_destructive:
+        actor_key = (guild.id, actor_id)
+        actor_events = antinuke_actor_events[actor_key]
+        actor_events.append(now)
+        containment_window = 12
+        while actor_events and now - actor_events[0] > containment_window:
+            actor_events.popleft()
+        alert_count = len(actor_events)
+
+        if action_name == "Member bans" and target_id:
+            victims = antinuke_ban_victims[actor_key]
+            victims.append((now, int(target_id)))
+            while victims and now - victims[0][0] > 60:
+                victims.popleft()
+
+        # Five verified destructive actions in 12 seconds triggers containment
+        # for any non-owner account, whether human or bot.
+        if (
+            len(actor_events) >= 5
+            and now - antinuke_containment_cooldowns[actor_key] >= 300
+        ):
+            antinuke_containment_cooldowns[actor_key] = now
+            actor_member = actor if isinstance(actor, discord.Member) else guild.get_member(actor_id)
+            if actor_member is None:
+                try:
+                    actor_member = await guild.fetch_member(actor_id)
+                except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                    actor_member = None
+
+            me = guild.me
+            can_contain = bool(
+                me and me.guild_permissions.ban_members
+                and actor_member and actor_member.id != guild.owner_id
+                and me.top_role > actor_member.top_role
+            )
+            if can_contain:
+                try:
+                    hold_server_snapshot_after_deletion(guild)
+                    await guild.ban(
+                        actor_member,
+                        reason="RSS League Security Anti-Nuke: five verified destructive actions within 12 seconds"
+                    )
+                    cleanup = await cleanup_actor_created_resources(guild, actor_id)
+                    recovery = await restore_members_banned_by_attacker(guild, actor_id)
+                    details += (
+                        f" | CONTAINMENT: account banned; removed {cleanup['channels']} "
+                        f"created channels and {cleanup['roles']} created roles; "
+                        f"cleanup failures: {cleanup['failed']}; unbanned "
+                        f"{recovery['unbanned']} victims; DMs sent to {recovery['dm_sent']} victims."
+                    )
+                    await record_shared_audit(
+                        "anti_nuke_containment", guild.id, actor_id=actor_id,
+                        details=(
+                            f"Account banned after five verified destructive actions; "
+                            f"removed {cleanup['channels']} channels and {cleanup['roles']} roles; "
+                            f"cleanup failures {cleanup['failed']}; restored {recovery['unbanned']} members; "
+                            f"recovery failures {recovery['failed']}."
+                        )
+                    )
+                    await send_raid_recovery_offer(guild, actor_id, cleanup)
+                except discord.Forbidden:
+                    details += (
+                        " | CONTAINMENT FAILED: Discord denied the ban. "
+                        "Check Ban Members and ensure the bot's highest role is above the actor."
+                    )
+                    log.warning("Discord denied Anti-Nuke containment in %s for actor %s.", guild.name, actor_id)
+                except discord.HTTPException:
+                    details += " | CONTAINMENT FAILED: Discord returned an API error during containment or recovery."
+                    log.exception("Anti-Nuke containment failed in %s for actor %s.", guild.name, actor_id)
+            else:
+                details += (
+                    " | CONTAINMENT NOT COMPLETED: the bot needs Ban Members, "
+                    "access to the actor's member record, and a higher role than the actor. "
+                    "The server owner cannot be banned."
+                )
+                log.warning("Anti-Nuke could not contain actor %s in %s; check permissions and role hierarchy.", actor_id, guild.name)
+            immediate = True
+
+    if not immediate and len(events) < threshold and not is_destructive:
+        return
+    if not immediate and is_destructive and len(events) < threshold and len(antinuke_actor_events[(guild.id, actor_id)]) < 5:
+        return
+
+    cooldown_key = (guild.id, actor_id, action_name)
+    if now - antinuke_cooldowns[cooldown_key] < ANTINUKE_ALERT_COOLDOWN:
+        return
+    antinuke_cooldowns[cooldown_key] = now
+
+    await record_shared_audit(
+        "security_alert", guild.id, actor_id=actor_id or None,
+        target_id=target_id, details=f"{action_name}: {details}"
+    )
+    await send_antinuke_alert(guild, action_name, actor, alert_count, details)
 
 
 async def process_antinuke_audit_event(
@@ -11313,6 +11384,6 @@ async def on_command_error(ctx, error):
 log.info("Starting RSS League Security...")
 log.info("Dashboard API port: %s", PORT)
 log.info("Feedback channel ID: %s", FEEDBACK_CHANNEL_ID)
-log.info("Anti-nuke enforcement: enabled when configured per server; verified untrusted bot containment active")
+log.info("Anti-nuke enforcement: verified destructive-action containment active when enabled per server")
 
 bot.run(TOKEN, log_handler=None)
