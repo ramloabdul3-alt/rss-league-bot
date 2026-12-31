@@ -7312,10 +7312,15 @@ async def on_guild_update(before, after):
 
 @bot.event
 async def on_guild_channel_update(before, after):
-    save_server_snapshot(after.guild)
-    await automatic_server_setup(after.guild)
-
     changes = dangerous_overwrites_added(before, after)
+    if changes:
+        # Preserve the last known-good snapshot. Do not save the dangerous
+        # permission state before Anti-Nuke has reviewed the audit entry.
+        hold_server_snapshot_after_deletion(after.guild)
+    else:
+        save_server_snapshot(after.guild)
+
+    await automatic_server_setup(after.guild)
 
     if changes:
         asyncio.create_task(
@@ -7382,14 +7387,17 @@ async def on_guild_role_delete(role):
 
 @bot.event
 async def on_guild_role_update(before, after):
-    save_server_snapshot(after.guild)
     changes = dangerous_permissions_added(
         before.permissions,
         after.permissions
     )
 
     if not changes:
+        save_server_snapshot(after.guild)
         return
+
+    # Never overwrite the last safe snapshot with a newly privileged role.
+    hold_server_snapshot_after_deletion(after.guild)
 
     asyncio.create_task(
         process_antinuke_audit_event(
