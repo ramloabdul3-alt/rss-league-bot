@@ -48,6 +48,12 @@ if configured_groq_model in {"", "llama-3.3-70b-versatile"}:
 else:
     GROQ_MODEL = configured_groq_model
 
+# Individual DM Premium can use a separately selected Groq model. Configure
+# GROQ_PREMIUM_MODEL on Kravn to enable a genuinely different model; without it,
+# Premium safely uses the standard model rather than claiming a model upgrade.
+GROQ_PREMIUM_MODEL = (os.getenv("GROQ_PREMIUM_MODEL") or "").strip() or GROQ_MODEL
+GROQ_PREMIUM_MODEL_CONFIGURED = bool((os.getenv("GROQ_PREMIUM_MODEL") or "").strip())
+
 # Used only when a DM contains image attachments. Normal text keeps GROQ_MODEL.
 GROQ_VISION_MODEL = "qwen/qwen3.8-27b"
 GROQ_VISION_MAX_IMAGES = 3
@@ -720,6 +726,14 @@ CREATE TABLE IF NOT EXISTS guild_premium_profile (
     custom_nick TEXT,
     custom_avatar_data TEXT,
     updated_at TEXT NOT NULL
+)
+""")
+db.execute("""
+CREATE TABLE IF NOT EXISTS dm_user_premium (
+    user_id INTEGER PRIMARY KEY,
+    expires_at TEXT NOT NULL,
+    granted_by INTEGER NOT NULL,
+    granted_at TEXT NOT NULL
 )
 """)
 
@@ -5157,6 +5171,27 @@ def is_guild_premium(guild_id):
         return False
 
 
+def get_dm_user_premium(user_id):
+    """Return the active individual DM Premium record, or None if inactive/expired."""
+    row = db.execute(
+        "SELECT user_id, expires_at, granted_by, granted_at "
+        "FROM dm_user_premium WHERE user_id = ?",
+        (int(user_id),)
+    ).fetchone()
+    if not row:
+        return None
+    try:
+        if datetime.fromisoformat(row["expires_at"]) > discord.utils.utcnow():
+            return row
+    except (TypeError, ValueError):
+        pass
+    return None
+
+
+def is_dm_user_premium(user_id):
+    return get_dm_user_premium(user_id) is not None
+
+
 async def record_antinuke_event(
     guild,
     action_name,
@@ -7840,6 +7875,71 @@ async def lucky_owner_giveaway(ctx, duration_days: int = 14):
 # PREFIX COMMANDS
 # =====================================================
 
+@bot.command(name="dmpremium")
+async def prefix_dm_premium(ctx, action: str = None, user: discord.User = None, duration_days: int = 30):
+    """Check personal DM Premium status or let the bot owner grant/revoke it."""
+    if action is None or action.casefold() == "status":
+        record = get_dm_user_premium(ctx.author.id)
+        if record:
+            expiry = datetime.fromisoformat(record["expires_at"])
+            await ctx.reply(
+                f"Your individual DM Premium is active until {discord.utils.format_dt(expiry, style='F')}."
+            )
+        else:
+            await ctx.reply("You do not currently have individual DM Premium.")
+        return
+
+    if ctx.author.id != BOT_OWNER_ID:
+        await ctx.reply("Only the bot owner can grant or revoke individual DM Premium.")
+        return
+
+    action = action.casefold()
+    if action not in {"add", "grant", "remove", "revoke"} or user is None:
+        await ctx.reply("Usage: !dmpremium add @user 30 or !dmpremium remove @user.")
+        return
+
+    if action in {"add", "grant"}:
+        if not 1 <= duration_days <= 3650:
+            await ctx.reply("Choose a Premium duration from 1 to 3650 days.")
+            return
+        now = discord.utils.utcnow()
+        existing = get_dm_user_premium(user.id)
+        start = datetime.fromisoformat(existing["expires_at"]) if existing else now
+        expires_at = max(start, now) + timedelta(days=duration_days)
+        db.execute(
+            """
+            INSERT INTO dm_user_premium (user_id, expires_at, granted_by, granted_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                expires_at = excluded.expires_at,
+                granted_by = excluded.granted_by,
+                granted_at = excluded.granted_at
+            """,
+            (user.id, expires_at.isoformat(), ctx.author.id, now.isoformat())
+        )
+        db.commit()
+        result = (
+            f"Individual DM Premium granted to {user} until "
+            f"{discord.utils.format_dt(expires_at, style='F')}."
+        )
+    else:
+        cursor = db.execute(
+            "DELETE FROM dm_user_premium WHERE user_id = ?", (user.id,)
+        )
+        db.commit()
+        result = (
+            f"Individual DM Premium revoked for {user}."
+            if cursor.rowcount else
+            f"{user} did not have an individual DM Premium record."
+        )
+
+    try:
+        await ctx.author.send(result)
+        await ctx.reply("I sent the Premium update details to your DMs.")
+    except discord.Forbidden:
+        await ctx.reply(result)
+
+
 @bot.command(name="about")
 async def prefix_about(ctx):
     embed = discord.Embed(
@@ -10102,6 +10202,14 @@ async def handle_rss_help_dm(message):
 
     user_id = message.author.id
     now = time.monotonic()
+    # DM Premium is an individual user entitlement, independent of server
+    # Premium. Companion Mode keeps its existing separate experience.
+    user_is_premium = (
+        user_id != BOT_OWNER_ID
+        and user_id not in companion_active
+        and is_dm_user_premium(user_id)
+    )
+    user_cooldown = 1.5 if user_is_premium else RSS_HELP_COOLDOWN
 
     # Groq's quota is shared by the whole bot. Do not call the provider while
     # its cooldown is active, but tell each user when to retry instead of
@@ -10127,8 +10235,12 @@ async def handle_rss_help_dm(message):
             )
         return
 
-    if now - rss_help_last_request[user_id] < RSS_HELP_COOLDOWN:
-        await message.channel.send("Please wait a few seconds before sending another question.")
+    if now - rss_help_last_request[user_id] < user_cooldown:
+        await message.channel.send(
+            "Please wait a moment before sending another question."
+            if user_is_premium else
+            "Please wait a few seconds before sending another question."
+        )
         return
     rss_help_last_request[user_id] = now
 
@@ -10414,9 +10526,15 @@ async def handle_rss_help_dm(message):
         "Content-Type": "application/json"
     }
     payload = {
-        "model": GROQ_VISION_MODEL if image_parts else GROQ_MODEL,
+        "model": (
+            GROQ_VISION_MODEL if image_parts else
+            GROQ_PREMIUM_MODEL if user_is_premium else GROQ_MODEL
+        ),
         "messages": messages,
-        "max_completion_tokens": 700 if image_parts else 500
+        "max_completion_tokens": (
+            900 if user_is_premium and not image_parts else
+            700 if image_parts else 500
+        )
     }
 
     try:
