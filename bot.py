@@ -382,6 +382,7 @@ DEFAULT_SETTINGS = {
     "block_links": False,
     "blocked_words": [],
     "blocked_word_rules": [],
+    "blocked_prefixes": [],
     "automod_exempt_role_ids": [],
     "automod_exempt_channel_ids": [],
     "allowed_link_channels": [],
@@ -538,6 +539,19 @@ def find_blocked_phrase(content, rules, legacy_phrases=None):
         pattern = r"\s+".join(re.escape(part) for part in term.split())
         if re.search(r"(?<!\w)" + pattern + r"(?!\w)", text): return rule
     return None
+
+
+def find_blocked_prefix(content, prefixes):
+    """Match configured literal prefixes only at the very start of a message."""
+    text = normalize_blocked_text(content)
+    if not text or not isinstance(prefixes, (list, tuple, set)):
+        return None
+    for item in prefixes:
+        prefix = normalize_blocked_text(item)
+        if prefix and text.startswith(prefix):
+            return str(item)
+    return None
+
 
 MODLOG_NAMES = {
     "rss-security-logs", "mod-logs", "mod-log",
@@ -3389,6 +3403,20 @@ async def api_update_settings(request):
             if isinstance(value, list) and len(value) <= 100:
                 clean_ids = list(dict.fromkeys(str(item) for item in value if str(item).isdigit()))
                 config[key] = clean_ids
+
+        elif key == "blocked_prefixes":
+            if isinstance(value, str): value = value.splitlines()
+            if isinstance(value, list) and len(value) <= 50:
+                clean_prefixes = []
+                seen_prefixes = set()
+                for item in value:
+                    if not isinstance(item, str): continue
+                    prefix_text = re.sub(r"\s+", " ", item).strip()
+                    folded = normalize_blocked_text(prefix_text)
+                    if 1 <= len(prefix_text) <= 80 and folded not in seen_prefixes:
+                        clean_prefixes.append(prefix_text)
+                        seen_prefixes.add(folded)
+                config["blocked_prefixes"] = clean_prefixes
 
         elif key == "blocked_words":
             if isinstance(value, str): value = value.splitlines()
@@ -11242,7 +11270,36 @@ async def on_message(message):
     )
 
     if not is_management(message.author) and not is_automod_exempt:
-        if config.get("automod", True):
+        # Configured word and message-prefix rules always run, even when the
+        # broader AutoMod switch is off.
+        blocked_rule = find_blocked_phrase(
+            message.content or "",
+            config.get("blocked_word_rules", []),
+            config.get("blocked_words", [])
+        )
+        blocked_prefix = find_blocked_prefix(
+            message.content or "",
+            config.get("blocked_prefixes", [])
+        )
+
+        if blocked_rule:
+            await warn_for_automod(
+                message,
+                "Blocked word or phrase detected",
+                custom_message=blocked_rule.get("message"),
+                matched_word=blocked_rule.get("phrase")
+            )
+            blocked = True
+        elif blocked_prefix:
+            await warn_for_automod(
+                message,
+                "Blocked message prefix detected",
+                custom_message="Your message was removed because it starts with a blocked prefix.",
+                matched_word=blocked_prefix
+            )
+            blocked = True
+
+        if not blocked and config.get("automod", True):
             allowed = {
                 str(channel_id)
                 for channel_id in config.get("allowed_link_channels", [])
@@ -11254,45 +11311,19 @@ async def on_message(message):
                 and not message_contains_gif(message)
                 and contains_blocked_link(message.content or "", config.get("allowed_link_domains", []))
             )
-            blocked_rule = find_blocked_phrase(
-                message.content or "",
-                config.get("blocked_word_rules", []),
-                config.get("blocked_words", [])
-            )
 
-            # Count user mentions, role mentions, and @everyone/@here.
-            # The configured limit is the maximum allowed, not the first
-            # disallowed count.
             mention_count = (
                 len(message.mentions)
                 + len(message.role_mentions)
                 + (1 if message.mention_everyone else 0)
             )
-            mentions_exceeded = (
-                mention_count > config.get("mention_limit", 5)
-            )
+            mentions_exceeded = mention_count > config.get("mention_limit", 5)
 
             if blocked_link:
-                await warn_for_automod(
-                    message,
-                    "Links are not allowed here"
-                )
+                await warn_for_automod(message, "Links are not allowed here")
                 blocked = True
-
-            elif blocked_rule:
-                await warn_for_automod(
-                    message,
-                    "Blocked word or phrase detected",
-                    custom_message=blocked_rule.get("message"),
-                    matched_word=blocked_rule.get("phrase")
-                )
-                blocked = True
-
             elif mentions_exceeded:
-                await warn_for_automod(
-                    message,
-                    "Mention limit exceeded"
-                )
+                await warn_for_automod(message, "Mention limit exceeded")
                 blocked = True
 
         premium_active = is_guild_premium(message.guild.id)
