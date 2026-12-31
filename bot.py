@@ -7982,6 +7982,274 @@ async def lucky_owner_giveaway(ctx, duration_days: int = 14):
 # PREFIX COMMANDS
 # =====================================================
 
+class ServerSetupView(discord.ui.View):
+    """Explicit, button-driven first-run security setup for server managers."""
+
+    def __init__(self, guild_id, manager_id):
+        super().__init__(timeout=300)
+        self.guild_id = guild_id
+        self.manager_id = manager_id
+        self.running = False
+
+    async def interaction_check(self, interaction):
+        if interaction.guild_id != self.guild_id:
+            await interaction.response.send_message(
+                "This setup belongs to a different server.", ephemeral=True
+            )
+            return False
+        if interaction.user.id != self.manager_id and not (
+            interaction.user.id == interaction.guild.owner_id
+            or interaction.user.guild_permissions.manage_guild
+            or interaction.user.guild_permissions.administrator
+        ):
+            await interaction.response.send_message(
+                "Only the server owner or a server manager can run this setup.",
+                ephemeral=True
+            )
+            return False
+        return True
+
+    @discord.ui.button(label="Start protection setup", style=discord.ButtonStyle.success, emoji="🛡️")
+    async def start_setup(self, interaction, button):
+        if self.running:
+            await interaction.response.send_message(
+                "Setup is already running.", ephemeral=True
+            )
+            return
+        self.running = True
+        self.stop()
+        guild = interaction.guild
+        await interaction.response.defer()
+
+        async def show_stage(title, description, stage):
+            bars = ["▰" if index < stage else "▱" for index in range(4)]
+            embed = discord.Embed(
+                title=title,
+                description=(
+                    f"{' '.join(bars)}  **{stage}/4**\n\n{description}"
+                ),
+                colour=discord.Colour.from_rgb(37, 99, 235),
+                timestamp=discord.utils.utcnow()
+            )
+            embed.set_author(name="RSS LEAGUE SECURITY  /  QUICK SETUP")
+            embed.set_footer(text=f"{guild.name}  •  Your Server. Our Protection.")
+            await interaction.message.edit(
+                view=make_rss_component_layout(embed=embed)
+            )
+
+        try:
+            await show_stage(
+                "Preparing protection",
+                "Checking this server and applying the selected security profile…",
+                1
+            )
+            await asyncio.sleep(0.55)
+
+            config = get_settings(guild.id)
+            me = guild.me
+            permissions = me.guild_permissions if me else None
+            can_audit = bool(permissions and permissions.view_audit_log)
+            can_ban = bool(permissions and permissions.ban_members)
+            can_timeout = bool(permissions and permissions.moderate_members)
+            can_manage_channels = bool(permissions and permissions.manage_channels)
+
+            # The user explicitly pressed Start, so enable the protection profile.
+            # Anti-Nuke and Anti-Raid require their core Discord permissions.
+            config.update({
+                "automod": True,
+                "anti_spam": True,
+                "anti_repeat": True,
+                "anti_duplicate": True,
+                "slowmode_enabled": True,
+                "anti_webhook": True,
+                "anti_reaction_spam": True,
+                "anti_thread_spam": True,
+                "anti_excessive_pinning": True,
+                "anti_nuke": bool(can_audit and can_ban),
+                "anti_raid": bool(can_timeout),
+            })
+            save_settings()
+
+            await show_stage(
+                "Enabling security modules",
+                "AutoMod, spam protection, duplicate detection and monitoring are being configured…",
+                2
+            )
+            await asyncio.sleep(0.55)
+
+            await automatic_server_setup(guild)
+            config = get_settings(guild.id)
+            log_channel = None
+            channel_id = config.get("modlog_channel")
+            if str(channel_id).isdigit():
+                candidate = guild.get_channel(int(channel_id))
+                if isinstance(candidate, discord.TextChannel) and can_use_log_channel(candidate):
+                    log_channel = candidate
+
+            if log_channel is None and can_manage_channels:
+                overwrites = {
+                    guild.default_role: discord.PermissionOverwrite(view_channel=False),
+                    me: discord.PermissionOverwrite(
+                        view_channel=True,
+                        send_messages=True,
+                        embed_links=True,
+                        read_message_history=True
+                    )
+                }
+                try:
+                    log_channel = await guild.create_text_channel(
+                        "rss-security-logs",
+                        overwrites=overwrites,
+                        reason="RSS League Security quick setup: private moderation log"
+                    )
+                    config["modlog_channel"] = log_channel.id
+                    save_settings()
+                except (discord.Forbidden, discord.HTTPException):
+                    log.exception("Quick setup could not create a security log channel in %s.", guild.id)
+
+            await show_stage(
+                "Configuring audit and moderation logs",
+                "Checking log-channel access and the bot's Discord permissions…",
+                3
+            )
+            await asyncio.sleep(0.55)
+
+            enabled = [
+                "AutoMod", "Anti-Spam", "Repeated-character detection",
+                "Duplicate-message detection", "Slowmode response",
+                "Webhook monitoring", "Reaction-spam monitoring",
+                "Thread-spam monitoring", "Excessive-pinning monitoring"
+            ]
+            limitations = []
+            if config.get("anti_nuke"):
+                enabled.append("Anti-Nuke")
+            else:
+                limitations.append(
+                    "Anti-Nuke was left off because the bot needs **View Audit Log** "
+                    "and **Ban Members**."
+                )
+            if config.get("anti_raid"):
+                enabled.append("Anti-Raid")
+            else:
+                limitations.append(
+                    "Anti-Raid timeout enforcement was left off because the bot needs "
+                    "**Moderate Members**."
+                )
+            if log_channel:
+                log_result = f"Created/selected {log_channel.mention}."
+            else:
+                log_result = (
+                    "No usable log channel was found. Give the bot **Manage Channels** "
+                    "or select a log channel in the dashboard."
+                )
+                limitations.append(log_result)
+
+            final_embed = discord.Embed(
+                title="Security setup complete",
+                description=(
+                    "The quick setup has finished. Your server's selected protection profile is now saved."
+                ),
+                colour=discord.Colour.from_rgb(104, 201, 154),
+                timestamp=discord.utils.utcnow()
+            )
+            final_embed.set_author(name="RSS LEAGUE SECURITY  /  SETUP COMPLETE")
+            final_embed.add_field(
+                name="PROTECTION ENABLED",
+                value="\n".join(f"• {name}" for name in enabled),
+                inline=False
+            )
+            final_embed.add_field(
+                name="MODERATION LOGS",
+                value=log_result,
+                inline=False
+            )
+            if limitations:
+                final_embed.add_field(
+                    name="NEEDS ATTENTION",
+                    value="\n".join(f"• {item}" for item in limitations),
+                    inline=False
+                )
+            final_embed.add_field(
+                name="IMPORTANT",
+                value=(
+                    "The bot's highest role must be above anyone it needs to timeout or ban. "
+                    "Discord role hierarchy still applies."
+                ),
+                inline=False
+            )
+            final_embed.set_footer(text=f"{guild.name}  •  Your Server. Our Protection.")
+            await interaction.message.edit(
+                view=make_rss_component_layout(embed=final_embed)
+            )
+            log.info("Quick security setup completed for guild %s by %s.", guild.id, interaction.user.id)
+        except Exception:
+            log.exception("Quick security setup failed for guild %s.", guild.id)
+            error_embed = discord.Embed(
+                title="Setup could not finish",
+                description=(
+                    "Some settings may already have been saved. Check the bot's permissions "
+                    "and try the setup command again, or use the dashboard."
+                ),
+                colour=discord.Colour.red()
+            )
+            error_embed.set_footer(text="RSS League Security • Quick Setup")
+            try:
+                await interaction.message.edit(
+                    view=make_rss_component_layout(embed=error_embed)
+                )
+            except discord.HTTPException:
+                pass
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def cancel_setup(self, interaction, button):
+        embed = discord.Embed(
+            title="Setup cancelled",
+            description="No protection settings were changed.",
+            colour=discord.Colour.dark_grey()
+        )
+        embed.set_footer(text="RSS League Security • Quick Setup")
+        await interaction.response.edit_message(
+            view=make_rss_component_layout(embed=embed)
+        )
+        self.stop()
+
+
+@bot.hybrid_command(
+    name="setup",
+    description="Run the guided RSS League Security setup in this server."
+)
+@commands.guild_only()
+@commands.has_guild_permissions(manage_guild=True)
+async def prefix_quick_setup(ctx):
+    """Interactive setup; the dashboard is not required."""
+    embed = discord.Embed(
+        title="RSS League Security • Quick Setup",
+        description=(
+            "Set up your server directly in Discord. No dashboard required.\n\n"
+            "**The setup will:**\n"
+            "• Enable AutoMod, Anti-Spam and message protection\n"
+            "• Enable Anti-Nuke if audit-log and ban permissions are available\n"
+            "• Enable Anti-Raid timeout protection if Moderate Members is available\n"
+            "• Find or create a private security log channel when possible\n"
+            "• Check the bot's permissions and report anything missing\n\n"
+            "**Important:** Anti-Nuke can ban accounts after confirmed destructive activity. "
+            "Review trusted users and bots before starting. You can change these settings later."
+        ),
+        colour=discord.Colour.from_rgb(37, 99, 235),
+        timestamp=discord.utils.utcnow()
+    )
+    embed.set_author(name="RSS LEAGUE SECURITY  /  SERVER SETUP")
+    embed.set_footer(text=f"{ctx.guild.name}  •  Only server managers can start setup.")
+    await ctx.send(
+        view=make_rss_component_layout(
+            embed=embed,
+            legacy_view=ServerSetupView(ctx.guild.id, ctx.author.id)
+        ),
+        ephemeral=bool(ctx.interaction),
+        allowed_mentions=discord.AllowedMentions.none()
+    )
+
+
 @bot.command(name="dmpremium")
 async def prefix_dm_premium(ctx, action: str = None, user: discord.User = None, duration_days: int = 30):
     """Check personal DM Premium status or let the bot owner grant/revoke it."""
@@ -8088,6 +8356,7 @@ async def prefix_help(ctx):
             f"Your server prefix is `{prefix}`.\n\n"
             "**Prefix commands**\n"
             "`about` — Show the bot and original creator\n"
+            "`setup` — Run the guided server security setup\n"
             "`help` — Show this help\n"
             "`ping` — Check bot response\n"
             "`automod` — Check AutoMod status\n"
