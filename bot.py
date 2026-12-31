@@ -86,10 +86,6 @@ WEBSITE_URL = "https://rss-league-bot-1.onrender.com"
 SUPPORT_URL = "https://discord.gg/whqWrKmgX7"
 FEEDBACK_CHANNEL_ID = 1587060195996213279
 
-# One-time shutdown notice and scheduled disconnect, using Kenya local time.
-SHUTDOWN_AT = datetime(2027, 1, 2, 0, 0, tzinfo=ZoneInfo("Africa/Nairobi"))
-SHUTDOWN_TIMEZONE = ZoneInfo("Africa/Nairobi")
-
 if not TOKEN:
     raise RuntimeError("DISCORD_TOKEN is missing.")
 
@@ -786,17 +782,6 @@ CREATE TABLE IF NOT EXISTS spam_strikes (
     strikes INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (guild_id, member_id)
-)
-""")
-
-# Persistent delivery tracking prevents repeat DMs after reconnects/restarts.
-db.execute("""
-CREATE TABLE IF NOT EXISTS shutdown_notice_deliveries (
-    owner_id INTEGER PRIMARY KEY,
-    server_names TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'pending',
-    details TEXT NOT NULL DEFAULT '',
-    attempted_at TEXT NOT NULL
 )
 """)
 
@@ -6969,170 +6954,6 @@ async def send_project_status_correction_to_owners():
         "Bot-safety V2 apology run finished: sent=%s failed=%s skipped=%s unique_owners=%s.",
         sent, failed, skipped, len(owners)
     )
-
-async def send_shutdown_notice_to_all_server_owners():
-    """DM each unique server owner once with the immediate shutdown notice."""
-    owners = {}
-    for guild in list(bot.guilds):
-        owner_id = int(getattr(guild, "owner_id", 0) or 0)
-        if owner_id:
-            owners.setdefault(owner_id, []).append(str(guild.name)[:100])
-
-    # Do not add BOT_OWNER_ID separately. Broadcasts are only for owners
-    # of servers the bot is currently in.
-    sent = failed = skipped = 0
-    log.warning("Shutdown owner-DM run started for %s unique owners.", len(owners))
-    if not owners:
-        log.error("Shutdown owner-DM run found no server owners and no BOT_OWNER_ID.")
-    for owner_id, server_names in list(owners.items()):
-        active_guilds = [g for g in list(bot.guilds) if int(getattr(g, "owner_id", 0) or 0) == int(owner_id)]
-        if not active_guilds:
-            log.info("Skipping shutdown DM for owner %s: no currently joined servers.", owner_id)
-            continue
-        server_names = [str(g.name)[:100] for g in active_guilds]
-        previous = db.execute(
-            "SELECT status, details FROM shutdown_notice_deliveries WHERE owner_id = ?",
-            (owner_id,)
-        ).fetchone()
-        owner_resend_needed = False
-        if previous and previous["status"] == "sent" and not owner_resend_needed:
-            skipped += 1
-            log.info(
-                "Skipping shutdown DM for owner %s because Discord previously accepted it.",
-                owner_id
-            )
-            continue
-        if owner_resend_needed:
-            log.warning(
-                "Retrying the bot owner's shutdown DM once because the owner reports it was not received."
-            )
-        if previous and previous["status"] == "failed":
-            log.warning(
-                "Retrying shutdown DM for owner %s after a previous failed attempt.",
-                owner_id
-            )
-
-        names = list(dict.fromkeys(server_names))
-        server_lines = "\n".join(f"• {name}" for name in names[:25])
-        if len(names) > 25:
-            server_lines += f"\n• And {len(names) - 25} more server(s)"
-        message = (
-            "# RSS LEAGUE SECURITY — OFFICIAL SHUTDOWN NOTICE\n\n"
-            "Hello Server Owner,\n\n"
-            "We're personally informing you that **RSS League Security is shutting down today, December 29, 2026 (Kenya time).**\n\n"
-            "RSS League Security was built to help Discord communities through moderation, "
-            "anti-nuke protection, anti-raid detection, automoderation, server backups, "
-            "ticket systems and other security features.\n\n"
-            "Throughout this journey, we welcomed communities, built partnerships, "
-            "introduced features, fixed bugs and faced technical challenges. There were "
-            "successful moments as well as outages, broken features, database issues and "
-            "security challenges.\n\n"
-            "The project also brought increasing pressure and negativity. After careful "
-            "consideration, we've decided it's time to step away. We know there were things "
-            "we could have done better, and we're grateful to everyone who trusted the bot "
-            "and shared feedback.\n\n"
-            "**Your server(s) using RSS League Security:**\n"
-            f"{server_lines or '• Your Discord server'}\n\n"
-            "## What this means for your server\n"
-            "• The bot is shutting down today.\n"
-            "• Moderation, anti-nuke, anti-raid and automoderation will stop.\n"
-            "• Warnings, tickets, backups and other bot features will become unavailable.\n"
-            "• The dashboard and related services may also become unavailable.\n\n"
-            "## Please prepare before January 2\n"
-            "Arrange alternative moderation and security protection immediately. "
-            "Do not rely on RSS League Security after today.\n\n"
-            "Thank you for inviting RSS League Security, trusting it with your community, "
-            "reporting bugs, suggesting features and supporting the project. Every server "
-            "helped this project grow.\n\n"
-            "This project may be ending, but the experience and lessons from building it "
-            "will remain.\n\n"
-            "**Your Server. Our Protection.**\n"
-            "— RSS League Security Team"
-        )
-
-        attempted_at = discord.utils.utcnow().isoformat()
-        db.execute(
-            """
-            INSERT INTO shutdown_notice_deliveries
-                (owner_id, server_names, status, details, attempted_at)
-            VALUES (?, ?, 'pending', '', ?)
-            ON CONFLICT(owner_id) DO UPDATE SET
-                server_names = excluded.server_names,
-                status = 'pending',
-                details = '',
-                attempted_at = excluded.attempted_at
-            """,
-            (owner_id, json.dumps(names[:50]), attempted_at)
-        )
-        db.commit()
-
-        try:
-            owner = bot.get_user(owner_id) or await bot.fetch_user(owner_id)
-            if not any(int(getattr(g, "owner_id", 0) or 0) == int(owner_id) for g in list(bot.guilds)):
-                log.info("Skipping shutdown DM for owner %s: bot no longer shares a server with them.", owner_id)
-                continue
-            await owner.send(message, allowed_mentions=discord.AllowedMentions.none())
-            delivery_details = (
-                "Owner DM resent; Discord accepted it"
-                if owner_id == BOT_OWNER_ID
-                else "DM accepted by Discord"
-            )
-            db.execute(
-                "UPDATE shutdown_notice_deliveries SET status = 'sent', details = ? WHERE owner_id = ?",
-                (delivery_details, owner_id)
-            )
-            db.commit()
-            sent += 1
-            log.info("Shutdown DM sent successfully to owner %s.", owner_id)
-        except (discord.Forbidden, discord.NotFound) as exc:
-            details = f"{type(exc).__name__}: recipient unavailable or DMs blocked"
-            db.execute(
-                "UPDATE shutdown_notice_deliveries SET status = 'failed', details = ? WHERE owner_id = ?",
-                (details, owner_id)
-            )
-            db.commit()
-            failed += 1
-            log.warning("Shutdown DM could not be delivered to owner %s: %s", owner_id, details)
-        except discord.HTTPException as exc:
-            details = f"Discord HTTP {getattr(exc, 'status', 'unknown')}"
-            db.execute(
-                "UPDATE shutdown_notice_deliveries SET status = 'failed', details = ? WHERE owner_id = ?",
-                (details, owner_id)
-            )
-            db.commit()
-            failed += 1
-            log.warning("Shutdown DM failed for owner %s: %s", owner_id, details)
-        except Exception:
-            db.execute(
-                "UPDATE shutdown_notice_deliveries SET status = 'failed', details = ? WHERE owner_id = ?",
-                ("Unexpected delivery error; see host logs", owner_id)
-            )
-            db.commit()
-            failed += 1
-            log.exception("Unexpected shutdown DM error for owner %s", owner_id)
-
-        await asyncio.sleep(1.2)
-
-    log.info(
-        "Shutdown owner DM run finished: sent=%s failed=%s already_processed=%s unique_owners=%s",
-        sent, failed, skipped, len(owners)
-    )
-
-
-async def run_shutdown_announcement_and_timer():
-    """Send shutdown notices, then close the bot after every owner was processed."""
-    try:
-        await send_shutdown_notice_to_all_server_owners()
-    except asyncio.CancelledError:
-        raise
-    except Exception:
-        log.exception("Shutdown announcement run ended with an unexpected error.")
-    finally:
-        # All owners have either received a DM or had a delivery failure recorded.
-        # Close the Discord client so the bot goes offline after the notice run.
-        log.warning("Shutdown notice run finished. Closing RSS League Security.")
-        await bot.close()
-
 
 async def find_bot_inviter(guild):
     """Find the account that added this bot from a recent bot_add audit entry."""
