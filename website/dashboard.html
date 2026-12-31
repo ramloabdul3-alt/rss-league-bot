@@ -1519,7 +1519,7 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
      <div class="panel">
       <h2>Spam protection</h2>
       <div class="settings-row">
-       <div><strong>Anti-spam</strong><p>Detect repeated messages and message flooding.</p></div>
+       <div><strong>Anti-spam</strong><p>Detect rapid message bursts and GIF flooding. Repeated-character and duplicate-message checks have their own switches. Repeated incidents escalate through strikes and timeouts when the bot has Moderate Members permission and a higher role.</p></div>
        <input id="antiSpam" class="switch" type="checkbox">
       </div>
       <div class="settings-row">
@@ -1789,12 +1789,12 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
       <div class="settings-row">
        <div>
         <strong>Anti-nuke protection</strong>
-         <p>Detect channel and role destruction or dangerous permission changes. Ban the verified actor after 3 destructive actions within 20 seconds when Discord permissions and role hierarchy allow.</p>
+         <p>Detect destructive channel, role and member actions. Untrusted bots can be banned after 2 verified actions; privileged human accounts require 5 verified actions within 12 seconds. Requires View Audit Log, Ban Members and a higher bot role. Server owners and trusted accounts are excluded.</p>
        </div>
        <input id="antiNuke" class="switch" type="checkbox">
       </div>
       <div class="settings-row">
-       <div><strong>Anti-raid protection</strong><p>Detect join spikes and ban newly joining bot accounts during a confirmed raid when permissions and role hierarchy allow. Human members are not mass-banned.</p></div>
+       <div><strong>Anti-raid protection</strong><p>Detect sudden join spikes and temporarily timeout recently joined non-staff human members when the bot has Moderate Members permission and a higher role. It does not mass-ban members.</p></div>
        <input id="antiRaid" class="switch" type="checkbox">
       </div>
       <label class="field-label" for="raidJoinLimit">Join-raid alert threshold</label>
