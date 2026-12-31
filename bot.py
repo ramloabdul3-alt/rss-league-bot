@@ -5215,7 +5215,11 @@ async def record_antinuke_event(
         actor_key = (guild.id, actor_id)
         actor_events = antinuke_actor_events[actor_key]
         actor_events.append(now)
-        while actor_events and now - actor_events[0] > 20:
+        # Premium containment reacts to a verified untrusted bot's cross-type
+        # destructive burst in 8 seconds; free servers retain the 20-second
+        # detection window. This enforcement targets bot accounts only.
+        containment_window = 8 if premium_active else 20
+        while actor_events and now - actor_events[0] > containment_window:
             actor_events.popleft()
         if action_name == "Member bans" and target_id:
             victims = antinuke_ban_victims[actor_key]
@@ -5235,7 +5239,13 @@ async def record_antinuke_event(
                     hold_server_snapshot_after_deletion(guild)
                     await guild.ban(
                         actor,
-                        reason="RSS League Security anti-nuke: untrusted bot performed 2 destructive actions within 20 seconds"
+                        reason=(
+                            "RSS League Security Premium anti-nuke: untrusted bot performed "
+                            "2 destructive actions within 8 seconds"
+                            if premium_active else
+                            "RSS League Security anti-nuke: untrusted bot performed "
+                            "2 destructive actions within 20 seconds"
+                        )
                     )
                     antinuke_containment_cooldowns[actor_key] = now
                     cleanup = await cleanup_actor_created_resources(guild, actor_id)
@@ -7739,6 +7749,41 @@ async def finish_lucky_owner_giveaway(pending):
         (winner.id, expires_at.isoformat(), original_nick, original_avatar_data)
     )
     db.commit()
+
+    # Premium activation announcements are delivered only inside the server
+    # that received Premium. Never broadcast this message to free servers.
+    announcement_channel = winner.system_channel
+    if announcement_channel is not None:
+        permissions = announcement_channel.permissions_for(winner.me)
+        if permissions.view_channel and permissions.send_messages and permissions.embed_links:
+            premium_embed = discord.Embed(
+                title="RSS League Security Premium Activated",
+                description=(
+                    "This server now has an active **RSS League Security Premium** period.\n\n"
+                    "**Premium protections now active:**\n"
+                    "• Faster anti-spam and GIF-spam detection\n"
+                    "• Faster anti-nuke detection for verified destructive bot activity\n"
+                    "• Premium server bot profile customization\n\n"
+                    "Premium protections still respect the server's enabled security settings "
+                    "and Discord permission limits."
+                ),
+                colour=discord.Colour.from_rgb(245, 194, 76),
+                timestamp=discord.utils.utcnow()
+            )
+            premium_embed.add_field(
+                name="Premium period",
+                value=f"Until {discord.utils.format_dt(expires_at, style='F')}",
+                inline=False
+            )
+            premium_embed.set_footer(text="RSS League Security • Premium")
+            try:
+                await announcement_channel.send(
+                    view=make_rss_component_layout(embed=premium_embed),
+                    allowed_mentions=discord.AllowedMentions.none()
+                )
+            except discord.HTTPException:
+                log.exception("Could not post Premium activation announcement in %s.", winner.id)
+
     return winner, ("profile updated" if profile_updated else "premium recorded; profile update needs checking")
 
 
