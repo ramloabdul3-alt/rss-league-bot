@@ -1894,6 +1894,22 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
   </select>
   <label class="field-label" for="activityText">Activity text</label>
   <input id="activityText" class="field" maxlength="128">
+  <div class="panel" style="margin-top:22px">
+   <h3>Profile badge customizer</h3>
+   <p class="muted">Customize the badge shown in the website profile-style preview.</p>
+   <div style="display:flex;align-items:center;gap:12px;padding:16px;border:1px solid var(--border,#30313a);border-radius:14px;background:var(--surface,#191a20);margin:12px 0">
+    <div style="width:48px;height:48px;border-radius:50%;background:#30313a;display:grid;place-items:center;font-weight:800">RSS</div>
+    <div><strong>RSS League Security</strong><div id="profileBadgePreviewPill" style="display:inline-flex;align-items:center;gap:6px;margin-top:7px;padding:5px 10px;border-radius:20px;background:#35D07F22;color:#35D07F;font-size:12px;font-weight:700"><span id="profileBadgePreviewIcon">🎮</span><span id="profileBadgePreviewLabel">Protected</span></div></div>
+   </div>
+   <label class="field-label" for="profileBadgeEnabled">Show profile badge</label>
+   <select id="profileBadgeEnabled" class="field"><option value="true">Enabled</option><option value="false">Disabled</option></select>
+   <label class="field-label" for="profileBadgeIcon">Badge icon</label>
+   <input id="profileBadgeIcon" class="field" maxlength="8" value="🎮" placeholder="🎮">
+   <label class="field-label" for="profileBadgeLabel">Badge label</label>
+   <input id="profileBadgeLabel" class="field" maxlength="32" value="Protected" placeholder="Protected">
+   <label class="field-label" for="profileBadgeColor">Badge colour</label>
+   <input id="profileBadgeColor" class="field" type="color" value="#35d07f" style="height:48px;padding:5px">
+  </div>
   <button id="saveProfileBtn" class="btn primary" style="margin-top:18px">Save bot profile</button>
   <p id="profileMessage" class="message"></p>
   <div class="panel" style="margin-top:22px">
@@ -2119,6 +2135,7 @@ async function startDashboard(){
 
   $("profileSection").classList.toggle("hidden",!isBotOwner);
   $("drawerLogout").classList.remove("hidden");
+  if(isBotOwner) await loadProfile();
 
   await Promise.all([
    loadServers(),
@@ -3313,31 +3330,66 @@ $("linksEnabled").onchange=()=>{
 });
 
 /* GLOBAL BOT PROFILE */
+function updateProfileBadgePreview(){
+ const enabled=$("profileBadgeEnabled").value==="true";
+ const pill=$("profileBadgePreviewPill");
+ const color=$("profileBadgeColor").value;
+ pill.style.display=enabled?"inline-flex":"none";
+ pill.style.color=color;
+ pill.style.background=color+"22";
+ $("profileBadgePreviewIcon").textContent=$("profileBadgeIcon").value.trim()||"🎮";
+ $("profileBadgePreviewLabel").textContent=$("profileBadgeLabel").value.trim()||"";
+}
+["profileBadgeEnabled","profileBadgeIcon","profileBadgeLabel","profileBadgeColor"].forEach(id=>{
+ $(id).addEventListener("input",updateProfileBadgePreview);
+ $(id).addEventListener("change",updateProfileBadgePreview);
+});
+async function loadProfile(){
+ if(!isBotOwner)return;
+ try{
+  const data=await api("/api/dashboard/profile");
+  const p=data.profile||{};
+  $("botStatus").value=p.status||"online";
+  $("activityType").value=p.activity_type||"playing";
+  $("activityText").value=p.activity_text||"RSS League";
+  $("profileBadgeEnabled").value=String(p.profile_badge_enabled!==false);
+  $("profileBadgeIcon").value=p.profile_badge_icon||"🎮";
+  $("profileBadgeLabel").value=p.profile_badge_label||"Protected";
+  $("profileBadgeColor").value=/^#[0-9a-fA-F]{6}$/.test(p.profile_badge_color||"")?p.profile_badge_color:"#35d07f";
+  updateProfileBadgePreview();
+ }catch(error){
+  $("profileMessage").textContent="Could not load profile settings: "+error.message;
+ }
+}
 async function saveProfile(){
  if(!isBotOwner)return;
-
  const activity=$("activityText").value.trim();
-
+ const badgeIcon=$("profileBadgeIcon").value.trim();
+ const badgeLabel=$("profileBadgeLabel").value.trim();
  if(activity.length>128){
   $("profileMessage").textContent="Activity text is too long.";
   return;
  }
-
+ if(!badgeIcon||badgeIcon.length>8||badgeLabel.length>32){
+  $("profileMessage").textContent="Enter a badge icon (1–8 characters) and a label of up to 32 characters.";
+  return;
+ }
  $("saveProfileBtn").disabled=true;
-
  try{
   await api("/api/dashboard/profile",{
    method:"PATCH",
    body:JSON.stringify({
     status:$("botStatus").value,
     activity_type:$("activityType").value,
-    activity
+    activity,
+    profile_badge_enabled:$("profileBadgeEnabled").value==="true",
+    profile_badge_icon:badgeIcon,
+    profile_badge_label:badgeLabel,
+    profile_badge_color:$("profileBadgeColor").value
    })
   });
-
-  $("profileMessage").textContent="Bot profile updated.";
+  $("profileMessage").textContent="Bot profile and badge updated.";
   toast("Bot profile updated.");
-
  }catch(error){
   $("profileMessage").textContent=error.message;
  }finally{
