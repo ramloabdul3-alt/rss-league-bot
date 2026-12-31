@@ -393,9 +393,9 @@ DEFAULT_SETTINGS = {
     "gif_spam_limit": 4,
     "gif_spam_window": 10,
     "mention_limit": 5,
-    "anti_spam": False,
-    "anti_repeat": False,
-    "anti_duplicate": False,
+    "anti_spam": True,
+    "anti_repeat": True,
+    "anti_duplicate": True,
     "anti_nuke": False,
     "anti_raid": False,
     "anti_webhook": False,
@@ -413,6 +413,7 @@ DEFAULT_SETTINGS = {
     "slowmode_enabled": False,
     "staff_role_ids": [],
     "trusted_bot_ids": [],
+    "trusted_user_ids": [],
     "ticket_category_id": None,
     "ticket_log_channel": None,
     "ticket_staff_roles": []
@@ -557,7 +558,7 @@ TICKET_CATEGORY_NAMES = {
 ANTINUKE_WINDOW = 15
 ANTINUKE_THRESHOLD = 3
 ANTINUKE_ALERT_COOLDOWN = 60
-AUDIT_LOOKUP_DELAY = 0.35
+AUDIT_LOOKUP_DELAY = 0.5
 AUDIT_MAX_AGE = 20
 
 # Dangerous permissions being newly granted.
@@ -4657,7 +4658,8 @@ async def send_modlog(guild, title, description):
         color=discord.Color.dark_blue(),
         timestamp=discord.utils.utcnow()
     )
-    embed.set_footer(text="RSS League Security")
+    embed.set_author(name="RSS LEAGUE SECURITY  /  MODERATION")
+    embed.set_footer(text=f"{guild.name}  •  Your Server. Our Protection.")
 
     try:
         await channel.send(view=make_rss_component_layout(embed=embed))
@@ -4683,6 +4685,8 @@ async def notify_owner(guild, title, description):
         color=discord.Color.orange(),
         timestamp=discord.utils.utcnow()
     )
+    embed.set_author(name="RSS LEAGUE SECURITY  /  INCIDENT RESPONSE")
+    embed.set_footer(text=f"{guild.name}  •  Your Server. Our Protection.")
 
     try:
         await owner.send(embed=embed)
@@ -4822,27 +4826,34 @@ async def send_antinuke_alert(
 async def cleanup_actor_created_resources(guild, actor_id, max_age_seconds=120):
     """
     Remove only channels and roles whose recent Discord audit-log create entry
-    identifies the confirmed attacking bot as the creator.
+    identifies the confirmed attacking account as the creator.
     """
-    if not guild.me or not guild.me.guild_permissions.manage_channels or not guild.me.guild_permissions.manage_roles:
+    me = guild.me
+    if not me:
+        return {"channels": 0, "roles": 0, "failed": 0}
+    can_manage_channels = me.guild_permissions.manage_channels
+    can_manage_roles = me.guild_permissions.manage_roles
+    if not can_manage_channels and not can_manage_roles:
         return {"channels": 0, "roles": 0, "failed": 0}
 
     cutoff = discord.utils.utcnow()
     created_channels = []
     created_roles = []
     try:
-        async for entry in guild.audit_logs(limit=100, action=discord.AuditLogAction.channel_create):
-            age = (cutoff - entry.created_at).total_seconds()
-            if entry.user and entry.user.id == actor_id and -2 <= age <= max_age_seconds and entry.target:
-                channel = guild.get_channel(entry.target.id)
-                if channel:
-                    created_channels.append(channel)
-        async for entry in guild.audit_logs(limit=100, action=discord.AuditLogAction.role_create):
-            age = (cutoff - entry.created_at).total_seconds()
-            if entry.user and entry.user.id == actor_id and -2 <= age <= max_age_seconds and entry.target:
-                role = guild.get_role(entry.target.id)
-                if role and not role.is_default() and not role.managed:
-                    created_roles.append(role)
+        if can_manage_channels:
+            async for entry in guild.audit_logs(limit=100, action=discord.AuditLogAction.channel_create):
+                age = (cutoff - entry.created_at).total_seconds()
+                if entry.user and entry.user.id == actor_id and -2 <= age <= max_age_seconds and entry.target:
+                    channel = guild.get_channel(entry.target.id)
+                    if channel:
+                        created_channels.append(channel)
+        if can_manage_roles:
+            async for entry in guild.audit_logs(limit=100, action=discord.AuditLogAction.role_create):
+                age = (cutoff - entry.created_at).total_seconds()
+                if entry.user and entry.user.id == actor_id and -2 <= age <= max_age_seconds and entry.target:
+                    role = guild.get_role(entry.target.id)
+                    if role and not role.is_default() and not role.managed:
+                        created_roles.append(role)
     except (discord.Forbidden, discord.HTTPException):
         log.exception("Could not inspect creation audit logs for cleanup in %s", guild.name)
         return {"channels": 0, "roles": 0, "failed": 1}
@@ -4850,13 +4861,13 @@ async def cleanup_actor_created_resources(guild, actor_id, max_age_seconds=120):
     removed_channels = removed_roles = failed = 0
     for channel in created_channels:
         try:
-            await channel.delete(reason="RSS League Security: cleanup of resources created by confirmed raid bot")
+            await channel.delete(reason="RSS League Security: cleanup of resources created by confirmed destructive account")
             removed_channels += 1
         except (discord.Forbidden, discord.HTTPException):
             failed += 1
     for role in created_roles:
         try:
-            await role.delete(reason="RSS League Security: cleanup of role created by confirmed raid bot")
+            await role.delete(reason="RSS League Security: cleanup of role created by confirmed destructive account")
             removed_roles += 1
         except (discord.Forbidden, discord.HTTPException):
             failed += 1
@@ -5098,7 +5109,7 @@ async def send_raid_recovery_offer(guild, actor_id, cleanup):
     embed = discord.Embed(
         title="RSS League Security — Server Recovery",
         description=(
-            f"A malicious bot account was contained in **{guild.name}**.\\n"
+            f"A destructive account was contained in **{guild.name}**.\\n"
             f"Confirmed junk removed: **{cleanup['channels']} channels** and **{cleanup['roles']} roles**.\\n"
             f"Cleanup failures: **{cleanup['failed']}**.\\n\\n"
             "Would you like RSS League Security to recreate missing supported channels and roles "
@@ -5142,7 +5153,7 @@ async def restore_members_banned_by_attacker(guild, actor_id):
     for user_id in victim_ids[:100]:
         try:
             user = await bot.fetch_user(user_id)
-            await guild.unban(user, reason="RSS League Security recovery: ban attributed to contained malicious bot")
+            await guild.unban(user, reason="RSS League Security recovery: ban attributed to contained malicious account")
             result["unbanned"] += 1
             if invite:
                 try:
@@ -5233,74 +5244,147 @@ async def record_antinuke_event(
     while events and now - events[0] > window:
         events.popleft()
 
-    # Count verified destructive actions across action types for this actor.
-    # Only audit-log-attributed actors can reach this enforcement path.
+    # Correlate destructive actions across action types. Untrusted bots are
+    # contained quickly; privileged human accounts are contained after a
+    # stronger burst threshold. Server owners and explicitly trusted accounts
+    # are never auto-banned by this engine.
     destructive_actions = {
         "Channel creation", "Channel deletion", "Role creation", "Role deletion",
-        "Member bans", "Dangerous role permission change",
-        "Dangerous channel permission change",
+        "Member bans", "Member kicks", "Dangerous role permission change",
+        "Dangerous channel permission change", "Webhook creation",
+        "Webhook modification", "Webhook deletion"
     }
     trusted_bot_ids = {str(value) for value in config.get("trusted_bot_ids", [])}
-    if (
-        actor and getattr(actor, "bot", False)
-        and action_name in destructive_actions
-        and actor_id != guild.owner_id
-        and str(actor_id) not in trusted_bot_ids
-    ):
-        actor_key = (guild.id, actor_id)
-        actor_events = antinuke_actor_events[actor_key]
-        actor_events.append(now)
-        # Premium containment reacts to a verified untrusted bot's cross-type
-        # destructive burst in 8 seconds; free servers retain the 20-second
-        # detection window. This enforcement targets bot accounts only.
-        containment_window = 8 if premium_active else 20
-        while actor_events and now - actor_events[0] > containment_window:
-            actor_events.popleft()
-        if action_name == "Member bans" and target_id:
-            victims = antinuke_ban_victims[actor_key]
-            victims.append((now, int(target_id)))
-            while victims and now - victims[0][0] > 60:
-                victims.popleft()
+    trusted_user_ids = {str(value) for value in config.get("trusted_user_ids", [])}
+    actor_is_bot = bool(actor and getattr(actor, "bot", False))
+    actor_is_trusted = (
+        actor_id == guild.owner_id
+        or (actor_is_bot and str(actor_id) in trusted_bot_ids)
+        or (not actor_is_bot and str(actor_id) in trusted_user_ids)
+    )
+    alert_count = len(events)
 
-        if len(actor_events) >= 2 and now - antinuke_containment_cooldowns[actor_key] >= 300:
-            me = guild.me
-            actor_top_role = actor.top_role if isinstance(actor, discord.Member) else None
-            can_ban_actor = bool(
-                me and me.guild_permissions.ban_members
-                and (not actor_top_role or me.top_role > actor_top_role)
+    if (
+        config.get("anti_nuke", False)
+        and actor
+        and action_name in destructive_actions
+        and actor_id
+        and not actor_is_trusted
+    ):
+        actor_member = actor if isinstance(actor, discord.Member) else guild.get_member(actor_id)
+        if actor_member is None:
+            try:
+                actor_member = await guild.fetch_member(actor_id)
+            except discord.HTTPException:
+                actor_member = None
+
+        actor_permissions = getattr(actor_member, "guild_permissions", None)
+        privileged_human = bool(
+            actor_permissions and any(
+                getattr(actor_permissions, permission, False)
+                for permission in (
+                    "administrator", "manage_guild", "manage_channels",
+                    "manage_roles", "manage_webhooks", "ban_members",
+                    "kick_members"
+                )
             )
-            if can_ban_actor:
-                try:
-                    hold_server_snapshot_after_deletion(guild)
-                    await guild.ban(
-                        actor,
-                        reason=(
-                            "RSS League Security Premium anti-nuke: untrusted bot performed "
-                            "2 destructive actions within 8 seconds"
-                            if premium_active else
-                            "RSS League Security anti-nuke: untrusted bot performed "
-                            "2 destructive actions within 20 seconds"
+        )
+
+        if actor_is_bot or privileged_human:
+            actor_key = (guild.id, actor_id)
+            actor_events = antinuke_actor_events[actor_key]
+            actor_events.append(now)
+            containment_window = (
+                (8 if premium_active else 20) if actor_is_bot else 12
+            )
+            while actor_events and now - actor_events[0] > containment_window:
+                actor_events.popleft()
+            alert_count = len(actor_events)
+
+            if action_name == "Member bans" and target_id:
+                victims = antinuke_ban_victims[actor_key]
+                victims.append((now, int(target_id)))
+                while victims and now - victims[0][0] > 60:
+                    victims.popleft()
+
+            containment_threshold = 2 if actor_is_bot else 5
+            if (
+                len(actor_events) >= containment_threshold
+                and now - antinuke_containment_cooldowns[actor_key] >= 300
+            ):
+                # Set the cooldown before requesting Discord action so a denied
+                # ban does not produce repeated API calls for every gateway event.
+                antinuke_containment_cooldowns[actor_key] = now
+                me = guild.me
+                can_ban_actor = bool(
+                    me
+                    and me.guild_permissions.ban_members
+                    and actor_member
+                    and actor_member.id != guild.owner_id
+                    and me.top_role > actor_member.top_role
+                )
+                if can_ban_actor:
+                    try:
+                        hold_server_snapshot_after_deletion(guild)
+                        await guild.ban(
+                            actor_member,
+                            reason=(
+                                "RSS League Security anti-nuke: untrusted bot performed "
+                                "2 destructive actions in the detection window"
+                                if actor_is_bot else
+                                "RSS League Security anti-nuke: privileged account performed "
+                                "5 destructive actions within 12 seconds"
+                            )
                         )
-                    )
-                    antinuke_containment_cooldowns[actor_key] = now
-                    cleanup = await cleanup_actor_created_resources(guild, actor_id)
-                    recovery = await restore_members_banned_by_attacker(guild, actor_id)
-                    await record_shared_audit(
-                        "anti_nuke_containment", guild.id, actor_id=actor_id,
-                        details=(f"Confirmed destructive bot banned; removed {cleanup['channels']} created channels and {cleanup['roles']} created roles; cleanup failures: {cleanup['failed']}; "
-                                 f"unbanned {recovery['unbanned']} victims; DMs sent {recovery['dm_sent']}; recovery failures {recovery['failed']}." )
-                    )
+                        cleanup = await cleanup_actor_created_resources(guild, actor_id)
+                        recovery = await restore_members_banned_by_attacker(guild, actor_id)
+                        details += (
+                            f" | CONTAINMENT: attacker banned; removed {cleanup['channels']} "
+                            f"created channels and {cleanup['roles']} created roles; "
+                            f"cleanup failures: {cleanup['failed']}; unbanned "
+                            f"{recovery['unbanned']} victims; DMs sent to "
+                            f"{recovery['dm_sent']} victims."
+                        )
+                        await record_shared_audit(
+                            "anti_nuke_containment", guild.id, actor_id=actor_id,
+                            details=(
+                                f"Destructive account banned; removed {cleanup['channels']} "
+                                f"channels and {cleanup['roles']} roles; cleanup failures "
+                                f"{cleanup['failed']}; restored {recovery['unbanned']} members; "
+                                f"recovery failures {recovery['failed']}."
+                            )
+                        )
+                        await send_raid_recovery_offer(guild, actor_id, cleanup)
+                    except discord.Forbidden:
+                        details += (
+                            " | CONTAINMENT FAILED: Discord denied the ban. "
+                            "Check Ban Members and move the bot's highest role above the attacker."
+                        )
+                        log.warning(
+                            "Discord denied Anti-Nuke ban in %s for actor %s; "
+                            "check Ban Members and role hierarchy.",
+                            guild.name, actor_id
+                        )
+                    except discord.HTTPException:
+                        details += (
+                            " | CONTAINMENT FAILED: Discord returned an API error while "
+                            "banning or recovering the server. Check the bot host logs."
+                        )
+                        log.exception(
+                            "Could not complete Anti-Nuke containment in %s for actor %s.",
+                            guild.name, actor_id
+                        )
+                else:
                     details += (
-                        f" | CONTAINMENT: bot banned; removed {cleanup['channels']} channels "
-                        f"and {cleanup['roles']} roles created by that bot; "
-                        f"unbanned {recovery['unbanned']} victims; "
-                        f"DMs sent to {recovery['dm_sent']} victims."
+                        " | CONTAINMENT NOT COMPLETED: the bot needs Ban Members, "
+                        "a cached/fetchable attacker member, and a top role above the attacker."
                     )
-                    await send_raid_recovery_offer(guild, actor_id, cleanup)
-                except discord.Forbidden:
-                    log.warning("Could not ban destructive bot in %s: check Ban Members and role hierarchy.", guild.name)
-                except discord.HTTPException:
-                    log.exception("Could not contain destructive bot in %s.", guild.name)
+                    log.warning(
+                        "Anti-Nuke identified actor %s in %s but could not ban: "
+                        "check Ban Members and role hierarchy.",
+                        actor_id, guild.name
+                    )
+                immediate = True
 
     if not immediate and len(events) < threshold:
         return
@@ -5320,7 +5404,7 @@ async def record_antinuke_event(
         guild,
         action_name,
         actor,
-        len(events),
+        alert_count,
         details
     )
 
@@ -5349,7 +5433,7 @@ async def process_antinuke_audit_event(
         threshold = 2
         window = 8
 
-    for attempt in range(3):
+    for attempt in range(5):
         await asyncio.sleep(AUDIT_LOOKUP_DELAY)
         entry = await find_audit_entry(guild, audit_action, target_id)
         if entry is not None:
@@ -7326,12 +7410,14 @@ async def on_guild_role_update(before, after):
 
 
 async def inspect_and_contain_new_bot(member):
-    """Reject newly invited bots with high-risk permissions unless trusted."""
+    """Reject newly invited bots with high-risk permissions when Anti-Nuke is enabled."""
     if not member.bot:
         return False
 
     guild = member.guild
     config = get_settings(guild.id)
+    if not config.get("anti_nuke", False):
+        return False
     trusted_ids = {str(value) for value in config.get("trusted_bot_ids", [])}
     high_risk_permissions = (
         "administrator", "manage_guild", "manage_roles", "manage_channels",
@@ -7492,13 +7578,24 @@ async def handle_coordinated_raid_message(message, config):
 
 @bot.event
 async def on_member_update(before, after):
-    # Bot permission changes are no longer used to kick or ban bot accounts.
-    return
+    if not after.bot or not get_settings(after.guild.id).get("anti_nuke", False):
+        return
+
+    high_risk_permissions = (
+        "administrator", "manage_guild", "manage_roles", "manage_channels",
+        "manage_webhooks", "ban_members", "kick_members"
+    )
+    newly_granted = any(
+        not getattr(before.guild_permissions, permission, False)
+        and getattr(after.guild_permissions, permission, False)
+        for permission in high_risk_permissions
+    )
+    if newly_granted:
+        await inspect_and_contain_new_bot(after)
 
 
 @bot.event
 async def on_member_join(member):
-    # Joining bot accounts are never automatically kicked or banned.
     await record_shared_user(member)
     await record_shared_server(member.guild, active=True)
     await record_shared_audit("member_joined", member.guild.id, target_id=member.id)
@@ -7508,6 +7605,9 @@ async def on_member_join(member):
     db.commit()
     guild = member.guild
     config = get_settings(guild.id)
+    if member.bot and config.get("anti_nuke", False):
+        if await inspect_and_contain_new_bot(member):
+            return
     if not config.get("anti_raid", True):
         return
     now = time.monotonic()
@@ -9484,42 +9584,87 @@ async def _handle_spam_locked(message, config):
     else:
         reason = "Repeated message activity detected"
 
-    try:
-        await message.channel.send(
-            f"{member.mention}, please slow down. {reason}.",
-            delete_after=8
-        )
-    except discord.HTTPException:
-        pass
+    # Every recognized spam type uses the same escalation ladder.
+    # Strike 1 is a warning; later incidents receive progressively longer timeouts.
+    punishment = "Warning issued — strike 1 of 4."
+    timeout_minutes = (
+        5 if strike_count == 2
+        else 30 if strike_count == 3
+        else 1440 if strike_count >= 4
+        else 0
+    )
+    if timeout_minutes:
+        me = guild.me
+        if not me or not me.guild_permissions.moderate_members:
+            punishment = (
+                f"Timeout not applied — RSS League Security needs Moderate Members "
+                f"permission for the {timeout_minutes}-minute timeout."
+            )
+        elif not bot_can_moderate(guild, member):
+            punishment = (
+                f"Timeout not applied — move the bot's highest role above {member.display_name}'s role."
+            )
+        else:
+            try:
+                await member.timeout(
+                    timedelta(minutes=timeout_minutes),
+                    reason=f"RSS League Security anti-spam strike {strike_count}: {reason}"
+                )
+                punishment = f"Timeout applied — {timeout_minutes} minute(s)."
+            except discord.Forbidden:
+                punishment = (
+                    "Timeout failed — Discord denied Moderate Members. "
+                    "Check the bot's permission and role hierarchy."
+                )
+                log.warning("Discord denied anti-spam timeout for %s in %s.", member.id, guild.name)
+            except discord.HTTPException:
+                punishment = "Timeout failed — Discord returned an API error."
+                log.exception("Anti-spam timeout failed for %s in %s.", member.id, guild.name)
+
+    notice_embed = discord.Embed(
+        title="Anti-Spam Enforcement",
+        description=f"{member.mention}, RSS League Security detected spam activity.",
+        colour=discord.Colour.from_rgb(242, 200, 121),
+        timestamp=discord.utils.utcnow()
+    )
+    notice_embed.set_author(name="RSS LEAGUE SECURITY  /  ANTI-SPAM")
+    notice_embed.add_field(name="DETECTION", value=reason[:1024], inline=False)
+    notice_embed.add_field(name="STRIKE", value=f"**{strike_count} / 4**", inline=True)
+    notice_embed.add_field(name="ACTION", value=punishment[:1024], inline=False)
+    notice_embed.add_field(name="CHANNEL", value=message.channel.mention, inline=True)
+    notice_embed.set_footer(text=f"{guild.name}  •  Your Server. Our Protection.")
 
     try:
-        await member.send(
-            f"RSS League Security detected spam activity "
-            f"in **{guild.name}**. Please slow down."
+        await message.channel.send(
+            view=make_rss_component_layout(embed=notice_embed),
+            delete_after=12,
+            allowed_mentions=discord.AllowedMentions.none()
         )
+    except discord.HTTPException:
+        log.debug("Could not post anti-spam notice in %s.", message.channel.id)
+
+    try:
+        dm_embed = discord.Embed(
+            title="Spam protection notice",
+            description=f"Spam activity was detected in **{guild.name}**.",
+            colour=discord.Colour.from_rgb(242, 200, 121),
+            timestamp=discord.utils.utcnow()
+        )
+        dm_embed.add_field(name="DETECTION", value=reason[:1024], inline=False)
+        dm_embed.add_field(name="STRIKE", value=f"{strike_count} / 4", inline=True)
+        dm_embed.add_field(name="ACTION", value=punishment[:1024], inline=False)
+        dm_embed.set_footer(text="RSS League Security")
+        await member.send(view=make_rss_component_layout(embed=dm_embed))
     except discord.HTTPException:
         pass
 
     await record_shared_audit(
         "anti_spam_action", guild.id, target_id=member.id,
-        details=f"{reason}; strikes: {strike_count}"
+        details=f"{reason}; strikes: {strike_count}; action: {punishment}"
     )
 
     if config.get("slowmode_enabled", True):
         await temporary_slowmode(message.channel)
-
-    if (
-        (user_spam or gif_spam)
-        and strike_count >= 2
-        and bot_can_moderate(guild, member)
-    ):
-        try:
-            await member.timeout(
-                timedelta(minutes=5),
-                reason="Repeated spam detected by AutoMod"
-            )
-        except discord.HTTPException:
-            pass
 
     await send_modlog(
         guild,
@@ -9527,7 +9672,8 @@ async def _handle_spam_locked(message, config):
         f"Member: {member.mention}\n"
         f"Channel: {message.channel.mention}\n"
         f"Reason: {reason}\n"
-        f"Spam strikes: {strike_count}"
+        f"Spam strikes: {strike_count}/4\n"
+        f"Enforcement: {punishment}"
     )
 
     return True
@@ -10818,6 +10964,36 @@ async def untrust_server_bot(ctx, bot_id: str):
     await ctx.reply(f"Removed bot ID {target_id} from this server's trusted-bot list.")
 
 
+@bot.command(name="trustuser")
+@commands.guild_only()
+@commands.has_guild_permissions(manage_guild=True)
+async def trust_server_user(ctx, member: discord.Member):
+    config = get_settings(ctx.guild.id)
+    trusted = {str(value) for value in config.get("trusted_user_ids", [])}
+    trusted.add(str(member.id))
+    config["trusted_user_ids"] = sorted(trusted)
+    save_settings()
+    await ctx.reply(
+        f"Trusted **{member}** for Anti-Nuke. Their destructive actions will still be logged, "
+        "but they will not be automatically banned."
+    )
+
+
+@bot.command(name="untrustuser")
+@commands.guild_only()
+@commands.has_guild_permissions(manage_guild=True)
+async def untrust_server_user(ctx, member: discord.Member):
+    config = get_settings(ctx.guild.id)
+    trusted = {str(value) for value in config.get("trusted_user_ids", [])}
+    if str(member.id) not in trusted:
+        await ctx.reply(f"**{member}** is not on this server's trusted-user list.")
+        return
+    trusted.discard(str(member.id))
+    config["trusted_user_ids"] = sorted(trusted)
+    save_settings()
+    await ctx.reply(f"Removed **{member}** from this server's trusted-user list.")
+
+
 def config_prefix(guild_id):
     return get_settings(guild_id).get("prefix", "!")
 
@@ -11016,11 +11192,9 @@ async def on_message(message):
                 blocked = True
 
         premium_active = is_guild_premium(message.guild.id)
-        if (
-            not blocked
-            and (config.get("automod", True) or premium_active)
-            and (config.get("anti_spam", True) or premium_active)
-        ):
+        # Anti-Spam is independent of AutoMod. Turning off link/word rules
+        # must not disable message-burst, repeat, duplicate, or GIF detection.
+        if not blocked and (config.get("anti_spam", False) or premium_active):
             if await handle_spam(message, config):
                 blocked = True
 
