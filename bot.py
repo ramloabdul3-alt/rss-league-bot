@@ -423,7 +423,11 @@ DEFAULT_SETTINGS = {
 DEFAULT_PROFILE = {
     "status": "online",
     "activity_type": "playing",
-    "activity_text": "RSS League"
+    "activity_text": "RSS League",
+    "profile_badge_enabled": True,
+    "profile_badge_icon": "🎮",
+    "profile_badge_label": "Protected",
+    "profile_badge_color": "#35D07F"
 }
 
 MANAGEMENT_ROLES = {
@@ -4164,10 +4168,28 @@ async def api_update_profile(request):
             status=400
         )
 
+    badge_enabled = payload.get("profile_badge_enabled", profile_settings.get("profile_badge_enabled", True))
+    badge_icon = payload.get("profile_badge_icon", profile_settings.get("profile_badge_icon", "🎮"))
+    badge_label = payload.get("profile_badge_label", profile_settings.get("profile_badge_label", "Protected"))
+    badge_color = payload.get("profile_badge_color", profile_settings.get("profile_badge_color", "#35D07F"))
+
+    if not isinstance(badge_enabled, bool):
+        return web.json_response({"error": "Badge enabled must be true or false"}, status=400)
+    if not isinstance(badge_icon, str) or not badge_icon.strip() or len(badge_icon) > 8:
+        return web.json_response({"error": "Badge icon must be 1–8 characters"}, status=400)
+    if not isinstance(badge_label, str) or len(badge_label) > 32:
+        return web.json_response({"error": "Badge label must be 32 characters or fewer"}, status=400)
+    if not isinstance(badge_color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", badge_color):
+        return web.json_response({"error": "Badge colour must be a valid hex colour"}, status=400)
+
     profile_settings.update({
         "status": status_value,
         "activity_type": activity_type,
-        "activity_text": activity_text
+        "activity_text": activity_text,
+        "profile_badge_enabled": badge_enabled,
+        "profile_badge_icon": badge_icon.strip(),
+        "profile_badge_label": badge_label.strip(),
+        "profile_badge_color": badge_color.upper()
     })
 
     save_profile()
