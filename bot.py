@@ -7478,10 +7478,16 @@ async def on_member_join(member):
     now = time.monotonic()
     events = raid_join_events[guild.id]
     events.append(now)
-    window = min(10, max(5, int(config.get("raid_window", 10))))
+    premium_active = is_guild_premium(guild.id)
+    if premium_active:
+        # Premium servers receive earlier join-raid detection.
+        window = 6
+        threshold = 3
+    else:
+        window = min(10, max(5, int(config.get("raid_window", 10))))
+        threshold = min(5, max(3, int(config.get("raid_join_limit", 5))))
     while events and now - events[0] > window:
         events.popleft()
-    threshold = min(5, max(3, int(config.get("raid_join_limit", 5))))
     if len(events) < threshold:
         return
 
