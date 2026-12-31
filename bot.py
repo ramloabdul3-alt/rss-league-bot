@@ -7922,6 +7922,14 @@ async def prefix_dm_premium(ctx, action: str = None, user: discord.User = None, 
             f"Individual DM Premium granted to {user} until "
             f"{discord.utils.format_dt(expires_at, style='F')}."
         )
+        try:
+            await user.send(
+                "Your **individual RSS League Security DM Premium** is now active. "
+                f"It expires {discord.utils.format_dt(expires_at, style='F')}. "
+                "Use the bot's DM assistant as usual; your Premium access follows your Discord user account."
+            )
+        except discord.HTTPException:
+            log.info("Could not DM individual Premium activation notice to user %s.", user.id)
     else:
         cursor = db.execute(
             "DELETE FROM dm_user_premium WHERE user_id = ?", (user.id,)
