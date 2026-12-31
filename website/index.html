@@ -1903,14 +1903,14 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
   <div class="panel" style="margin-top:22px">
    <h3>Profile badge customizer</h3>
    <p class="muted">Customize the badge shown in the website profile-style preview.</p>
-   <div style="display:flex;align-items:center;gap:12px;padding:16px;border:1px solid var(--border,#30313a);border-radius:14px;background:var(--surface,#191a20);margin:12px 0">
-    <div style="width:48px;height:48px;border-radius:50%;background:#30313a;display:grid;place-items:center;font-weight:800">RSS</div>
-    <div><strong>RSS League Security</strong><div id="profileBadgePreviewPill" style="display:inline-flex;align-items:center;gap:6px;margin-top:7px;padding:5px 10px;border-radius:20px;background:#35D07F22;color:#35D07F;font-size:12px;font-weight:700"><span id="profileBadgePreviewIcon">🎮</span><span id="profileBadgePreviewLabel">Protected</span></div></div>
+   <div style="display:flex;align-items:center;gap:14px;padding:18px;border:1px solid var(--border,#30313a);border-radius:14px;background:#111216;margin:12px 0">
+    <div style="position:relative;width:72px;height:72px;flex:0 0 72px;border-radius:50%;background:#292b31;display:grid;place-items:center;font-size:21px;font-weight:900;color:#fff">RSS<div id="profileBadgePreviewPill" title="Protected" style="position:absolute;right:-5px;bottom:-3px;width:34px;height:30px;border-radius:12px;background:#35d07f18;border:2px solid #101114;display:grid;place-items:center;color:#35d07f;box-shadow:0 0 0 1px #35d07f55"><svg id="profileBadgePreviewIcon" viewBox="0 0 48 36" width="27" height="21" aria-label="Custom goggles badge" style="display:block"><path d="M8 11 Q8 5 15 5 H33 Q40 5 40 11 L43 22 Q44 29 37 30 H32 Q28 30 25 24 H23 Q20 30 16 30 H11 Q4 29 5 22 Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M13 10 Q17 7 20 11 M28 11 Q32 7 36 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="14" cy="13" r="2" fill="currentColor"/></svg></div></div>
+    <div><strong>RSS League Security</strong><div id="profileBadgePreviewLabel" style="font-size:12px;color:var(--muted);margin-top:5px">Protected</div><div class="field-help">Custom goggles badge preview</div></div>
    </div>
    <label class="field-label" for="profileBadgeEnabled">Show profile badge</label>
    <select id="profileBadgeEnabled" class="field"><option value="true">Enabled</option><option value="false">Disabled</option></select>
    <label class="field-label" for="profileBadgeIcon">Badge icon</label>
-   <input id="profileBadgeIcon" class="field" maxlength="8" value="🎮" placeholder="🎮">
+   <input id="profileBadgeIcon" class="field" maxlength="8" value="🥽" placeholder="🥽">
    <label class="field-label" for="profileBadgeLabel">Badge label</label>
    <input id="profileBadgeLabel" class="field" maxlength="32" value="Protected" placeholder="Protected">
    <label class="field-label" for="profileBadgeColor">Badge colour</label>
@@ -3345,7 +3345,7 @@ function updateProfileBadgePreview(){
  pill.style.display=enabled?"inline-flex":"none";
  pill.style.color=color;
  pill.style.background=color+"22";
- $("profileBadgePreviewIcon").textContent=$("profileBadgeIcon").value.trim()||"🎮";
+ $("profileBadgePreviewIcon").textContent=$("profileBadgeIcon").value.trim()||"🥽";
  $("profileBadgePreviewLabel").textContent=$("profileBadgeLabel").value.trim()||"";
 }
 ["profileBadgeEnabled","profileBadgeIcon","profileBadgeLabel","profileBadgeColor"].forEach(id=>{
@@ -3361,7 +3361,7 @@ async function loadProfile(){
   $("activityType").value=p.activity_type||"playing";
   $("activityText").value=p.activity_text||"RSS League";
   $("profileBadgeEnabled").value=String(p.profile_badge_enabled!==false);
-  $("profileBadgeIcon").value=p.profile_badge_icon||"🎮";
+  $("profileBadgeIcon").value=p.profile_badge_icon||"🥽";
   $("profileBadgeLabel").value=p.profile_badge_label||"Protected";
   $("profileBadgeColor").value=/^#[0-9a-fA-F]{6}$/.test(p.profile_badge_color||"")?p.profile_badge_color:"#35d07f";
   updateProfileBadgePreview();
@@ -3372,7 +3372,7 @@ async function loadProfile(){
 async function saveProfile(){
  if(!isBotOwner)return;
  const activity=$("activityText").value.trim();
- const badgeIcon=$("profileBadgeIcon").value.trim();
+ const badgeIcon=$("profileBadgeIcon").value.trim()||"🥽";
  const badgeLabel=$("profileBadgeLabel").value.trim();
  if(activity.length>128){
   $("profileMessage").textContent="Activity text is too long.";
