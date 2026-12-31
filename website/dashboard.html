@@ -3337,7 +3337,13 @@ function updateProfileBadgePreview(){
  pill.style.display=enabled?"inline-flex":"none";
  pill.style.color=color;
  pill.style.background=color+"22";
- $("profileBadgePreviewIcon").textContent=$("profileBadgeIcon").value.trim()||"🥽";
+ const iconValue=$("profileBadgeIcon").value.trim()||"🥽";
+ const iconNode=$("profileBadgePreviewIcon");
+ if(iconValue==="🥽"){
+  iconNode.innerHTML='<path d="M8 11 Q8 5 15 5 H33 Q40 5 40 11 L43 22 Q44 29 37 30 H32 Q28 30 25 24 H23 Q20 30 16 30 H11 Q4 29 5 22 Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M13 10 Q17 7 20 11 M28 11 Q32 7 36 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="14" cy="13" r="2" fill="currentColor"/>';
+ }else{
+  iconNode.textContent=iconValue;
+ }
  $("profileBadgePreviewLabel").textContent=$("profileBadgeLabel").value.trim()||"";
 }
 ["profileBadgeEnabled","profileBadgeIcon","profileBadgeLabel","profileBadgeColor"].forEach(id=>{
