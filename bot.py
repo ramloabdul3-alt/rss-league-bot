@@ -7417,7 +7417,7 @@ async def on_guild_role_update(before, after):
 
 
 async def inspect_and_contain_new_bot(member):
-    """Reject newly invited bots with high-risk permissions when Anti-Nuke is enabled."""
+    """Allow invited bots to join; monitor elevated permissions without auto-removal."""
     if not member.bot:
         return False
 
@@ -7425,72 +7425,36 @@ async def inspect_and_contain_new_bot(member):
     config = get_settings(guild.id)
     if not config.get("anti_nuke", False):
         return False
-    trusted_ids = {str(value) for value in config.get("trusted_bot_ids", [])}
+
     high_risk_permissions = (
         "administrator", "manage_guild", "manage_roles", "manage_channels",
         "manage_webhooks", "ban_members", "kick_members"
     )
-    has_high_risk_permissions = any(
-        getattr(member.guild_permissions, permission, False)
+    granted = [
+        permission.replace("_", " ").title()
         for permission in high_risk_permissions
-    )
-    if str(member.id) in trusted_ids or not has_high_risk_permissions:
+        if getattr(member.guild_permissions, permission, False)
+    ]
+    if not granted:
         return False
 
-    inviter = None
-    try:
-        async for entry in guild.audit_logs(
-            limit=15,
-            action=discord.AuditLogAction.bot_add
-        ):
-            target = entry.target
-            age = (discord.utils.utcnow() - entry.created_at).total_seconds()
-            if (
-                target is not None
-                and getattr(target, "id", None) == member.id
-                and entry.user is not None
-                and -5 <= age <= 180
-            ):
-                inviter = entry.user
-                break
-    except (discord.Forbidden, discord.HTTPException):
-        log.warning(
-            "Could not identify inviter for untrusted high-risk bot %s in %s.",
-            member.id, guild.name
-        )
-
-    me = guild.me
-    action = "could not be removed"
-    try:
-        if me and me.guild_permissions.ban_members and me.top_role > member.top_role:
-            await guild.ban(
-                member,
-                reason="RSS League Security: untrusted bot joined with high-risk server permissions"
-            )
-            action = "banned"
-        elif me and me.guild_permissions.kick_members and me.top_role > member.top_role:
-            await member.kick(
-                reason="RSS League Security: untrusted bot joined with high-risk server permissions"
-            )
-            action = "kicked (Ban Members permission or role hierarchy unavailable)"
-    except (discord.Forbidden, discord.HTTPException):
-        log.exception("Could not remove untrusted Administrator bot %s from %s.", member.id, guild.name)
-
-    inviter_text = f"{inviter} ({inviter.id})" if inviter else "not available (View Audit Log required)"
+    # A bot having powerful permissions is not proof of malicious activity.
+    # Never kick or ban bots merely for joining or receiving permissions.
+    # Actual destructive actions remain monitored by the Anti-Nuke audit engine.
     details = (
-        f"Untrusted bot: {member} ({member.id}) | Action: {action} | "
-        f"Invited by: {inviter_text} | High-risk server permissions detected."
+        f"Bot joined and was allowed to stay: {member} ({member.id}). "
+        f"Elevated permissions: {', '.join(granted)}. "
+        "No automatic removal was performed. Destructive actions remain monitored."
     )
     await record_shared_audit(
-        "untrusted_admin_bot", guild.id,
-        actor_id=inviter.id if inviter else None,
+        "bot_joined_with_elevated_permissions", guild.id,
         target_id=member.id,
         details=details
     )
     await send_antinuke_alert(
-        guild, "Untrusted bot with elevated permissions", inviter, 1, details
+        guild, "Bot joined with elevated permissions", member, 0, details
     )
-    return action in {"banned", "kicked (Ban Members permission or role hierarchy unavailable)"}
+    return False
 
 
 async def handle_coordinated_raid_message(message, config):
