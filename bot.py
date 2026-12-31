@@ -7317,12 +7317,7 @@ async def on_guild_channel_update(before, after):
         # Preserve the last known-good snapshot. Do not save the dangerous
         # permission state before Anti-Nuke has reviewed the audit entry.
         hold_server_snapshot_after_deletion(after.guild)
-    else:
-        save_server_snapshot(after.guild)
-
-    await automatic_server_setup(after.guild)
-
-    if changes:
+        # Start audit attribution before non-critical setup can delay it.
         asyncio.create_task(
             process_antinuke_audit_event(
                 after.guild,
@@ -7337,6 +7332,10 @@ async def on_guild_channel_update(before, after):
                 immediate=True
             )
         )
+    else:
+        save_server_snapshot(after.guild)
+
+    asyncio.create_task(automatic_server_setup(after.guild))
 
 
 @bot.event
