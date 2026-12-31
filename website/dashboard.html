@@ -3361,7 +3361,7 @@ async function loadProfile(){
   $("profileBadgeEnabled").value=String(p.profile_badge_enabled!==false);
   $("profileBadgeIcon").value=p.profile_badge_icon||"🥽";
   $("profileBadgeLabel").value=p.profile_badge_label||"Protected";
-  $("profileBadgeColor").value=/^#[0-9a-fA-F]{6}$/.test(p.profile_badge_color||"")?(p.profile_badge_color && !["#35d07f","#35D07F"].includes(p.profile_badge_color)?p.profile_badge_color:"#B08D57");
+  $("profileBadgeColor").value=/^#[0-9a-fA-F]{6}$/.test(p.profile_badge_color||"")?(p.profile_badge_color && !["#35d07f","#35D07F"].includes(p.profile_badge_color)?p.profile_badge_color:"#B08D57"):"#B08D57";
   updateProfileBadgePreview();
  }catch(error){
   $("profileMessage").textContent="Could not load profile settings: "+error.message;
