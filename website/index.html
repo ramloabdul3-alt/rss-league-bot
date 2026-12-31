@@ -1523,7 +1523,10 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
         <button id="addBlockedWordRule" class="btn secondary small" type="button">Add rule</button>
        </div>
        <div id="blockedWordRules" class="blocked-word-rules" aria-live="polite"></div>
-       <p class="field-help">Up to 100 rules. Each rule can be enabled or disabled. When a phrase matches, the bot deletes the message and sends that rule's custom warning in the channel and by DM.</p>
+       <p class="field-help">Up to 100 rules. Matching messages are deleted and the member receives the rule's warning in the channel and by DM. These word rules work even when the main AutoMod switch is off.</p>
+       <label class="field-label" for="blockedPrefixes">Blocked message prefixes</label>
+       <textarea id="blockedPrefixes" class="field" rows="4" maxlength="4000" placeholder="!nuke&#10;/terminate&#10;destroy"></textarea>
+       <p class="field-help">One literal starting prefix per line, up to 50. A message is blocked only when it begins with one of these entries. Do not add a general prefix such as ! unless you intend to block every message that starts with it.</p>
        <div class="settings-row">
         <div><strong>Exempt roles</strong><p>Members with these roles bypass RSS AutoMod filters.</p></div>
         <select id="automodExemptRoles" class="field" multiple size="4" aria-label="AutoMod exempt roles"></select>
@@ -2529,6 +2532,7 @@ function populateSettings(settings){
  $("prefix").value=settings.prefix||"!";
  $("spamLimit").value=settings.spam_limit??6;
  $("mentionLimit").value=settings.mention_limit??5;
+ $("blockedPrefixes").value=Array.isArray(settings.blocked_prefixes)?settings.blocked_prefixes.join("\n"):"";
  renderBlockedWordRules(
   Array.isArray(settings.blocked_word_rules) && settings.blocked_word_rules.length
    ? settings.blocked_word_rules
@@ -2644,6 +2648,7 @@ async function saveSettings(){
   mention_limit:mentions,
   blocked_word_rules:collectBlockedWordRules(),
   blocked_words:collectBlockedWordRules().map(rule=>rule.phrase),
+  blocked_prefixes:$("blockedPrefixes").value.split(/[\n,]+/).map(value=>value.trim()).filter(Boolean).slice(0,50),
   automod_exempt_role_ids:getSelected("automodExemptRoles"),
   automod_exempt_channel_ids:getSelected("automodExemptChannels"),
   modlog_channel:$("modlogChannel").value||null,
