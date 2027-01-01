@@ -9648,6 +9648,125 @@ async def prefix_staffreport(ctx):
 
 
 # =====================================================
+# SECURITY HEALTH CHECKS AND SAFE TEST MODE
+# =====================================================
+
+def security_permission_report(guild):
+    me = guild.me
+    if me is None:
+        return [("Bot membership", False, "The bot member is not available in the server cache.")]
+    perms = me.guild_permissions
+    checks = [
+        ("View Audit Log", perms.view_audit_log, "Required to identify who performed audited actions."),
+        ("Ban Members", perms.ban_members, "Required for Anti-Nuke containment of a confirmed attacker."),
+        ("Kick Members", perms.kick_members, "Required for kick moderation."),
+        ("Manage Roles", perms.manage_roles, "Required for role cleanup and role moderation."),
+        ("Manage Channels", perms.manage_channels, "Required for channel cleanup and channel management."),
+        ("Manage Messages", perms.manage_messages, "Required for message moderation and cleanup."),
+        ("Moderate Members", perms.moderate_members, "Required for temporary raid quarantine."),
+        ("Send Messages", perms.send_messages, "Required to post alerts and moderation logs."),
+        ("Embed Links", perms.embed_links, "Required for formatted alerts and reports.")
+    ]
+    return checks
+
+
+@bot.tree.command(
+    name="securitycheck",
+    description="Check RSS League Security's permissions and protection readiness."
+)
+@app_commands.checks.has_permissions(manage_guild=True)
+async def securitycheck(interaction):
+    checks = security_permission_report(interaction.guild)
+    lines = [
+        f"{'✅' if ok else '⚠️'} **{name}** — {'Available' if ok else 'Missing'}\n  {hint}"
+        for name, ok, hint in checks
+    ]
+    config = get_settings(interaction.guild.id)
+    enabled = [
+        key for key in ("anti_nuke", "anti_raid", "anti_spam", "automod")
+        if config.get(key, False)
+    ]
+    embed = discord.Embed(
+        title="Security Permission Audit",
+        description="\n".join(lines)[:3800],
+        color=discord.Color.green() if all(item[1] for item in checks) else discord.Color.orange()
+    )
+    embed.add_field(
+        name="Protection modules enabled",
+        value=", ".join(enabled) if enabled else "No listed protection modules are enabled.",
+        inline=False
+    )
+    embed.set_footer(text="This is a read-only check. It does not change server settings.")
+    await interaction.response.send_message(
+        view=make_rss_component_layout(embed=embed),
+        ephemeral=True
+    )
+
+
+@bot.tree.command(
+    name="securitytest",
+    description="Run a safe, simulated security alert test without taking moderation action."
+)
+@app_commands.checks.has_permissions(manage_guild=True)
+async def securitytest(interaction):
+    checks = security_permission_report(interaction.guild)
+    missing = [name for name, ok, _ in checks if not ok]
+    embed = discord.Embed(
+        title="Security Test Mode · Simulation",
+        description=(
+            "The test completed as a simulation only. No member was warned, timed out, kicked, or banned; "
+            "no roles or channels were changed.\n\n"
+            f"**Permission checks passed:** {len(checks) - len(missing)}/{len(checks)}\n"
+            f"**Missing permissions:** {', '.join(missing) if missing else 'None detected'}\n\n"
+            "To test real containment, use a separate test server and review the bot's role hierarchy first."
+        ),
+        color=discord.Color.blurple()
+    )
+    embed.set_footer(text="Safe test mode never performs destructive actions.")
+    await interaction.response.send_message(
+        view=make_rss_component_layout(embed=embed),
+        ephemeral=True
+    )
+
+
+@bot.command(name="securitycheck")
+@commands.guild_only()
+@commands.has_guild_permissions(manage_guild=True)
+async def prefix_securitycheck(ctx):
+    checks = security_permission_report(ctx.guild)
+    lines = [
+        f"{'✅' if ok else '⚠️'} **{name}** — {'Available' if ok else 'Missing'}"
+        for name, ok, _ in checks
+    ]
+    embed = discord.Embed(
+        title="Security Permission Audit",
+        description="\n".join(lines)[:3800],
+        color=discord.Color.green() if all(item[1] for item in checks) else discord.Color.orange()
+    )
+    embed.set_footer(text="Read-only check; no server settings were changed.")
+    await ctx.reply(view=make_rss_component_layout(embed=embed), mention_author=False)
+
+
+@bot.command(name="securitytest")
+@commands.guild_only()
+@commands.has_guild_permissions(manage_guild=True)
+async def prefix_securitytest(ctx):
+    checks = security_permission_report(ctx.guild)
+    missing = [name for name, ok, _ in checks if not ok]
+    embed = discord.Embed(
+        title="Security Test Mode · Simulation",
+        description=(
+            "Simulation only. No moderation action or server changes were performed.\n\n"
+            f"**Permission checks passed:** {len(checks) - len(missing)}/{len(checks)}\n"
+            f"**Missing permissions:** {', '.join(missing) if missing else 'None detected'}"
+        ),
+        color=discord.Color.blurple()
+    )
+    embed.set_footer(text="Safe test mode never performs destructive actions.")
+    await ctx.reply(view=make_rss_component_layout(embed=embed), mention_author=False)
+
+
+# =====================================================
 # MODERATION COMMANDS
 # =====================================================
 
