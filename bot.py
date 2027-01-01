@@ -745,6 +745,14 @@ CREATE TABLE IF NOT EXISTS guild_premium (
 )
 """)
 db.execute("""
+CREATE TABLE IF NOT EXISTS support_premium_role (
+    support_guild_id INTEGER PRIMARY KEY,
+    role_id INTEGER NOT NULL,
+    updated_at TEXT NOT NULL
+)
+""")
+
+db.execute("""
 CREATE TABLE IF NOT EXISTS guild_premium_profile (
     guild_id INTEGER PRIMARY KEY,
     custom_nick TEXT,
@@ -5365,6 +5373,76 @@ def get_dm_user_premium(user_id):
 def is_dm_user_premium(user_id):
     return get_dm_user_premium(user_id) is not None
 
+async def sync_support_premium_roles(member=None):
+    """Sync the support-server Premium role from active server-level Premium entitlements."""
+    config = db.execute(
+        "SELECT support_guild_id, role_id FROM support_premium_role LIMIT 1"
+    ).fetchone()
+    if not config:
+        return
+    support_guild = bot.get_guild(int(config["support_guild_id"]))
+    if support_guild is None:
+        return
+    role = support_guild.get_role(int(config["role_id"]))
+    if role is None:
+        log.warning("Configured support Premium role no longer exists.")
+        return
+
+    active_owner_ids = set()
+    for premium_guild in list(bot.guilds):
+        if premium_guild.id == support_guild.id or not is_guild_premium(premium_guild.id):
+            continue
+        active_owner_ids.add(int(premium_guild.owner_id))
+
+    targets = [member] if member is not None else list(support_guild.members)
+    for target in targets:
+        if target is None or target.guild.id != support_guild.id or target.bot:
+            continue
+        should_have_role = target.id in active_owner_ids
+        has_role = role in target.roles
+        if should_have_role and not has_role:
+            try:
+                await target.add_roles(role, reason="Active RSS League Security server Premium")
+            except (discord.Forbidden, discord.HTTPException):
+                log.exception("Could not assign support Premium role to %s.", target.id)
+        elif not should_have_role and has_role:
+            try:
+                await target.remove_roles(role, reason="No active RSS League Security server Premium")
+            except (discord.Forbidden, discord.HTTPException):
+                log.exception("Could not remove support Premium role from %s.", target.id)
+
+
+@bot.command(name="premiumrole")
+async def configure_support_premium_role(ctx, role: discord.Role):
+    """Bot-owner-only: configure the role used for active Premium server owners."""
+    if ctx.author.id != BOT_OWNER_ID:
+        await ctx.reply("Only the bot owner can configure the support Premium role.")
+        return
+    if ctx.guild is None:
+        await ctx.reply("Run this command inside the RSS League Security support server.")
+        return
+    if role.is_default() or role.managed or (ctx.guild.me and role >= ctx.guild.me.top_role):
+        await ctx.reply("I need a normal role below my highest role. Move my bot role above the Premium role.")
+        return
+
+    db.execute(
+        """
+        INSERT INTO support_premium_role (support_guild_id, role_id, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(support_guild_id) DO UPDATE SET
+            role_id = excluded.role_id,
+            updated_at = excluded.updated_at
+        """,
+        (ctx.guild.id, role.id, discord.utils.utcnow().isoformat())
+    )
+    db.commit()
+    await sync_support_premium_roles()
+    await ctx.reply(
+        f"Support Premium role configured as {role.mention}. "
+        "I'll assign it to owners of servers with active Premium and remove it when their Premium expires."
+    )
+
+
 
 async def record_antinuke_event(
     guild,
@@ -7742,6 +7820,7 @@ async def on_member_join(member):
     sync_server_record(member.guild, snapshot=False)
     record_audit("member_joined", member.guild.id, target_id=member.id)
     db.commit()
+    await sync_support_premium_roles(member)
     await announce_member_milestone(member.guild)
     guild = member.guild
     config = get_settings(guild.id)
@@ -7983,6 +8062,10 @@ async def expire_guild_premiums():
                 log.info("Lucky Owner premium expired for guild %s.", row["guild_id"])
         except Exception:
             log.exception("Lucky Owner premium expiry check failed.")
+        try:
+            await sync_support_premium_roles()
+        except Exception:
+            log.exception("Support-server Premium role sync failed.")
         await asyncio.sleep(60)
 
 
