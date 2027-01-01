@@ -1479,6 +1479,7 @@ async def automatic_server_setup(guild):
 COMMUNITY_ACTIVITY = defaultdict(deque)
 COMMUNITY_ARGUMENTS = defaultdict(deque)
 COMMUNITY_SLOWMODE_BASELINES = {}
+COMMUNITY_SLOWMODE_APPLIED = {}
 COMMUNITY_MANUAL_OVERRIDE = set()
 COMMUNITY_LAST_ALERT = defaultdict(float)
 ARGUMENT_CUES = re.compile(r"\b(shut up|you are (?:an? )?(?:idiot|stupid|clown)|you're (?:an? )?(?:idiot|stupid|clown)|hate you|fuck you|go away|stop talking)\b", re.I)
@@ -1489,38 +1490,49 @@ async def community_monitor_worker():
         try:
             for guild in list(bot.guilds):
                 config = get_settings(guild.id)
-                if not config.get("community_monitor_enabled") or not config.get("activity_slowmode_enabled"):
-                    continue
-                selected = {int(x) for x in config.get("community_monitor_channel_ids", []) if str(x).isdigit()}
+                enabled = config.get("community_monitor_enabled") and config.get("activity_slowmode_enabled")
+                selected = {int(x) for x in config.get("community_monitor_channel_ids", []) if str(x).isdigit()} if enabled else set()
                 target = max(0, min(300, int(config.get("activity_slowmode_seconds", 2) or 0)))
-                for channel_id in selected:
+                managed_ids = selected | {cid for gid, cid in COMMUNITY_SLOWMODE_BASELINES if gid == guild.id}
+                for channel_id in managed_ids:
                     channel = guild.get_channel(channel_id)
                     if not isinstance(channel, discord.TextChannel):
                         continue
                     key = (guild.id, channel_id)
                     events = COMMUNITY_ACTIVITY[key]
+                    now = time.monotonic()
+                    while events and now - events[0] > 30:
+                        events.popleft()
                     if key in COMMUNITY_MANUAL_OVERRIDE:
                         if not events:
                             COMMUNITY_MANUAL_OVERRIDE.discard(key)
                         continue
-                    now = time.monotonic()
-                    while events and now - events[0] > 30:
-                        events.popleft()
-                    if len(events) >= 15 and target > 0:
+                    if channel_id not in selected or target == 0:
+                        if key in COMMUNITY_SLOWMODE_BASELINES:
+                            applied = COMMUNITY_SLOWMODE_APPLIED.get(key)
+                            if applied is not None and channel.slowmode_delay == applied:
+                                await channel.edit(slowmode_delay=COMMUNITY_SLOWMODE_BASELINES[key], reason="RSS Community Monitor disabled or channel deselected")
+                            COMMUNITY_SLOWMODE_BASELINES.pop(key, None)
+                            COMMUNITY_SLOWMODE_APPLIED.pop(key, None)
+                        continue
+                    if len(events) >= 15:
                         if key not in COMMUNITY_SLOWMODE_BASELINES and channel.slowmode_delay != target:
                             COMMUNITY_SLOWMODE_BASELINES[key] = channel.slowmode_delay
-                        if channel.slowmode_delay != target:
+                        if key in COMMUNITY_SLOWMODE_BASELINES and channel.slowmode_delay != target:
                             await channel.edit(slowmode_delay=target, reason="RSS Community Monitor: sustained chat activity")
-                    elif key in COMMUNITY_SLOWMODE_BASELINES and not events and channel.slowmode_delay == target:
+                            COMMUNITY_SLOWMODE_APPLIED[key] = target
+                    elif key in COMMUNITY_SLOWMODE_BASELINES and not events:
                         if now - COMMUNITY_ACTIVITY_LAST.get(key, now) >= 90:
-                            original = COMMUNITY_SLOWMODE_BASELINES.pop(key)
-                            await channel.edit(slowmode_delay=original, reason="RSS Community Monitor: chat activity settled")
+                            applied = COMMUNITY_SLOWMODE_APPLIED.get(key)
+                            if applied is not None and channel.slowmode_delay == applied:
+                                await channel.edit(slowmode_delay=COMMUNITY_SLOWMODE_BASELINES[key], reason="RSS Community Monitor: chat activity settled")
+                            COMMUNITY_SLOWMODE_BASELINES.pop(key, None)
+                            COMMUNITY_SLOWMODE_APPLIED.pop(key, None)
         except asyncio.CancelledError:
             raise
         except Exception:
             log.exception("Community monitor worker error")
         await asyncio.sleep(15)
-
 COMMUNITY_ACTIVITY_LAST = defaultdict(float)
 
 def track_community_activity(message, config):
@@ -7400,6 +7412,7 @@ async def on_guild_channel_update(before, after):
             target = int(cfg.get("activity_slowmode_seconds", 2) or 0)
             if after.slowmode_delay != target:
                 COMMUNITY_SLOWMODE_BASELINES.pop(key, None)
+                COMMUNITY_SLOWMODE_APPLIED.pop(key, None)
                 COMMUNITY_MANUAL_OVERRIDE.add(key)
     changes = dangerous_overwrites_added(before, after)
     if changes:
