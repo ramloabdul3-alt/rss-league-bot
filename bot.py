@@ -8524,16 +8524,6 @@ async def prefix_warn(ctx, member: discord.Member, *, reason: str = "No reason p
             )
         except discord.HTTPException:
             pass
-    if count == 2:
-        await send_moderation_template(
-            ctx.guild, member, "timeout", ctx.author,
-            "Reached two warnings", warnings=count, duration="24 hours"
-        )
-    elif count >= 3:
-        await send_moderation_template(
-            ctx.guild, member, "ban", ctx.author,
-            "Reached three warnings", warnings=count
-        )
     await send_modlog(ctx.guild, "Warning Issued", embed.description)
 
 
@@ -9407,7 +9397,7 @@ async def warn(
 
     sent_template = await send_moderation_template(
         guild, member, "warn", interaction.user, reason,
-        warnings=count, duration="24 hours" if count == 2 else ""
+        warnings=count, duration=""
     )
     if not sent_template:
         try:
@@ -9418,17 +9408,6 @@ async def warn(
             )
         except discord.HTTPException:
             pass
-    if count == 2:
-        await send_moderation_template(
-            guild, member, "timeout", interaction.user,
-            "Reached two warnings", warnings=count, duration="24 hours"
-        )
-    elif count >= 3:
-        await send_moderation_template(
-            guild, member, "ban", interaction.user,
-            "Reached three warnings", warnings=count
-        )
-
     await send_modlog(guild, "Warning Issued", embed.description)
 
 
@@ -9851,7 +9830,7 @@ async def _handle_spam_locked(message, config):
     content = re.sub(r"\s+", " ", (message.content or "").casefold()).strip()
     repeated_text = (
         config.get("anti_repeat", True)
-        and bool(re.search(r"(.)\1{11,}", content))
+        and bool(re.search(r"(.)\1{15,}" if not premium_active else r"(.)\1{11,}", content))
     )
     history = message_history[(guild.id, member.id)]
     while history and now - history[0][0] > 20:
