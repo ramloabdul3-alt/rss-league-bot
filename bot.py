@@ -412,6 +412,11 @@ DEFAULT_SETTINGS = {
     "thread_window": 15,
     "pin_window": 60,
     "slowmode_enabled": False,
+    "community_monitor_enabled": False,
+    "argument_monitor_enabled": False,
+    "activity_slowmode_enabled": False,
+    "activity_slowmode_seconds": 2,
+    "community_monitor_channel_ids": [],
     "staff_role_ids": [],
     "trusted_bot_ids": [],
     "trusted_user_ids": [],
@@ -1470,6 +1475,82 @@ async def automatic_server_setup(guild):
         config.get("ticket_category_id")
     )
 
+
+COMMUNITY_ACTIVITY = defaultdict(deque)
+COMMUNITY_SLOWMODE_BASELINES = {}
+COMMUNITY_LAST_ALERT = defaultdict(float)
+ARGUMENT_CUES = re.compile(r"\b(shut up|you are (?:an? )?(?:idiot|stupid|clown)|you're (?:an? )?(?:idiot|stupid|clown)|hate you|fuck you|go away|stop talking)\b", re.I)
+
+async def community_monitor_worker():
+    await bot.wait_until_ready()
+    while not bot.is_closed():
+        try:
+            for guild in list(bot.guilds):
+                config = get_settings(guild.id)
+                if not config.get("community_monitor_enabled") or not config.get("activity_slowmode_enabled"):
+                    continue
+                selected = {int(x) for x in config.get("community_monitor_channel_ids", []) if str(x).isdigit()}
+                target = max(0, min(300, int(config.get("activity_slowmode_seconds", 2) or 0)))
+                for channel_id in selected:
+                    channel = guild.get_channel(channel_id)
+                    if not isinstance(channel, discord.TextChannel):
+                        continue
+                    key = (guild.id, channel_id)
+                    events = COMMUNITY_ACTIVITY[key]
+                    now = time.monotonic()
+                    while events and now - events[0] > 30:
+                        events.popleft()
+                    if len(events) >= 15 and target > 0:
+                        if key not in COMMUNITY_SLOWMODE_BASELINES and channel.slowmode_delay != target:
+                            COMMUNITY_SLOWMODE_BASELINES[key] = channel.slowmode_delay
+                        if channel.slowmode_delay != target:
+                            await channel.edit(slowmode_delay=target, reason="RSS Community Monitor: sustained chat activity")
+                    elif key in COMMUNITY_SLOWMODE_BASELINES and not events and channel.slowmode_delay == target:
+                        if now - COMMUNITY_ACTIVITY_LAST.get(key, now) >= 90:
+                            original = COMMUNITY_SLOWMODE_BASELINES.pop(key)
+                            await channel.edit(slowmode_delay=original, reason="RSS Community Monitor: chat activity settled")
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Community monitor worker error")
+        await asyncio.sleep(15)
+
+COMMUNITY_ACTIVITY_LAST = defaultdict(float)
+
+def track_community_activity(message, config):
+    if not config.get("community_monitor_enabled"):
+        return
+    selected = {int(x) for x in config.get("community_monitor_channel_ids", []) if str(x).isdigit()}
+    if message.channel.id not in selected or not isinstance(message.channel, discord.TextChannel):
+        return
+    key = (message.guild.id, message.channel.id)
+    now = time.monotonic()
+    COMMUNITY_ACTIVITY[key].append(now)
+    COMMUNITY_ACTIVITY_LAST[key] = now
+
+async def monitor_possible_argument(message, config):
+    if not config.get("argument_monitor_enabled") or not config.get("community_monitor_enabled"):
+        return
+    selected = {int(x) for x in config.get("community_monitor_channel_ids", []) if str(x).isdigit()}
+    if message.channel.id not in selected:
+        return
+    if not ARGUMENT_CUES.search(message.content or ""):
+        return
+    key = (message.guild.id, message.channel.id)
+    now = time.monotonic()
+    events = COMMUNITY_ARGUMENTS[key]
+    events.append((now, message.author.id))
+    while events and now - events[0][0] > 90:
+        events.popleft()
+    if len(events) < 3 or len({uid for _, uid in events}) < 2 or now - COMMUNITY_LAST_ALERT[key] < 300:
+        return
+    COMMUNITY_LAST_ALERT[key] = now
+    log_id = config.get("modlog_channel")
+    log_channel = message.guild.get_channel(int(log_id)) if str(log_id).isdigit() else None
+    if isinstance(log_channel, discord.TextChannel) and can_use_log_channel(log_channel):
+        embed = discord.Embed(title="Possible heated discussion", description="Several hostile-language signals appeared in " + message.channel.mention + " within 90 seconds. This is an automated flag, not a finding of misconduct. Review the context before acting.", colour=discord.Colour.orange(), timestamp=discord.utils.utcnow())
+        embed.add_field(name="Action taken", value="No messages deleted and no members punished.")
+        await log_channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
 # =====================================================
 # BOT
@@ -3356,13 +3437,17 @@ async def api_update_settings(request):
         "automod", "block_links", "anti_spam",
         "anti_repeat", "anti_duplicate", "anti_nuke", "anti_raid",
         "anti_webhook", "anti_reaction_spam", "anti_thread_spam",
-        "anti_excessive_pinning", "slowmode_enabled"
+        "anti_excessive_pinning", "slowmode_enabled", "community_monitor_enabled", "argument_monitor_enabled", "activity_slowmode_enabled"
     }
 
     for key, value in payload.items():
 
         if key in boolean_keys and isinstance(value, bool):
             config[key] = value
+
+        elif key == "activity_slowmode_seconds":
+            if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 300:
+                config[key] = value
 
         elif key == "prefix":
             if isinstance(value, str) and 1 <= len(value.strip()) <= 5:
@@ -3496,6 +3581,7 @@ async def api_update_settings(request):
                 config["allowed_link_domains"] = clean_domains
 
         elif key in (
+            "community_monitor_channel_ids",
             "allowed_link_channels",
             "staff_role_ids",
             "ticket_staff_roles"
@@ -3509,7 +3595,7 @@ async def api_update_settings(request):
 
                     item_id = int(item)
 
-                    if key == "allowed_link_channels":
+                    if key in ("allowed_link_channels", "community_monitor_channel_ids"):
                         channel = guild.get_channel(item_id)
 
                         if isinstance(channel, discord.TextChannel):
@@ -6917,6 +7003,9 @@ async def on_ready():
         save_settings()
 
     await initialize_shared_database()
+    monitor_task = getattr(bot, "community_monitor_task", None)
+    if monitor_task is None or monitor_task.done():
+        bot.community_monitor_task = asyncio.create_task(community_monitor_worker())
     premium_task = getattr(bot, "guild_premium_expiry_task", None)
     if premium_task is None or premium_task.done():
         bot.guild_premium_expiry_task = asyncio.create_task(expire_guild_premiums())
@@ -11250,6 +11339,8 @@ async def on_message(message):
         return
 
     config = get_settings(message.guild.id)
+    track_community_activity(message, config)
+    await monitor_possible_argument(message, config)
 
     if await handle_coordinated_raid_message(message, config):
         return
