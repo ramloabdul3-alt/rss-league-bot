@@ -1478,6 +1478,7 @@ async def automatic_server_setup(guild):
 
 COMMUNITY_ACTIVITY = defaultdict(deque)
 COMMUNITY_SLOWMODE_BASELINES = {}
+COMMUNITY_MANUAL_OVERRIDE = set()
 COMMUNITY_LAST_ALERT = defaultdict(float)
 ARGUMENT_CUES = re.compile(r"\b(shut up|you are (?:an? )?(?:idiot|stupid|clown)|you're (?:an? )?(?:idiot|stupid|clown)|hate you|fuck you|go away|stop talking)\b", re.I)
 
@@ -1497,6 +1498,10 @@ async def community_monitor_worker():
                         continue
                     key = (guild.id, channel_id)
                     events = COMMUNITY_ACTIVITY[key]
+                    if key in COMMUNITY_MANUAL_OVERRIDE:
+                        if not events:
+                            COMMUNITY_MANUAL_OVERRIDE.discard(key)
+                        continue
                     now = time.monotonic()
                     while events and now - events[0] > 30:
                         events.popleft()
@@ -7386,6 +7391,15 @@ async def on_guild_update(before, after):
 
 @bot.event
 async def on_guild_channel_update(before, after):
+    # Respect manager slowmode changes while automation is active.
+    if isinstance(after, discord.TextChannel) and before.slowmode_delay != after.slowmode_delay:
+        key = (after.guild.id, after.id)
+        if key in COMMUNITY_SLOWMODE_BASELINES:
+            cfg = get_settings(after.guild.id)
+            target = int(cfg.get("activity_slowmode_seconds", 2) or 0)
+            if after.slowmode_delay != target:
+                COMMUNITY_SLOWMODE_BASELINES.pop(key, None)
+                COMMUNITY_MANUAL_OVERRIDE.add(key)
     changes = dangerous_overwrites_added(before, after)
     if changes:
         # Preserve the last known-good snapshot. Do not save the dangerous
