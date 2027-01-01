@@ -8556,6 +8556,36 @@ async def prefix_clearwarnings(ctx, member: discord.Member):
     await ctx.reply(f"Cleared warnings for {member.mention}.", mention_author=False)
 
 
+@bot.command(name="case")
+@commands.guild_only()
+@commands.has_guild_permissions(manage_messages=True)
+async def prefix_moderation_case(ctx, case_id: int):
+    row = db.execute(
+        "SELECT * FROM warnings WHERE id = ? AND guild_id = ?",
+        (case_id, ctx.guild.id)
+    ).fetchone()
+    if row is None:
+        await ctx.reply(
+            f"Case #{case_id} was not found in this server.",
+            mention_author=False
+        )
+        return
+    embed = discord.Embed(
+        title=f"Moderation Case #{row['id']}",
+        description=(
+            f"**Member:** <@{row['member_id']}>\n"
+            f"**Moderator:** <@{row['moderator_id']}>\n"
+            f"**Reason:** {str(row['reason'])[:1500]}\n"
+            f"**Created:** {row['created_at']}"
+        ),
+        color=discord.Color.orange()
+    )
+    await ctx.reply(
+        view=make_rss_component_layout(embed=embed),
+        mention_author=False
+    )
+
+
 @bot.command(name="kick")
 @commands.guild_only()
 @commands.has_guild_permissions(kick_members=True)
@@ -9439,6 +9469,38 @@ async def warnings(interaction, member: discord.Member):
         color=discord.Color.orange()
     )
 
+    await interaction.response.send_message(
+        view=make_rss_component_layout(embed=embed),
+        ephemeral=True
+    )
+
+
+@bot.tree.command(
+    name="case",
+    description="Look up a moderation warning case by its case number."
+)
+@app_commands.checks.has_permissions(manage_messages=True)
+async def moderation_case(interaction, case_id: int):
+    row = db.execute(
+        "SELECT * FROM warnings WHERE id = ? AND guild_id = ?",
+        (case_id, interaction.guild.id)
+    ).fetchone()
+    if row is None:
+        await interaction.response.send_message(
+            f"Case #{case_id} was not found in this server.",
+            ephemeral=True
+        )
+        return
+    embed = discord.Embed(
+        title=f"Moderation Case #{row['id']}",
+        description=(
+            f"**Member:** <@{row['member_id']}>\n"
+            f"**Moderator:** <@{row['moderator_id']}>\n"
+            f"**Reason:** {str(row['reason'])[:1500]}\n"
+            f"**Created:** {row['created_at']}"
+        ),
+        color=discord.Color.orange()
+    )
     await interaction.response.send_message(
         view=make_rss_component_layout(embed=embed),
         ephemeral=True
