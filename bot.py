@@ -1243,7 +1243,15 @@ def add_warning(guild_id, member_id, moderator_id, reason):
         )
     )
     db.commit()
-    return int(cursor.lastrowid)
+    case_id = int(cursor.lastrowid)
+    record_audit(
+        "member_warned",
+        guild_id=guild_id,
+        actor_id=moderator_id,
+        target_id=member_id,
+        details=f"Case #{case_id}: {reason[:400]}"
+    )
+    return case_id
 
 
 def get_warnings(guild_id, member_id):
@@ -8537,7 +8545,7 @@ async def prefix_warnings(ctx, member: discord.Member):
         await ctx.reply(f"{member.mention} has no warnings.", mention_author=False)
         return
     lines = [
-        f"**{i}.** {row['reason'][:300]} — <@{row['moderator_id']}>"
+        f"**Case #{row['id']}** — {row['reason'][:300]} — <@{row['moderator_id']}>"
         for i, row in enumerate(rows, start=1)
     ]
     embed = discord.Embed(
@@ -9763,6 +9771,76 @@ async def prefix_securitytest(ctx):
         color=discord.Color.blurple()
     )
     embed.set_footer(text="Safe test mode never performs destructive actions.")
+    await ctx.reply(view=make_rss_component_layout(embed=embed), mention_author=False)
+
+
+# =====================================================
+# SECURITY PRESETS
+# =====================================================
+
+SECURITY_PRESETS = {
+    "relaxed": {"spam_limit": 8, "mention_limit": 7, "raid_join_limit": 6, "raid_window": 12},
+    "balanced": {"spam_limit": 6, "mention_limit": 5, "raid_join_limit": 5, "raid_window": 10},
+    "strict": {"spam_limit": 4, "mention_limit": 4, "raid_join_limit": 3, "raid_window": 10}
+}
+
+
+def apply_security_preset(guild_id, preset_name):
+    config = get_settings(guild_id)
+    values = SECURITY_PRESETS[preset_name]
+    config.update(values)
+    save_settings()
+    return values
+
+
+@bot.tree.command(
+    name="securitypreset",
+    description="Apply relaxed, balanced, or strict message and raid thresholds."
+)
+@app_commands.checks.has_permissions(manage_guild=True)
+@app_commands.choices(preset=[
+    app_commands.Choice(name="Relaxed", value="relaxed"),
+    app_commands.Choice(name="Balanced", value="balanced"),
+    app_commands.Choice(name="Strict", value="strict")
+])
+async def securitypreset(interaction, preset: app_commands.Choice[str]):
+    values = apply_security_preset(interaction.guild.id, preset.value)
+    embed = discord.Embed(
+        title=f"Security Preset Applied · {preset.name}",
+        description=(
+            f"**Spam limit:** {values['spam_limit']}\n"
+            f"**Mention limit:** {values['mention_limit']}\n"
+            f"**Raid join threshold:** {values['raid_join_limit']} joins / {values['raid_window']} seconds\n\n"
+            "This changes detection thresholds only. It does not enable or disable protection modules "
+            "and does not change existing roles or permissions."
+        ),
+        color=discord.Color.dark_gold()
+    )
+    await interaction.response.send_message(
+        view=make_rss_component_layout(embed=embed),
+        ephemeral=True
+    )
+
+
+@bot.command(name="securitypreset")
+@commands.guild_only()
+@commands.has_guild_permissions(manage_guild=True)
+async def prefix_securitypreset(ctx, preset: str):
+    preset = preset.lower()
+    if preset not in SECURITY_PRESETS:
+        await ctx.reply("Choose one: relaxed, balanced, or strict.", mention_author=False)
+        return
+    values = apply_security_preset(ctx.guild.id, preset)
+    embed = discord.Embed(
+        title=f"Security Preset Applied · {preset.title()}",
+        description=(
+            f"**Spam limit:** {values['spam_limit']}\n"
+            f"**Mention limit:** {values['mention_limit']}\n"
+            f"**Raid join threshold:** {values['raid_join_limit']} joins / {values['raid_window']} seconds\n\n"
+            "Detection thresholds only were changed. Protection modules were not switched on or off."
+        ),
+        color=discord.Color.dark_gold()
+    )
     await ctx.reply(view=make_rss_component_layout(embed=embed), mention_author=False)
 
 
