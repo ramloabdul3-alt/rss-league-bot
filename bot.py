@@ -5370,6 +5370,7 @@ async def record_antinuke_event(
 ):
     config = get_settings(guild.id)
     premium_active = is_guild_premium(guild.id)
+    containment_threshold = 4 if premium_active else 7
 
     # Anti-Nuke must be explicitly enabled in this server's settings.
     if feature_key == "anti_nuke":
@@ -5413,7 +5414,6 @@ async def record_antinuke_event(
         actor_events = antinuke_actor_events[actor_key]
         actor_events.append(now)
         containment_window = 10 if premium_active else 20
-        containment_threshold = 4 if premium_active else 7
         while actor_events and now - actor_events[0] > containment_window:
             actor_events.popleft()
         alert_count = len(actor_events)
