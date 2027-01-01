@@ -7696,6 +7696,43 @@ async def on_member_update(before, after):
         await inspect_and_contain_new_bot(after)
 
 
+MILESTONE_MEMBER_COUNTS = {50, 100, 250, 500, 1000, 2500, 5000, 10000}
+
+
+async def announce_member_milestone(guild):
+    count = guild.member_count or len(guild.members)
+    if count not in MILESTONE_MEMBER_COUNTS:
+        return
+    channel = guild.system_channel
+    if not isinstance(channel, discord.TextChannel):
+        return
+    permissions = channel.permissions_for(guild.me) if guild.me else None
+    if permissions is None or not permissions.send_messages or not permissions.embed_links:
+        return
+    embed = discord.Embed(
+        title="Community Milestone Reached!",
+        description=(
+            f"Congratulations to **{guild.name}** for reaching **{count:,} members**.\n\n"
+            "Thank you to everyone helping this community grow."
+        ),
+        color=discord.Color.dark_gold(),
+        timestamp=discord.utils.utcnow()
+    )
+    embed.set_author(name="RSS LEAGUE SECURITY  /  COMMUNITY")
+    try:
+        await channel.send(
+            view=make_rss_component_layout(embed=embed),
+            allowed_mentions=discord.AllowedMentions.none()
+        )
+        record_audit(
+            "member_milestone_reached",
+            guild_id=guild.id,
+            details=f"Community reached {count} members."
+        )
+    except discord.HTTPException:
+        log.exception("Could not announce member milestone in %s", guild.name)
+
+
 @bot.event
 async def on_member_join(member):
     await record_shared_user(member)
@@ -7705,6 +7742,7 @@ async def on_member_join(member):
     sync_server_record(member.guild, snapshot=False)
     record_audit("member_joined", member.guild.id, target_id=member.id)
     db.commit()
+    await announce_member_milestone(member.guild)
     guild = member.guild
     config = get_settings(guild.id)
     if member.bot and config.get("anti_nuke", False):
