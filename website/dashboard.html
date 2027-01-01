@@ -1165,8 +1165,8 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 .backup-confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px;flex-wrap:wrap}
 
 
-/* New Year countdown */
-.newyear-countdown{display:flex;align-items:center;justify-content:center;gap:clamp(12px,3vw,28px);flex-wrap:wrap;padding:17px 20px;background:var(--panel2);border-bottom:1px solid var(--border);text-align:center}
+/* New Year celebration banner */
+.newyear-banner{display:flex;align-items:center;justify-content:center;gap:clamp(12px,3vw,28px);flex-wrap:wrap;padding:17px 20px;background:var(--panel2);border-bottom:1px solid var(--border);text-align:center}
 .newyear-copy{display:flex;flex-direction:column;gap:2px;text-align:left}
 .newyear-copy strong{font-size:13px;letter-spacing:.35px;color:var(--text)}
 .newyear-copy span{font-size:11px;color:var(--muted)}
@@ -1182,7 +1182,7 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 .newyear-banner-hit{animation:newyear-highlight 1.1s ease-in-out 3}
 @keyframes newyear-highlight{50%{background:var(--panel3)}}
 @media(prefers-reduced-motion:reduce){.newyear-celebration .burst{animation:none;display:none}.newyear-banner-hit{animation:none}}
-@media(max-width:520px){.newyear-countdown{gap:10px;padding:13px 10px}.newyear-copy{width:100%;text-align:center}.newyear-unit{min-width:49px;padding:7px 6px}.newyear-unit strong{font-size:19px}.newyear-timer{gap:5px}}
+@media(max-width:520px){.newyear-banner{gap:10px;padding:13px 10px}.newyear-copy{width:100%;text-align:center}.newyear-unit{min-width:49px;padding:7px 6px}.newyear-unit strong{font-size:19px}.newyear-timer{gap:5px}}
 
 
 /* Dashboard refresh: clearer navigation, consistent panels and command builder */
@@ -1265,7 +1265,7 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 </div>
 <div id="christmasSnowfall" class="snowfall" aria-hidden="true"></div>
 
-<section class="newyear-countdown newyear-celebration-banner" aria-label="Happy New Year 2027">
+<section class="newyear-banner newyear-celebration-banner" aria-label="Happy New Year 2027">
  <div class="newyear-copy"><strong>✦ HAPPY NEW YEAR 2027 ✦</strong><span>New beginnings. Stronger communities. Safer servers.</span></div>
  <div class="newyear-greeting" aria-hidden="true">🎆 ✨ 🎇</div>
 </section>
@@ -3858,7 +3858,7 @@ window.addEventListener("scroll",()=>{
 })(); 
 
 
-/* Static New Year greeting: no timezone-based countdown. */
+/* Static New Year greeting; no countdown or timezone script. */
 
 
 /* CLOUDFLARE TURNSTILE LOGIN */
