@@ -1230,7 +1230,7 @@ def record_spam_strike(guild_id, member_id):
 
 
 def add_warning(guild_id, member_id, moderator_id, reason):
-    db.execute(
+    cursor = db.execute(
         """INSERT INTO warnings
         (guild_id, member_id, moderator_id, reason, created_at)
         VALUES (?, ?, ?, ?, ?)""",
@@ -1243,6 +1243,7 @@ def add_warning(guild_id, member_id, moderator_id, reason):
         )
     )
     db.commit()
+    return int(cursor.lastrowid)
 
 
 def get_warnings(guild_id, member_id):
@@ -8494,10 +8495,10 @@ async def prefix_warn(ctx, member: discord.Member, *, reason: str = "No reason p
         await ctx.reply("The bot's role must be higher than that member's role.", mention_author=False)
         return
 
-    add_warning(ctx.guild.id, member.id, ctx.author.id, reason)
+    case_id = add_warning(ctx.guild.id, member.id, ctx.author.id, reason)
     await record_shared_audit(
         "member_warned", ctx.guild.id, actor_id=ctx.author.id,
-        target_id=member.id, details=reason
+        target_id=member.id, details=f"Case #{case_id}: {reason}"
     )
     count = len(get_warnings(ctx.guild.id, member.id))
     # Warnings remain informational; moderators decide any later punishment.
@@ -8507,7 +8508,7 @@ async def prefix_warn(ctx, member: discord.Member, *, reason: str = "No reason p
         title="Member Warned",
         description=(
             f"Member: {member.mention}\nModerator: {ctx.author.mention}\n"
-            f"Reason: {reason[:1000]}\nWarnings: {count}{action}"
+            f"Reason: {reason[:1000]}\nCase: #{case_id}\nWarnings: {count}{action}"
         ),
         color=discord.Color.orange()
     )
@@ -9371,10 +9372,10 @@ async def warn(
         )
         return
 
-    add_warning(guild.id, member.id, interaction.user.id, reason)
+    case_id = add_warning(guild.id, member.id, interaction.user.id, reason)
     await record_shared_audit(
         "member_warned", guild.id, actor_id=interaction.user.id,
-        target_id=member.id, details=reason
+        target_id=member.id, details=f"Case #{case_id}: {reason}"
     )
 
     count = len(get_warnings(guild.id, member.id))
@@ -9388,6 +9389,7 @@ async def warn(
             f"Member: {member.mention}\n"
             f"Moderator: {interaction.user.mention}\n"
             f"Reason: {reason}\n"
+            f"Case: #{case_id}\n"
             f"Warnings: {count}{action}"
         ),
         color=discord.Color.orange()
