@@ -1227,6 +1227,15 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 @media(max-width:900px){.settings-layout{grid-template-columns:1fr}.settings-sidebar{position:static}.custom-command-layout{grid-template-columns:1fr}}
 @media(max-width:760px){.settings-sidebar nav{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-page>.panel{padding:17px}}
 @media(max-width:480px){.custom-command-editor,.custom-command-guide{padding:14px}.custom-command-usage{align-items:flex-start;flex-direction:column}.custom-command-row{align-items:flex-start;flex-direction:column;width:100%}.custom-command-row-actions{width:100%}}
+
+/* 2027 New Year celebration banner */
+.newyear-celebration-banner{position:relative;overflow:hidden;min-height:88px;background:radial-gradient(ellipse at 15% 50%,rgba(217,182,110,.13),transparent 48%),radial-gradient(ellipse at 85% 50%,rgba(114,198,154,.11),transparent 45%),var(--panel2);border-bottom:1px solid rgba(217,182,110,.3)}
+.newyear-celebration-banner::before,.newyear-celebration-banner::after{content:"✦  ·  ✧  ·  ✦  ·  ✧  ·  ✦";position:absolute;color:var(--gold);opacity:.24;letter-spacing:14px;white-space:nowrap;pointer-events:none}
+.newyear-celebration-banner::before{top:7px;left:4%}.newyear-celebration-banner::after{bottom:7px;right:4%}
+.newyear-celebration-banner .newyear-copy strong{color:var(--gold);font-size:15px;letter-spacing:1.1px}
+.newyear-celebration-banner .newyear-copy span{font-size:12px}
+.newyear-greeting{font-size:clamp(24px,4vw,36px);letter-spacing:5px}
+@media(prefers-reduced-motion:no-preference){.newyear-greeting{animation:newyear-glow 3s ease-in-out infinite alternate}@keyframes newyear-glow{from{filter:drop-shadow(0 0 2px rgba(217,182,110,.2));transform:translateY(0)}to{filter:drop-shadow(0 0 12px rgba(217,182,110,.45));transform:translateY(-2px)}}}
 </style>
 </head>
 
@@ -1256,14 +1265,9 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 </div>
 <div id="christmasSnowfall" class="snowfall" aria-hidden="true"></div>
 
-<section class="newyear-countdown" id="newYearCountdown" aria-label="Countdown to New Year 2027">
- <div class="newyear-copy"><strong>COUNTDOWN TO 2027</strong><span>New year begins at midnight · UK time</span></div>
- <div class="newyear-timer" id="newYearTimer" aria-live="off">
-  <div class="newyear-unit"><strong id="newYearDays">00</strong><span>Days</span></div><span class="newyear-separator" aria-hidden="true">:</span>
-  <div class="newyear-unit"><strong id="newYearHours">00</strong><span>Hours</span></div><span class="newyear-separator" aria-hidden="true">:</span>
-  <div class="newyear-unit"><strong id="newYearMinutes">00</strong><span>Minutes</span></div><span class="newyear-separator" aria-hidden="true">:</span>
-  <div class="newyear-unit"><strong id="newYearSeconds">00</strong><span>Seconds</span></div>
- </div>
+<section class="newyear-countdown newyear-celebration-banner" aria-label="Happy New Year 2027">
+ <div class="newyear-copy"><strong>✦ HAPPY NEW YEAR 2027 ✦</strong><span>New beginnings. Stronger communities. Safer servers.</span></div>
+ <div class="newyear-greeting" aria-hidden="true">🎆 ✨ 🎇</div>
 </section>
 
 
@@ -3854,53 +3858,8 @@ window.addEventListener("scroll",()=>{
 })(); 
 
 
-/* NEW YEAR COUNTDOWN — midnight in the UK (GMT) */
-(function setupNewYearCountdown(){
- const target=Date.UTC(2027,0,1,0,0,0);
- const banner=document.getElementById("newYearCountdown");
- if(!banner)return;
- const timer=document.getElementById("newYearTimer");
- const pad=value=>String(value).padStart(2,"0");
- function update(){
-  const remaining=target-Date.now();
-  if(remaining<=0){
-   timer.innerHTML='<div class="newyear-finished">Happy New Year 2027</div>';
-   if(!banner.dataset.celebrated){
-    banner.dataset.celebrated="true";
-    banner.classList.add("newyear-banner-hit");
-    if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches){
-     const layer=document.createElement("div");
-     layer.className="newyear-celebration";
-     layer.setAttribute("aria-hidden","true");
-     const symbols=["✦","✧","★","✺","❋"];
-     for(let i=0;i<64;i++){
-      const bit=document.createElement("span");
-      bit.className="burst";
-      bit.textContent=symbols[i%symbols.length];
-      bit.style.setProperty("--x",Math.random()*100+"%");
-      bit.style.setProperty("--y",(55+Math.random()*40)+"%");
-      bit.style.setProperty("--size",(10+Math.random()*18)+"px");
-      bit.style.animationDelay=(Math.random()*.7)+"s";
-      layer.appendChild(bit);
-     }
-     document.body.appendChild(layer);
-     window.setTimeout(()=>layer.remove(),4200);
-    }
-   }
-   return;
-  }
-  const days=Math.floor(remaining/86400000);
-  const hours=Math.floor((remaining%86400000)/3600000);
-  const minutes=Math.floor((remaining%3600000)/60000);
-  const seconds=Math.floor((remaining%60000)/1000);
-  document.getElementById("newYearDays").textContent=pad(days);
-  document.getElementById("newYearHours").textContent=pad(hours);
-  document.getElementById("newYearMinutes").textContent=pad(minutes);
-  document.getElementById("newYearSeconds").textContent=pad(seconds);
- }
- update();
- if(target>Date.now())window.setInterval(update,1000);
-})();
+/* Static New Year greeting: no timezone-based countdown. */
+
 
 /* CLOUDFLARE TURNSTILE LOGIN */
 const loginForm=document.getElementById("loginForm");
