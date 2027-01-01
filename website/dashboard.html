@@ -1550,7 +1550,24 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
        <input id="antiSpam" class="switch" type="checkbox">
       </div>
       <div class="settings-row">
-       <div><strong>Automatic slowmode</strong><p>Allow the bot to use slowmode when spam is detected.</p></div>
+       <div><strong>Community monitor</strong><p>Monitor only channels selected below.</p></div>
+       <input id="communityMonitorEnabled" class="switch" type="checkbox">
+      </div>
+      <div class="settings-row">
+       <div><strong>Argument detection</strong><p>Flag possible heated exchanges for staff review. No automatic punishment or invented claims.</p></div>
+       <input id="argumentMonitorEnabled" class="switch" type="checkbox">
+      </div>
+      <div class="settings-row">
+       <div><strong>Smart activity slowmode</strong><p>During sustained activity, apply the duration you choose below. When chat settles, restore the previous channel setting.</p></div>
+       <input id="activitySlowmodeEnabled" class="switch" type="checkbox">
+      </div>
+      <label class="field-label" for="communityMonitorChannels">Channels to monitor</label>
+      <select id="communityMonitorChannels" class="field" multiple size="7"></select>
+      <label class="field-label" for="activitySlowmodeSeconds">Slowmode during high activity</label>
+      <select id="activitySlowmodeSeconds" class="field"><option value="0">Off (0 seconds)</option><option value="2">2 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select>
+      <p class="field-help">The bot only changes selected channels. If a manager changes slowmode manually while automation is active, the bot will respect that change.</p>
+      <div class="settings-row">
+       <div><strong>Automatic spam slowmode</strong><p>Allow the existing Anti-Spam slowmode response.</p></div>
        <input id="slowmodeEnabled" class="switch" type="checkbox">
       </div>
       <div class="settings-row">
@@ -2522,6 +2539,11 @@ function populateSettings(settings){
 
  $("antiSpam").checked=settings.anti_spam===true;
  $("slowmodeEnabled").checked=settings.slowmode_enabled===true;
+ $("communityMonitorEnabled").checked=settings.community_monitor_enabled===true;
+ $("argumentMonitorEnabled").checked=settings.argument_monitor_enabled===true;
+ $("activitySlowmodeEnabled").checked=settings.activity_slowmode_enabled===true;
+ $("activitySlowmodeSeconds").value=String(settings.activity_slowmode_seconds??2);
+ fillChannel("communityMonitorChannels",settings.community_monitor_channel_ids||[],"text",true);
  $("antiRepeat").checked=settings.anti_repeat===true;
  $("antiDuplicate").checked=settings.anti_duplicate===true;
  $("antiNuke").checked=settings.anti_nuke===true;
@@ -2654,6 +2676,11 @@ async function saveSettings(){
   thread_window:Number($("threadWindow").value),
   pin_window:Number($("pinWindow").value),
   slowmode_enabled:$("slowmodeEnabled").checked,
+  community_monitor_enabled:$("communityMonitorEnabled").checked,
+  argument_monitor_enabled:$("argumentMonitorEnabled").checked,
+  activity_slowmode_enabled:$("activitySlowmodeEnabled").checked,
+  activity_slowmode_seconds:Number($("activitySlowmodeSeconds").value),
+  community_monitor_channel_ids:getSelected("communityMonitorChannels"),
   spam_limit:spam,
   mention_limit:mentions,
   blocked_word_rules:collectBlockedWordRules(),
