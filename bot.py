@@ -1477,6 +1477,7 @@ async def automatic_server_setup(guild):
 
 
 COMMUNITY_ACTIVITY = defaultdict(deque)
+COMMUNITY_ARGUMENTS = defaultdict(deque)
 COMMUNITY_SLOWMODE_BASELINES = {}
 COMMUNITY_MANUAL_OVERRIDE = set()
 COMMUNITY_LAST_ALERT = defaultdict(float)
