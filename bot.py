@@ -9522,6 +9522,132 @@ async def clearwarnings(interaction, member: discord.Member):
 
 
 # =====================================================
+# SECURITY TIMELINE AND STAFF REPORTS
+# =====================================================
+
+@bot.tree.command(
+    name="securitytimeline",
+    description="Show the latest recorded security and moderation events."
+)
+@app_commands.checks.has_permissions(manage_guild=True)
+async def securitytimeline(interaction):
+    rows = db.execute(
+        """SELECT event_type, actor_id, target_id, details, created_at
+           FROM audit_logs
+           WHERE guild_id = ?
+           ORDER BY id DESC LIMIT 12""",
+        (interaction.guild.id,)
+    ).fetchall()
+    if not rows:
+        await interaction.response.send_message(
+            "No locally recorded security events are available yet.",
+            ephemeral=True
+        )
+        return
+    lines = []
+    for row in rows:
+        actor = f"<@{row['actor_id']}>" if row["actor_id"] else "System"
+        target = f" → <@{row['target_id']}>" if row["target_id"] else ""
+        details = (row["details"] or "").replace("\n", " ")[:120]
+        lines.append(
+            f"• **{row['event_type']}** — {actor}{target}\n"
+            f"  {details or 'No additional details'} · {row['created_at'][:19]}"
+        )
+    embed = discord.Embed(
+        title="Security Event Timeline",
+        description="\n".join(lines)[:4000],
+        color=discord.Color.dark_gold()
+    )
+    await interaction.response.send_message(
+        view=make_rss_component_layout(embed=embed),
+        ephemeral=True
+    )
+
+
+@bot.tree.command(
+    name="staffreport",
+    description="Summarize warning activity by moderator over the last 7 days."
+)
+@app_commands.checks.has_permissions(manage_guild=True)
+async def staffreport(interaction):
+    cutoff = (discord.utils.utcnow() - timedelta(days=7)).isoformat()
+    rows = db.execute(
+        """SELECT moderator_id, COUNT(*) AS total
+           FROM warnings
+           WHERE guild_id = ? AND created_at >= ?
+           GROUP BY moderator_id
+           ORDER BY total DESC LIMIT 15""",
+        (interaction.guild.id, cutoff)
+    ).fetchall()
+    if not rows:
+        await interaction.response.send_message(
+            "No warnings were recorded in the last 7 days.",
+            ephemeral=True
+        )
+        return
+    lines = [
+        f"**{index}.** <@{row['moderator_id']}> — **{row['total']}** warning(s)"
+        for index, row in enumerate(rows, start=1)
+    ]
+    embed = discord.Embed(
+        title="Staff Activity Report · 7 Days",
+        description="\n".join(lines),
+        color=discord.Color.dark_gold()
+    )
+    embed.set_footer(text="This report counts warning records only, not overall staff performance.")
+    await interaction.response.send_message(
+        view=make_rss_component_layout(embed=embed),
+        ephemeral=True
+    )
+
+
+@bot.command(name="securitytimeline")
+@commands.guild_only()
+@commands.has_guild_permissions(manage_guild=True)
+async def prefix_securitytimeline(ctx):
+    rows = db.execute(
+        """SELECT event_type, actor_id, target_id, details, created_at
+           FROM audit_logs
+           WHERE guild_id = ?
+           ORDER BY id DESC LIMIT 12""",
+        (ctx.guild.id,)
+    ).fetchall()
+    if not rows:
+        await ctx.reply("No locally recorded security events are available yet.", mention_author=False)
+        return
+    lines = []
+    for row in rows:
+        actor = f"<@{row['actor_id']}>" if row["actor_id"] else "System"
+        target = f" → <@{row['target_id']}>" if row["target_id"] else ""
+        details = (row["details"] or "").replace("\n", " ")[:120]
+        lines.append(f"• **{row['event_type']}** — {actor}{target}\n  {details or 'No additional details'} · {row['created_at'][:19]}")
+    embed = discord.Embed(title="Security Event Timeline", description="\n".join(lines)[:4000], color=discord.Color.dark_gold())
+    await ctx.reply(view=make_rss_component_layout(embed=embed), mention_author=False)
+
+
+@bot.command(name="staffreport")
+@commands.guild_only()
+@commands.has_guild_permissions(manage_guild=True)
+async def prefix_staffreport(ctx):
+    cutoff = (discord.utils.utcnow() - timedelta(days=7)).isoformat()
+    rows = db.execute(
+        """SELECT moderator_id, COUNT(*) AS total
+           FROM warnings
+           WHERE guild_id = ? AND created_at >= ?
+           GROUP BY moderator_id
+           ORDER BY total DESC LIMIT 15""",
+        (ctx.guild.id, cutoff)
+    ).fetchall()
+    if not rows:
+        await ctx.reply("No warnings were recorded in the last 7 days.", mention_author=False)
+        return
+    lines = [f"**{index}.** <@{row['moderator_id']}> — **{row['total']}** warning(s)" for index, row in enumerate(rows, start=1)]
+    embed = discord.Embed(title="Staff Activity Report · 7 Days", description="\n".join(lines), color=discord.Color.dark_gold())
+    embed.set_footer(text="Counts warning records only, not overall staff performance.")
+    await ctx.reply(view=make_rss_component_layout(embed=embed), mention_author=False)
+
+
+# =====================================================
 # MODERATION COMMANDS
 # =====================================================
 
