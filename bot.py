@@ -5489,7 +5489,7 @@ async def record_antinuke_event(
 
     if not immediate and len(events) < threshold and not is_destructive:
         return
-    if not immediate and is_destructive and len(events) < threshold and len(antinuke_actor_events[(guild.id, actor_id)]) < 5:
+    if not immediate and is_destructive and len(events) < threshold and len(antinuke_actor_events[(guild.id, actor_id)]) < containment_threshold:
         return
 
     cooldown_key = (guild.id, actor_id, action_name)
@@ -8514,7 +8514,7 @@ async def prefix_warn(ctx, member: discord.Member, *, reason: str = "No reason p
     await ctx.reply(view=make_rss_component_layout(embed=embed), mention_author=False)
     sent_template = await send_moderation_template(
         ctx.guild, member, "warn", ctx.author, reason,
-        warnings=count, duration="24 hours" if count == 2 else ""
+        warnings=count, duration=""
     )
     if not sent_template:
         try:
