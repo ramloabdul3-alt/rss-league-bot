@@ -4322,14 +4322,14 @@ async def apply_profile_presence():
         "competing": discord.ActivityType.competing
     }
 
-    text_value = profile_settings.get("activity_text", "RSS League")
-
-    activity = (
-        discord.Activity(
-            type=activity_map[profile_settings["activity_type"]],
-            name=text_value
-        )
-        if text_value else None
+    # Publish live, real Discord counts in the bot's activity.
+    # Discord's bot API does not let a bot rewrite its application About Me text.
+    server_count = len(bot.guilds)
+    member_count = sum(int(guild.member_count or len(guild.members)) for guild in bot.guilds)
+    text_value = f"Protecting {member_count:,} members in {server_count:,} servers"
+    activity = discord.Activity(
+        type=discord.ActivityType.watching,
+        name=text_value[:128]
     )
 
     await bot.change_presence(
@@ -5375,9 +5375,14 @@ async def record_antinuke_event(
     if feature_key == "anti_nuke":
         if not config.get("anti_nuke", False):
             return
+        # Premium receives faster detection. Free servers still have protection,
+        # but the higher threshold reduces false positives from normal admin work.
         if premium_active:
             threshold = 2
             window = 8
+        else:
+            threshold = 7
+            window = 20
     elif not config.get(feature_key, True):
         return
 
@@ -5407,7 +5412,8 @@ async def record_antinuke_event(
         actor_key = (guild.id, actor_id)
         actor_events = antinuke_actor_events[actor_key]
         actor_events.append(now)
-        containment_window = 12
+        containment_window = 10 if premium_active else 20
+        containment_threshold = 4 if premium_active else 7
         while actor_events and now - actor_events[0] > containment_window:
             actor_events.popleft()
         alert_count = len(actor_events)
@@ -5418,10 +5424,10 @@ async def record_antinuke_event(
             while victims and now - victims[0][0] > 60:
                 victims.popleft()
 
-        # Five verified destructive actions in 12 seconds triggers containment
+        # Premium containment uses a lower threshold; free servers use a higher one.
         # for any non-owner account, whether human or bot.
         if (
-            len(actor_events) >= 5
+            len(actor_events) >= containment_threshold
             and now - antinuke_containment_cooldowns[actor_key] >= 300
         ):
             antinuke_containment_cooldowns[actor_key] = now
@@ -5443,7 +5449,7 @@ async def record_antinuke_event(
                     hold_server_snapshot_after_deletion(guild)
                     await guild.ban(
                         actor_member,
-                        reason="RSS League Security Anti-Nuke: five verified destructive actions within 12 seconds"
+                        reason=f"RSS League Security Anti-Nuke: {containment_threshold} verified destructive actions within {containment_window} seconds"
                     )
                     cleanup = await cleanup_actor_created_resources(guild, actor_id)
                     recovery = await restore_members_banned_by_attacker(guild, actor_id)
@@ -5456,7 +5462,7 @@ async def record_antinuke_event(
                     await record_shared_audit(
                         "anti_nuke_containment", guild.id, actor_id=actor_id,
                         details=(
-                            f"Account banned after five verified destructive actions; "
+                            f"Account contained after {containment_threshold} verified destructive actions; "
                             f"removed {cleanup['channels']} channels and {cleanup['roles']} roles; "
                             f"cleanup failures {cleanup['failed']}; restored {recovery['unbanned']} members; "
                             f"recovery failures {recovery['failed']}."
@@ -5518,9 +5524,13 @@ async def process_antinuke_audit_event(
     # Discord audit entries can appear slightly after the gateway event.
     # Check quickly first, then retry briefly instead of blocking every event
     # behind one long fixed delay.
-    if feature_key == "anti_nuke" and is_guild_premium(guild.id):
-        threshold = 2
-        window = 8
+    if feature_key == "anti_nuke":
+        if is_guild_premium(guild.id):
+            threshold = 2
+            window = 8
+        else:
+            threshold = 7
+            window = 20
 
     for attempt in range(5):
         await asyncio.sleep(AUDIT_LOOKUP_DELAY)
@@ -7066,6 +7076,16 @@ async def on_ready():
         await apply_profile_presence()
     except discord.HTTPException:
         log.exception("Could not apply bot presence.")
+    stats_task = getattr(bot, "live_stats_presence_task", None)
+    if stats_task is None or stats_task.done():
+        async def refresh_live_stats_presence():
+            while not bot.is_closed():
+                await asyncio.sleep(900)
+                try:
+                    await apply_profile_presence()
+                except discord.HTTPException:
+                    log.exception("Could not refresh live server/member presence.")
+        bot.live_stats_presence_task = asyncio.create_task(refresh_live_stats_presence())
 
 
 
@@ -8480,35 +8500,8 @@ async def prefix_warn(ctx, member: discord.Member, *, reason: str = "No reason p
         target_id=member.id, details=reason
     )
     count = len(get_warnings(ctx.guild.id, member.id))
-    action = ""
-    try:
-        if count == 2:
-            await member.timeout(
-                timedelta(hours=24),
-                reason="Reached two warnings"
-            )
-            await record_shared_audit(
-                "member_timed_out", ctx.guild.id, actor_id=ctx.author.id,
-                target_id=member.id,
-                details="Automatic 24-hour timeout after two warnings"
-            )
-            action = "\nAutomatic action: 24-hour timeout."
-        elif count >= 3:
-            if not ctx.guild.me.guild_permissions.ban_members:
-                action = "\nAutomatic ban could not run: the bot lacks Ban Members permission."
-            else:
-                await ctx.guild.ban(
-                    member, reason="Reached three warnings",
-                    delete_message_seconds=0
-                )
-                await record_shared_audit(
-                    "member_banned", ctx.guild.id, actor_id=ctx.author.id,
-                    target_id=member.id,
-                    details="Automatic ban after three warnings"
-                )
-                action = "\nAutomatic action: Ban."
-    except discord.HTTPException:
-        action = "\nAutomatic punishment could not be completed; check the bot's permissions and role."
+    # Warnings remain informational; moderators decide any later punishment.
+    action = "\nNo automatic punishment was applied."
 
     embed = discord.Embed(
         title="Member Warned",
@@ -9395,34 +9388,9 @@ async def warn(
     )
 
     count = len(get_warnings(guild.id, member.id))
-    action = ""
-
-    try:
-        if count == 2:
-            await member.timeout(
-                timedelta(hours=24),
-                reason="Reached two warnings"
-            )
-            await record_shared_audit(
-                "member_timed_out", guild.id, actor_id=interaction.user.id,
-                target_id=member.id, details="Automatic 24-hour timeout after two warnings"
-            )
-            action = "\nAutomatic action: 24-hour timeout."
-
-        elif count >= 3:
-            await guild.ban(
-                member,
-                reason="Reached three warnings",
-                delete_message_seconds=0
-            )
-            await record_shared_audit(
-                "member_banned", guild.id, actor_id=interaction.user.id,
-                target_id=member.id, details="Automatic ban after three warnings"
-            )
-            action = "\nAutomatic action: Ban."
-
-    except discord.HTTPException:
-        action = "\nAutomatic punishment could not be completed."
+    # A warning is a record, not an automatic timeout or ban. Staff choose
+    # any further action separately so a warning cannot unexpectedly escalate.
+    action = "\nNo automatic punishment was applied."
 
     embed = discord.Embed(
         title="Member Warned",
@@ -9856,7 +9824,8 @@ async def _handle_spam_locked(message, config):
     # GIFs are evaluated separately using gif_spam_limit/window.
     premium_active = is_guild_premium(guild.id)
     spam_window = 5 if premium_active else 8
-    spam_limit = 5 if premium_active else config.get("spam_limit", 6)
+    # Free servers use a less sensitive threshold; Premium reacts sooner.
+    spam_limit = 5 if premium_active else max(8, int(config.get("spam_limit", 6)))
     while user_times and now - user_times[0] > spam_window:
         user_times.popleft()
 
@@ -9869,10 +9838,10 @@ async def _handle_spam_locked(message, config):
     if is_gif_message:
         gif_times = gif_message_times[guild.id][member.id]
         gif_times.append(now)
-        gif_window = 5 if premium_active else max(3, min(60, int(config.get("gif_spam_window", 10))))
+        gif_window = 5 if premium_active else max(10, min(60, int(config.get("gif_spam_window", 10))))
         while gif_times and now - gif_times[0] > gif_window:
             gif_times.popleft()
-        gif_limit = 3 if premium_active else max(2, min(20, int(config.get("gif_spam_limit", 4))))
+        gif_limit = 3 if premium_active else max(5, min(20, int(config.get("gif_spam_limit", 4))))
         gif_spam = len(gif_times) >= gif_limit
     else:
         gif_times = gif_message_times[guild.id][member.id]
@@ -9892,7 +9861,8 @@ async def _handle_spam_locked(message, config):
     duplicate_count = sum(
         1 for _, previous in history if content and previous == content
     )
-    duplicate_text = config.get("anti_duplicate", True) and duplicate_count >= 3
+    duplicate_threshold = 3 if premium_active else 4
+    duplicate_text = config.get("anti_duplicate", True) and duplicate_count >= duplicate_threshold
 
     if not (user_spam or gif_spam or repeated_text or duplicate_text):
         return False
