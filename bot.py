@@ -5444,6 +5444,76 @@ async def configure_support_premium_role(ctx, role: discord.Role):
 
 
 
+@bot.command(name="premiumgive")
+async def give_guild_premium(ctx, guild_id: int, duration_days: int):
+    """Bot-owner-only: manually grant or extend server Premium for a chosen number of days."""
+    if ctx.author.id != BOT_OWNER_ID:
+        await ctx.reply("Only the bot owner can grant server Premium.")
+        return
+    if duration_days < 1 or duration_days > 3650:
+        await ctx.reply("Choose a duration from 1 to 3650 days.")
+        return
+
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        await ctx.reply("I couldn't find that server. Make sure I'm currently in it and the server ID is correct.")
+        return
+
+    now = discord.utils.utcnow()
+    existing = db.execute(
+        "SELECT expires_at, original_nick, original_avatar_data FROM guild_premium WHERE guild_id = ?",
+        (guild.id,)
+    ).fetchone()
+
+    base_time = now
+    original_nick = guild.me.nick if guild.me else None
+    original_avatar_data = None
+    if existing:
+        try:
+            old_expiry = datetime.fromisoformat(existing["expires_at"])
+            if old_expiry > now:
+                base_time = old_expiry
+        except (TypeError, ValueError):
+            pass
+        original_nick = existing["original_nick"]
+        original_avatar_data = existing["original_avatar_data"]
+    elif guild.me and guild.me.guild_avatar:
+        try:
+            original_avatar_data = base64.b64encode(
+                await guild.me.guild_avatar.read()
+            ).decode("ascii")
+        except (discord.HTTPException, OSError):
+            log.exception("Could not preserve the previous guild avatar for %s.", guild.id)
+
+    profile_updated = await set_guild_premium_profile(guild, True)
+    expires_at = base_time + timedelta(days=duration_days)
+    db.execute(
+        """
+        INSERT INTO guild_premium (guild_id, expires_at, original_nick, original_avatar_data)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(guild_id) DO UPDATE SET
+            expires_at = excluded.expires_at,
+            original_nick = excluded.original_nick,
+            original_avatar_data = excluded.original_avatar_data
+        """,
+        (guild.id, expires_at.isoformat(), original_nick, original_avatar_data)
+    )
+    db.commit()
+
+    try:
+        await sync_support_premium_roles()
+    except Exception:
+        log.exception("Could not sync support Premium roles after manual grant.")
+
+    await ctx.reply(
+        f"Premium granted to **{guild.name}** for **{duration_days} days**. "
+        f"New expiry: <t:{int(expires_at.timestamp())}:F>. "
+        + ("The Premium profile was applied." if profile_updated else
+           "The entitlement is active, but the Premium profile update needs checking.")
+    )
+
+
+
 async def record_antinuke_event(
     guild,
     action_name,
