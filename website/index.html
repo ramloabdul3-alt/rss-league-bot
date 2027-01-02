@@ -1165,26 +1165,6 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 .backup-confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px;flex-wrap:wrap}
 
 
-/* New Year celebration banner */
-.newyear-banner{display:flex;align-items:center;justify-content:center;gap:clamp(12px,3vw,28px);flex-wrap:wrap;padding:17px 20px;background:var(--panel2);border-bottom:1px solid var(--border);text-align:center}
-.newyear-copy{display:flex;flex-direction:column;gap:2px;text-align:left}
-.newyear-copy strong{font-size:13px;letter-spacing:.35px;color:var(--text)}
-.newyear-copy span{font-size:11px;color:var(--muted)}
-.newyear-timer{display:flex;align-items:center;gap:7px}
-.newyear-unit{min-width:55px;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--panel);font-variant-numeric:tabular-nums}
-.newyear-unit strong{display:block;font-size:21px;line-height:1.15;font-weight:750;color:var(--green)}
-.newyear-unit span{display:block;margin-top:3px;font-size:8px;letter-spacing:1px;color:var(--muted);text-transform:uppercase}
-.newyear-separator{font-size:17px;color:var(--muted);margin-top:-10px}
-.newyear-finished{font-size:15px;font-weight:750;color:var(--green);letter-spacing:.2px}
-.newyear-celebration{position:fixed;inset:0;z-index:120;pointer-events:none;overflow:hidden}
-.newyear-celebration .burst{position:absolute;left:var(--x);top:var(--y);font-size:var(--size);animation:newyear-burst 2.8s ease-out forwards;opacity:0}
-@keyframes newyear-burst{0%{transform:translateY(20px) scale(.25) rotate(0);opacity:0}12%{opacity:1}100%{transform:translateY(-70vh) scale(1.15) rotate(240deg);opacity:0}}
-.newyear-banner-hit{animation:newyear-highlight 1.1s ease-in-out 3}
-@keyframes newyear-highlight{50%{background:var(--panel3)}}
-@media(prefers-reduced-motion:reduce){.newyear-celebration .burst{animation:none;display:none}.newyear-banner-hit{animation:none}}
-@media(max-width:520px){.newyear-banner{gap:10px;padding:13px 10px}.newyear-copy{width:100%;text-align:center}.newyear-unit{min-width:49px;padding:7px 6px}.newyear-unit strong{font-size:19px}.newyear-timer{gap:5px}}
-
-
 /* Dashboard refresh: clearer navigation, consistent panels and command builder */
 .settings-layout{grid-template-columns:238px minmax(0,1fr);gap:20px;align-items:start}
 .settings-sidebar{border-radius:11px;background:var(--panel);border-color:var(--border);padding:10px}
@@ -1226,7 +1206,7 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 .custom-command-row-actions{display:flex;gap:7px;flex-shrink:0}
 @media(max-width:900px){.settings-layout{grid-template-columns:1fr}.settings-sidebar{position:static}.custom-command-layout{grid-template-columns:1fr}}
 @media(max-width:760px){.settings-sidebar nav{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-page>.panel{padding:17px}}
-@media(max-width:480px){.custom-command-editor,.custom-command-guide{padding:14px}.custom-command-usage{align-items:flex-start;flex-direction:column}.custom-command-row{align-items:flex-start;flex-direction:column;width:100%}.custom-command-row-actions{width:100%}}
+@media(max-width:480px){.custom-command-limit{align-items:flex-start;flex-direction:column}.custom-command-editor,.custom-command-guide{padding:14px}.custom-command-usage{align-items:flex-start;flex-direction:column}.custom-command-row{align-items:flex-start;flex-direction:column;width:100%}.custom-command-row-actions{width:100%}}
 
 /* 2027 New Year celebration banner */
 .newyear-celebration-banner{position:relative;overflow:hidden;min-height:88px;background:radial-gradient(ellipse at 15% 50%,rgba(217,182,110,.13),transparent 48%),radial-gradient(ellipse at 85% 50%,rgba(114,198,154,.11),transparent 45%),var(--panel2);border-bottom:1px solid rgba(217,182,110,.3)}
@@ -1717,8 +1697,9 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
      <div class="panel">
       <div class="section-heading">
        <div><h2>Custom Commands</h2><p class="muted">Create server-specific replies that members can run from Discord.</p></div>
-       <span class="badge">Up to 50 per server</span>
+       <span class="badge" id="customCommandPlanBadge">FREE · 10 COMMANDS</span>
       </div>
+      <div class="custom-command-limit"><div><strong id="customCommandPlanTitle">Free plan · 10 custom commands</strong><p id="customCommandPlanDescription">Premium unlocks up to 50 commands. Existing commands are kept if Premium expires.</p></div></div>
       <div class="custom-command-layout">
        <div class="custom-command-editor">
         <div class="custom-command-section-title"><span class="custom-command-step">01</span><div><h3>Create a command</h3><p>Only the server owner and server managers can create or delete commands.</p></div></div>
@@ -3044,7 +3025,16 @@ async function loadCustomCommands(){
  try{
   const data=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/custom-commands");
   const commands=Array.isArray(data.commands)?data.commands:[];
-  $("customCommandsCount").textContent=commands.length+" / "+(data.limit_per_server||50);
+  const limit=Number(data.limit_per_server)||10;
+   const premium=data.is_premium===true;
+   $("customCommandsCount").textContent=commands.length+" / "+limit;
+   const planBox=$("customCommandPlanTitle")?.closest(".custom-command-limit");
+   if(planBox)planBox.classList.toggle("is-premium",premium);
+   $("customCommandPlanTitle").textContent=premium?"Premium plan · 50 custom commands":"Free plan · 10 custom commands";
+   $("customCommandPlanDescription").textContent=premium?"Your server can create up to 50 custom commands. If Premium expires, existing commands remain available, but new commands pause at the Free limit.":"Free servers can create up to 10 custom commands. Premium unlocks 50. Existing commands are never deleted if Premium expires.";
+   $("customCommandPlanBadge").textContent=premium?"PREMIUM · 50 COMMANDS":"FREE · 10 COMMANDS";
+   const createButton=$("createCustomCommandBtn");
+   if(createButton)createButton.disabled=commands.length>=limit;
   const createSection=$("customCommandName")?.closest(".custom-command-editor");
   if(createSection)createSection.hidden=data.can_manage!==true;
   list.replaceChildren();
