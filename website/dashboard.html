@@ -1236,6 +1236,29 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 .newyear-celebration-banner .newyear-copy span{font-size:12px}
 .newyear-greeting{font-size:clamp(24px,4vw,36px);letter-spacing:5px}
 @media(prefers-reduced-motion:no-preference){.newyear-greeting{animation:newyear-glow 3s ease-in-out infinite alternate}@keyframes newyear-glow{from{filter:drop-shadow(0 0 2px rgba(217,182,110,.2));transform:translateY(0)}to{filter:drop-shadow(0 0 12px rgba(217,182,110,.45));transform:translateY(-2px)}}}
+
+/* 2027 dashboard workspace polish */
+.plan-comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:20px 0}
+.plan-card{min-width:0;padding:20px;border:1px solid var(--border);border-radius:12px;background:linear-gradient(145deg,var(--panel),var(--panel2))}
+.plan-card-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.plan-eyebrow{font-size:9px;font-weight:850;letter-spacing:1.25px;color:var(--muted)}
+.plan-label{padding:5px 8px;border:1px solid var(--border);border-radius:5px;font-size:9px;font-weight:850;letter-spacing:.8px;color:var(--green)}
+.plan-premium{border-color:#b88b4566;background:linear-gradient(145deg,var(--panel),rgba(170,127,55,.10))}
+.plan-premium .plan-label{color:#e8c47f;border-color:#b88b4577}
+.plan-card h3{font-size:16px;margin:13px 0 6px;letter-spacing:-.2px}
+.plan-card>p{font-size:12px;line-height:1.65;color:var(--muted);margin:0 0 12px}
+.plan-card ul{display:grid;gap:8px;margin:0 0 15px;padding-left:18px;color:var(--text);font-size:11px;line-height:1.55}
+.plan-card li::marker{color:var(--green)}
+.plan-premium li::marker{color:#e8c47f}
+.plan-card .btn{margin-top:2px}
+.server-workspace-header{padding:22px 24px;border:1px solid var(--border);border-radius:12px;background:linear-gradient(120deg,var(--panel),var(--panel2));box-shadow:0 12px 34px #00000012}
+.server-workspace-title h1{letter-spacing:-.8px}
+.settings-sidebar{box-shadow:0 8px 24px #0000000d}
+.settings-page>.panel{box-shadow:0 8px 26px #0000000a}
+.settings-row{border-bottom:1px solid color-mix(in srgb,var(--border) 65%,transparent)}
+.settings-row:last-child{border-bottom:0}
+.setting-nav:focus-visible,.btn:focus-visible,.field:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+@media(max-width:760px){.plan-comparison{grid-template-columns:1fr}.server-workspace-header{padding:17px}.settings-page>.panel{padding:17px}}
 </style>
 </head>
 
@@ -1451,6 +1474,31 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
         <button type="button" class="btn secondary" data-quick-page="other">2. Security settings</button>
         <button type="button" class="btn secondary" data-quick-page="activity">3. Activity logs</button>
        </div>
+      </div>
+      <div class="plan-comparison" aria-label="Free and Premium features">
+       <article class="plan-card plan-free">
+        <div class="plan-card-top"><span class="plan-eyebrow">INCLUDED</span><span class="plan-label">FREE</span></div>
+        <h3>Core server protection</h3>
+        <p>Useful moderation and security tools available to every server.</p>
+        <ul>
+         <li>AutoMod, blocked words and link filtering</li>
+         <li>Anti-spam, duplicate and repeat protection</li>
+         <li>Anti-raid, webhook and activity monitoring</li>
+         <li>Moderation cases, staff reports and tickets</li>
+         <li>Baseline Anti-Nuke detection</li>
+        </ul>
+       </article>
+       <article class="plan-card plan-premium">
+        <div class="plan-card-top"><span class="plan-eyebrow">UPGRADE</span><span class="plan-label">PREMIUM</span></div>
+        <h3>Advanced protection</h3>
+        <p>Additional protection and server-specific customization.</p>
+        <ul>
+         <li>Faster Anti-Nuke detection and lower containment thresholds</li>
+         <li>Server-specific bot nickname and avatar</li>
+         <li>Premium role recognition in the support server</li>
+        </ul>
+        <button type="button" class="btn secondary" data-quick-page="premiumprofile">View Premium features</button>
+       </article>
       </div>
       <div class="premium-shortcut-card" style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:18px 0;padding:18px;border:1px solid #f2c87966;border-radius:12px;background:linear-gradient(120deg,rgba(242,200,121,.10),rgba(242,200,121,.025))">
        <div><span class="premium-kicker">RSS LEAGUE SECURITY · PREMIUM</span><strong style="display:block;margin-top:6px">Customize your server's bot profile</strong><p class="muted" style="margin:5px 0 0">Set a server-specific nickname and avatar, and manage your Premium appearance.</p></div>
@@ -1836,8 +1884,8 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
        <h3>Raid and join protection</h3>
       <div class="settings-row">
        <div>
-        <strong>Anti-nuke protection</strong>
-         <p>Detect destructive channel, role and member actions. Untrusted bots can be banned after 2 verified actions; privileged human accounts require 5 verified actions within 12 seconds. Requires View Audit Log, Ban Members and a higher bot role. Server owners and trusted accounts are excluded.</p>
+        <strong>Anti-Nuke protection</strong>
+         <p id="antiNukeTierDescription">Free servers receive baseline audit-log detection. Premium servers receive faster detection and a lower verified-action containment threshold. Requires View Audit Log, Ban Members and a higher bot role; the server owner is excluded.</p>
        </div>
        <input id="antiNuke" class="switch" type="checkbox">
       </div>
@@ -2377,6 +2425,7 @@ async function openSettings(server){
   loadMessageBuilder();
   showSettingsPage("overview");
   renderOverviewMembers();
+  loadPremiumProfile();
 
  }catch(error){
   $("resourceMessage").textContent=
@@ -3297,7 +3346,7 @@ async function restoreServerBackup(){
 $("restoreServerBackupBtn").addEventListener("click",restoreServerBackup);
 
 let premiumAvatarData=null;
-async function loadPremiumProfile(){if(!currentGuildId)return;const status=$("premiumProfileStatusBadge"),locked=$("premiumProfileLocked"),editor=$("premiumProfileEditor");status.textContent="Checking Premium…";locked.classList.add("hidden");editor.classList.add("hidden");$("premiumProfileMessage").textContent="";try{const data=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/premium-profile");if(!data.is_premium){status.textContent="Not active";locked.classList.remove("hidden");return;}status.textContent="Premium active";editor.classList.remove("hidden");$("premiumNickname").value=data.nickname||"";premiumAvatarData=null;$("premiumAvatarFile").value="";$("premiumAvatarPreview").src=data.avatar_url||"https://cdn.discordapp.com/embed/avatars/0.png";$("premiumAvatarHelp").textContent=data.avatar_set?"A custom server avatar is saved. Upload another image to replace it.":"The Premium default avatar is active.";}catch(error){status.textContent="Unavailable";locked.classList.remove("hidden");$("premiumProfileMessage").textContent=error.message;}}
+async function loadPremiumProfile(){if(!currentGuildId)return;const status=$("premiumProfileStatusBadge"),locked=$("premiumProfileLocked"),editor=$("premiumProfileEditor");status.textContent="Checking Premium…";locked.classList.add("hidden");editor.classList.add("hidden");$("premiumProfileMessage").textContent="";try{const data=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/premium-profile");const tierNote=$("antiNukeTierDescription");if(tierNote)tierNote.textContent=data.is_premium?"Premium active: this server receives faster Anti-Nuke detection (2 verified destructive actions within 8 seconds for alerts) and a lower containment threshold (4 verified actions within 10 seconds). The server owner is excluded; Discord permissions and role hierarchy still apply.":"Free tier: Anti-Nuke remains available with baseline thresholds (7 verified destructive actions within 20 seconds). Premium reduces the detection and containment thresholds. The server owner is excluded; Discord permissions and role hierarchy still apply.";if(!data.is_premium){status.textContent="Not active";locked.classList.remove("hidden");return;}status.textContent="Premium active";editor.classList.remove("hidden");$("premiumNickname").value=data.nickname||"";premiumAvatarData=null;$("premiumAvatarFile").value="";$("premiumAvatarPreview").src=data.avatar_url||"https://cdn.discordapp.com/embed/avatars/0.png";$("premiumAvatarHelp").textContent=data.avatar_set?"A custom server avatar is saved. Upload another image to replace it.":"The Premium default avatar is active.";}catch(error){status.textContent="Unavailable";locked.classList.remove("hidden");$("premiumProfileMessage").textContent=error.message;}}
 $("premiumAvatarFile").addEventListener("change",event=>{const file=event.target.files?.[0];if(!file){premiumAvatarData=null;return;}if(!["image/png","image/jpeg","image/webp"].includes(file.type)){event.target.value="";$("premiumProfileMessage").textContent="Choose a PNG, JPG or WebP image.";return;}if(file.size>1500000){event.target.value="";$("premiumProfileMessage").textContent="Image must be 1.5 MB or smaller.";return;}const reader=new FileReader();reader.onload=()=>{premiumAvatarData=String(reader.result||"");$("premiumAvatarPreview").src=premiumAvatarData;$("premiumAvatarHelp").textContent="New avatar selected. Save to apply it in this server.";};reader.onerror=()=>{$("premiumProfileMessage").textContent="Could not read that image.";};reader.readAsDataURL(file);});
 async function savePremiumProfile(){if(!currentGuildId)return;const button=$("savePremiumProfileBtn"),status=$("premiumProfileMessage"),nickname=$("premiumNickname").value.trim();if(nickname.length>32){status.textContent="Nickname must be 32 characters or fewer.";return;}button.disabled=true;status.textContent="Saving Premium appearance…";try{const result=await api("/api/dashboard/guilds/"+encodeURIComponent(currentGuildId)+"/premium-profile",{method:"PATCH",body:JSON.stringify({nickname,avatar_data:premiumAvatarData})});status.textContent=result.message||"Premium appearance saved for this server.";toast("Premium nickname updated.");await loadPremiumProfile();}catch(error){status.textContent=error.message;}finally{button.disabled=false;}}
 $("savePremiumProfileBtn").addEventListener("click",savePremiumProfile);
