@@ -1259,6 +1259,9 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
 .settings-row:last-child{border-bottom:0}
 .setting-nav:focus-visible,.btn:focus-visible,.field:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 @media(max-width:760px){.plan-comparison{grid-template-columns:1fr}.server-workspace-header{padding:17px}.settings-page>.panel{padding:17px}}
+
+/* Security Command Center */
+.security-center{margin:20px 0;padding:20px;border:1px solid var(--border);border-radius:12px;background:linear-gradient(145deg,var(--panel),var(--panel2))}.security-center-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px}.security-center-kicker{font-size:9px;letter-spacing:1.3px;font-weight:850;color:var(--green)}.security-center-heading h3{font-size:18px;letter-spacing:-.45px;margin:5px 0}.security-center-heading p,.security-center-footer span{font-size:11px;line-height:1.55;color:var(--muted);margin:0;max-width:580px}.security-center-count{white-space:nowrap;border:1px solid var(--border);border-radius:7px;padding:7px 10px;font-size:11px;font-weight:800;color:var(--green)}.security-center-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.security-center-item{display:flex;align-items:center;gap:10px;min-width:0;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--panel)}.security-center-item>div{min-width:0;flex:1}.security-center-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:var(--muted)}.security-center-item.is-on .security-center-dot{background:var(--green);box-shadow:0 0 0 3px #68c99a20}.security-center-item strong{display:block;font-size:11px}.security-center-item p{font-size:10px;color:var(--muted);line-height:1.45;margin:3px 0 0}.security-center-state{font-size:9px;font-weight:850;letter-spacing:.5px;color:var(--muted);white-space:nowrap}.security-center-item.is-on .security-center-state{color:var(--green)}.security-center-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:13px;border-top:1px solid var(--border)}@media(max-width:680px){.security-center{padding:15px}.security-center-grid{grid-template-columns:1fr}.security-center-heading h3{font-size:16px}}
 </style>
 </head>
 
@@ -1475,6 +1478,11 @@ body.light .react-nav-button.active{background:#e8f1e9;border-color:#b9d2bd;colo
         <button type="button" class="btn secondary" data-quick-page="activity">3. Activity logs</button>
        </div>
       </div>
+      <section class="security-center" aria-labelledby="securityCenterTitle">
+       <div class="security-center-heading"><div><span class="security-center-kicker">LIVE CONFIGURATION</span><h3 id="securityCenterTitle">Security Command Center</h3><p>Protection status from this server's saved bot settings. Use /securitycheck for a separate Discord permission audit.</p></div><span class="security-center-count" id="securityCenterCount">—</span></div>
+       <div class="security-center-grid" id="securityCenterGrid" aria-live="polite"><div class="security-center-item"><span class="security-center-dot"></span><div><strong>Loading protection settings</strong><p>Select a server to view its configuration.</p></div><span class="security-center-state">—</span></div></div>
+       <div class="security-center-footer"><span id="securityCenterSummary">Status reflects saved configuration, not a live Discord permission audit.</span><button class="btn secondary small" type="button" data-quick-page="other">Review security settings</button></div>
+      </section>
       <div class="plan-comparison" aria-label="Free and Premium features">
        <article class="plan-card plan-free">
         <div class="plan-card-top"><span class="plan-eyebrow">INCLUDED</span><span class="plan-label">FREE</span></div>
@@ -2675,11 +2683,39 @@ function collectBlockedWordRules(){
   enabled:row.querySelector("[data-blocked-enabled]")?.checked!==false
  })).filter(rule=>rule.phrase).slice(0,100);
 }
+function updateSecurityCenter(){
+ const modules=[
+  ["AutoMod","automod","Automatic message filters and blocked-word rules."],
+  ["Link protection","linksEnabled","Link filtering outside allowed channels."],
+  ["Anti-spam","antiSpam","Rapid-message and flooding detection."],
+  ["Anti-raid","antiRaid","Join-spike protection and raid response."],
+  ["Anti-Nuke","antiNuke","Audit-log monitoring and destructive bot containment."],
+  ["Webhook protection","antiWebhook","Monitoring for suspicious webhook activity."],
+  ["Reaction spam","antiReactionSpam","Detection of excessive reaction activity."],
+  ["Thread spam","antiThreadSpam","Detection of excessive thread creation."],
+  ["Excessive pinning","antiPinSpam","Monitoring of unusual message pin activity."]
+ ];
+ const root=$("securityCenterGrid");if(!root)return;root.replaceChildren();let enabled=0;
+ modules.forEach(([label,id,description])=>{
+  const active=!!$(id)?.checked;if(active)enabled++;
+  const item=document.createElement("div");item.className="security-center-item "+(active?"is-on":"is-off");
+  const dot=document.createElement("span");dot.className="security-center-dot";
+  const content=document.createElement("div");
+  const title=document.createElement("strong");title.textContent=label;
+  const detail=document.createElement("p");detail.textContent=description;
+  content.append(title,detail);
+  const state=document.createElement("span");state.className="security-center-state";state.textContent=active?"ENABLED":"DISABLED";
+  item.append(dot,content,state);root.append(item);
+ });
+ $("securityCenterCount").textContent=enabled+" / "+modules.length+" ACTIVE";
+ $("securityCenterSummary").textContent=enabled===modules.length?"All listed protection modules are enabled. Verify Discord permissions with /securitycheck.":enabled===0?"No listed protection modules are enabled. Review your security settings.":(modules.length-enabled)+" listed module(s) are disabled. Enable only the protections your server needs.";
+}
 function updateOverview(){
  setBadge("overviewAutomod",$("automod").checked);
  setBadge("overviewLinks",$("linksEnabled").checked);
  setBadge("overviewSpam",$("antiSpam").checked);
  setBadge("overviewNuke",$("antiNuke").checked);
+ updateSecurityCenter();
 }
 
 async function saveSettings(){
@@ -3405,7 +3441,7 @@ $("linksEnabled").onchange=()=>{
  updateOverview();
 };
 
-["automod","antiSpam","antiNuke"].forEach(id=>{
+["automod","antiSpam","antiNuke","antiRaid","antiWebhook","antiReactionSpam","antiThreadSpam","antiPinSpam"].forEach(id=>{
  $(id).addEventListener("change",updateOverview);
 });
 
