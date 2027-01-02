@@ -4094,6 +4094,8 @@ async def api_custom_commands(request):
     guild = bot.get_guild(guild_id)
     if guild is None:
         return web.json_response({"error": "Server not found"}, status=404)
+    premium = is_guild_premium(guild_id)
+    command_limit = 50 if premium else 10
     rows = db.execute(
         "SELECT command_name, response, creator_id, created_at FROM custom_commands WHERE guild_id = ? ORDER BY command_name LIMIT 50",
         (guild_id,)
@@ -4104,7 +4106,8 @@ async def api_custom_commands(request):
              "creator_id": str(row["creator_id"]), "created_at": row["created_at"]}
             for row in rows
         ],
-        "limit_per_server": 50
+        "is_premium": premium,
+        "limit_per_server": command_limit
     })
 
 
@@ -4150,9 +4153,15 @@ async def api_create_custom_command(request):
         or name == "report"
         or name in {"owner", "cc-create", "cc-delete", "cc-list"}):
         return web.json_response({"error": "That name is already used by a built-in command."}, status=409)
+    command_limit = 50 if is_guild_premium(guild_id) else 10
     total = db.execute("SELECT COUNT(*) FROM custom_commands WHERE guild_id = ?", (guild_id,)).fetchone()[0]
-    if total >= 50:
-        return web.json_response({"error": "This server has reached the 50-command limit."}, status=409)
+    if total >= command_limit:
+        tier_name = "Premium" if command_limit == 50 else "Free"
+        return web.json_response({
+            "error": f"This server has reached the {command_limit}-command {tier_name} limit.",
+            "limit_per_server": command_limit,
+            "is_premium": command_limit == 50
+        }, status=409)
     try:
         db.execute(
             "INSERT INTO custom_commands (guild_id, command_name, response, creator_id, created_at) VALUES (?, ?, ?, ?, ?)",
